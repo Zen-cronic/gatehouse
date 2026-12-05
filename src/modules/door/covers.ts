@@ -4,6 +4,7 @@ import { withTransaction } from '../../db/tx';
 import { badRequest, conflict, notFound } from '../../http/errors';
 import { ANY_MEMBER, ok, orgRoute, publicRoute, raw } from '../../http/route';
 import { coverUrl } from '../../shared/serializers';
+import { queueOnEvent } from '../orders';
 import { assertCanSee, loadOrgEvent, lockDoorAccess } from './load';
 
 // Cover images (D38, E6). The type is read from the first bytes of the file
@@ -49,7 +50,10 @@ export function registerCoverRoutes(app: FastifyInstance): void {
       await withTransaction(async (tx) => {
         // The caller's access as it is now (membership, role and teams).
         const access = await lockDoorAccess(tx, ctx.org.id, ctx.user.id, ANY_MEMBER);
-        // The row lock orders this upload against a cancellation or a team change of the event.
+        // A change to the event row: first its turn in the event's queue, alone, so a line of
+        // orders or check-ins (shared row locks that overlap) cannot keep it waiting. Then the
+        // row lock, which orders this upload against a cancellation or a team change of the event.
+        await queueOnEvent(tx, ctx.res.event.id, 'exclusive');
         const event = await tx.maybeOne<{ status: string; team_id: string | null }>(
           'SELECT status, team_id FROM events WHERE id = $1 AND org_id = $2 FOR UPDATE',
           [ctx.res.event.id, ctx.org.id],
