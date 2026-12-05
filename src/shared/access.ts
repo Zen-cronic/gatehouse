@@ -133,14 +133,20 @@ export async function queueOnMembers(
   }
   const ids = [...modes.keys()].sort();
   if (ids.length === 0) return;
-  // The select list is evaluated left to right, so the locks are taken in this order.
-  const locks = ids.map((id, n) => {
-    const lock = modes.get(id) === 'shared' ? 'pg_advisory_xact_lock_shared' : 'pg_advisory_xact_lock';
-    return `${lock}(hashtextextended($${n + 1}, 0))`;
-  });
+  // One row per member, read in the order of the arrays, so the locks are
+  // taken in ascending user id and the statement is the same for two members
+  // and for two thousand. (One result column per member stopped at
+  // PostgreSQL's limit of 1,664 columns: an org with more owners than that
+  // could no longer change its members.)
   await tx.query(
-    `SELECT ${locks.join(', ')}`,
-    ids.map((id) => memberKey(orgId, id)),
+    `SELECT CASE WHEN line.shared THEN pg_advisory_xact_lock_shared(hashtextextended(line.key, 0))
+                 ELSE pg_advisory_xact_lock(hashtextextended(line.key, 0))
+            END
+       FROM (SELECT member.key, member.shared
+               FROM unnest($1::text[], $2::boolean[]) WITH ORDINALITY AS member(key, shared, n)
+              ORDER BY member.n
+             OFFSET 0) AS line`,
+    [ids.map((id) => memberKey(orgId, id)), ids.map((id) => modes.get(id) === 'shared')],
   );
 }
 
