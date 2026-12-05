@@ -4,13 +4,13 @@ How the build was steered: the current status, then one line per steering moment
 
 ## Status
 
-- **Phase:** every module is on main (12:37). Now: review fixes, the second review of the money and stock code, acceptance, load and security runs.
-- **Tests:** 101 of 102 test files green on main at 12:37; the one red file held a test that misread the spec and was corrected at 12:39 (refunds, ledger and waitlist: 160 pass, 0 fail, 4 need the short hold).
-- **Security, round 1:** no cross-tenant access in 54 object-reference checks and a Schemathesis run; 141 authorization checks, 90 mass-assignment checks and about 100,000 fuzzed requests without a 5xx. One low finding (the npm CLI left in the runtime image), with the foundation builder.
-- **Load, so far:** public event list p95 28 ms and order creation p95 36 ms at 50 clients on the seeded org; oversell, double payment, same-key orders, double check-in and last-owner races pass 10 rounds each.
-- **Open:** review fixes still to land for orders, events, door and the foundation; the landing script is being changed so landings queue (one builder was refused twice while main kept moving).
-- **Running checks:** Fable 5.2 high-effort review of orders, refunds and the ledger; acceptance judge (spec and running API only); load and stress agent; security pass with Semgrep, Gitleaks, Trivy and Schemathesis; an independent contract tester.
-- **Next:** land the review fixes, read the acceptance and security reports, then wait for the addendum.
+- **Phase:** every module is on main; second round of review fixes is landing. Waiting for the addendum (not released as of 12:42).
+- **Tests:** 112 of 112 test files green on main at 12:52 (door landing `091c2a2`); a fresh clone starts healthy.
+- **Security:** round 1 found nothing above low on the routes built by 12:15; the one low finding (package managers in the image) is fixed. A reviewer's finding that a stalled export download restarted the API was confirmed by the verifier at 12:50 and fixed in the 12:52 landing. Round 2 (refunds, ledger, waitlist and the remaining scenarios) is running.
+- **Load:** public event list p95 28 ms and order creation p95 36 ms at 50 clients on the seeded org, measured before the second authorization check on writes was added; being measured again.
+- **Open:** orders review fixes (in the landing queue), events and refunds second-round fixes, the general guard against database connection errors, the delivery-history cursor, an export memory cap.
+- **Running checks:** Fable 5.2 high-effort review of orders, refunds and the ledger; acceptance judge; load agent (ledger balance, restart, refund races); security pass round 2.
+- **Next:** read the acceptance and review reports, then the addendum.
 
 ## Log
 
@@ -50,4 +50,11 @@ How the build was steered: the current status, then one line per steering moment
 | 12:37 | Refunds builder | Refunds, the ledger, the waitlist routes and event cancellation landed in one landing: 101 of 102 test files green. It disputed one test with the spec clause quoted and left it red; the lead agreed and sent the test back to its writer. It also reported a limit it did not fix (a client paging the ledger during concurrent payments can miss an entry until it pages again); kept as a documented limit, since the fix would serialise payments per organization. |
 | 12:39 | Lead session | Started the second review of the money and stock code (Fable 5.2, high effort, live requests) and the acceptance judge, which reads only the spec and talks only to the running API. |
 | 12:40 | Security pass | Round 1 on the routes built by 12:15 (everything except refunds, ledger and waitlist): no critical, high or medium finding; one low. The tools were chosen from the research: Semgrep, Gitleaks, pinned Trivy, Schemathesis with two tenants on a new `docs/openapi.yaml`, and our own two-tenant script for writes. Round 2 covers refunds, the ledger and the waitlist. |
-
+| 12:43 | Lead session | The landing queue went onto main after tests in a scratch repository (two landings in turn, stale lock removed, no retest when only docs moved, lock released on a signal). The first real landings through it: events at 12:48, door at 12:52. |
+| 12:45 | Operator | Asked for a livelier console: a glow taken from each event's cover, poster covers for the seeded events, more motion. Sent to the designer agent with the standing palette rules; covers are composed locally, since paid image generation needs the operator's yes. |
+| 12:48 | Foundation builder | All nine second-review items done, 102 of 102 on a fresh baseline. It reported what has no regression test (the database role, the start budget, the image) and how each was shown instead, and that the unhealthy start at 12:24 was its own half-written edit in the shared checkout, not load. Lead recorded the owner-lock check order as D43 and kept its ASCII-only email decision. |
+| 12:48 | Events builder | Declined the lead's instruction to settle lapsed holds on every read: the read works out `remaining` without them in its own snapshot, and a settle would add writes and locks to the busiest read route. Lead agreed. |
+| 12:50 | Verifier | Five findings from two reviews checked on a spare stack: confirmed that a client which stops reading a 16 MB export restarts the API (the database closes the idle transaction and the error has no listener), and that the delivery-history cursor can skip an attempt that finishes late; refuted two; one not reproducible in 128 rounds. |
+| 12:52 | Lead session | Asked for two fixes for the one crash: the door builder removes the trigger (the export no longer holds a connection while a client reads), and the foundation builder removes the class (no database connection error may end the process). |
+| 12:57 | Lead session | Ruled on the reviews of the refunds and events landings. Fix: writes re-check the caller's role inside their own transaction in the events module too (cancel refunds money), the ledger read, four small events items. Not doing, each recorded with its reason: totals past 2^53, old zone names on stored events, a promotion rolled back by a rejected join. Kept D31 against the reviewer a second time: a non-refundable order has no ticket a caller could validly name, so the spec's 409 is reachable only if state is checked first. |
+\n
