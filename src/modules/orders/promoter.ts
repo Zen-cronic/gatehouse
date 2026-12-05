@@ -1,8 +1,10 @@
+import { db } from '../../db/pool';
 import type { Tx } from '../../db/pool';
+import { withTransaction } from '../../db/tx';
 import type { EventStatus, TicketTypeRow } from '../../shared/rows';
 import { serializeOrder } from '../../shared/serializers';
 import { enqueueWebhookEvent } from '../../shared/webhook-events';
-import { salesOpen } from './locks';
+import { lockEvent, lockTicketTypes, salesOpen } from './locks';
 import { placeOrder } from './place';
 
 interface WaitingUser {
@@ -31,7 +33,9 @@ interface PromotionEvent {
  * or `paid` with its ticket when the price is 0. They leave the waitlist and
  * `waitlist.promoted` is queued, all in the caller's transaction. Nothing
  * happens when the waitlist is empty or sales are closed (D34), so released
- * stock is on public sale only once nobody is waiting.
+ * stock is on public sale only once nobody is waiting. Checkout calls it
+ * too, before it reserves, and `serveWaitlists` below catches up on units
+ * released while sales were closed.
  */
 export async function promoteWaitlist(tx: Tx, ticketTypeId: string): Promise<void> {
   // The common case, answered from the index: nobody is waiting.
@@ -79,5 +83,40 @@ export async function promoteWaitlist(tx: Tx, ticketTypeId: string): Promise<voi
       });
       free -= 1;
     }
+  }
+}
+
+const CATCH_UP_BATCH = 200;
+
+/**
+ * One pass of the waitlist catch-up loop. Promotion normally happens in the
+ * transaction that releases a unit. It cannot when that release falls
+ * outside the sales window (D34), so this pass finds ticket types that are
+ * on sale, have a free unit and have people waiting, and serves them. It is
+ * what hands a unit released while sales were closed to the waitlist once
+ * sales open again. Each ticket type is its own short transaction with the
+ * usual lock order.
+ */
+export async function serveWaitlists(): Promise<void> {
+  const due = await db.rows<{ id: string; event_id: string }>(
+    `SELECT t.id, t.event_id
+       FROM ticket_types t
+       JOIN events e ON e.id = t.event_id
+      WHERE t.id IN (SELECT ticket_type_id FROM waitlist_entries)
+        AND t.quantity - t.held - t.sold > 0
+        AND e.status = 'published'
+        AND e.starts_at > statement_timestamp()
+        AND (t.sales_start IS NULL OR t.sales_start <= statement_timestamp())
+        AND (t.sales_end IS NULL OR t.sales_end > statement_timestamp())
+      ORDER BY t.id
+      LIMIT $1`,
+    [CATCH_UP_BATCH],
+  );
+  for (const row of due) {
+    await withTransaction(async (tx) => {
+      if (!(await lockEvent(tx, row.event_id))) return;
+      await lockTicketTypes(tx, [row.id]);
+      await promoteWaitlist(tx, row.id);
+    });
   }
 }

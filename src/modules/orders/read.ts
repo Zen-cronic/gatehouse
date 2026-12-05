@@ -1,6 +1,5 @@
 import { db } from '../../db/pool';
 import type { AuthUser } from '../../http/auth';
-import { findMembership } from '../../http/auth';
 import { notFound } from '../../http/errors';
 import type { OrderWithItemsRow, TicketRow } from '../../shared/rows';
 import { ORDER_SELECT } from '../../shared/serializers';
@@ -13,21 +12,66 @@ export interface VisibleOrder {
 
 /**
  * Loads an order the caller may see: their own, or one for an event of an
- * org they are a member of. Any other order, and an unknown id, is the same
- * 404, so nothing reveals that another tenant's order exists.
+ * org they are a member of. The statement itself is scoped to the caller, so
+ * a row of another tenant is never read; that order and an unknown id are the
+ * same 404.
  */
 export async function loadVisibleOrder(user: AuthUser, orderId: string): Promise<VisibleOrder> {
-  const order = await db.maybeOne<OrderWithItemsRow>(`${ORDER_SELECT} WHERE o.id = $1`, [orderId]);
+  const order = await db.maybeOne<OrderWithItemsRow>(
+    `${ORDER_SELECT}
+      WHERE o.id = $1
+        AND (o.user_id = $2
+             OR EXISTS (SELECT 1 FROM memberships m WHERE m.org_id = o.org_id AND m.user_id = $2))`,
+    [orderId, user.id],
+  );
   if (!order) throw notFound();
-  if (order.user_id === user.id) return { order, isBuyer: true };
-  const membership = await findMembership(order.org_id, user.id);
-  if (!membership) throw notFound();
-  return { order, isBuyer: false };
+  return { order, isBuyer: order.user_id === user.id };
 }
 
-/** The tickets of an order, oldest first. A pending, cancelled or expired order has none. */
-export async function ticketsOfOrder(orderId: string): Promise<TicketRow[]> {
-  return db.rows<TicketRow>('SELECT * FROM tickets WHERE order_id = $1 ORDER BY seq', [orderId]);
+interface OrderStateAndTicket extends Partial<TicketRow> {
+  order_status: OrderWithItemsRow['status'];
+  order_card_last4: string | null;
+  order_expires_at: Date | null;
+  order_paid_at: Date | null;
+}
+
+/**
+ * The order's current state and its tickets (oldest first), read in one
+ * statement and so from one snapshot: a payment or a refund that commits
+ * while the order is being read can never show up in the tickets but not in
+ * the status, or the other way round. `known` is the row the access check
+ * loaded; its lines and total never change.
+ */
+export async function readOrderWithTickets(
+  known: OrderWithItemsRow,
+): Promise<{ order: OrderWithItemsRow; tickets: TicketRow[] }> {
+  const rows = await db.rows<OrderStateAndTicket>(
+    `SELECT o.status AS order_status, o.card_last4 AS order_card_last4,
+            o.expires_at AS order_expires_at, o.paid_at AS order_paid_at,
+            t.id, t.seq, t.order_id, t.event_id, t.ticket_type_id, t.holder_email, t.holder_name,
+            t.code, t.status, t.price_cents, t.checked_in_at, t.voided_at, t.refund_id, t.created_at
+       FROM orders o
+       LEFT JOIN tickets t ON t.order_id = o.id
+      WHERE o.id = $1
+      ORDER BY t.seq`,
+    [known.id],
+  );
+  const first = rows[0];
+  if (!first) throw notFound();
+  const order: OrderWithItemsRow = {
+    ...known,
+    status: first.order_status,
+    card_last4: first.order_card_last4,
+    expires_at: first.order_expires_at,
+    paid_at: first.order_paid_at,
+  };
+  const tickets: TicketRow[] = [];
+  for (const row of rows) {
+    if (row.id === null || row.id === undefined) continue;
+    const { order_status, order_card_last4, order_expires_at, order_paid_at, ...ticket } = row;
+    tickets.push(ticket as TicketRow);
+  }
+  return { order, tickets };
 }
 
 // The lists below are one statement each, on an index that starts with the

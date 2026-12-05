@@ -20,7 +20,7 @@ export interface LockedEvent {
   org_id: string;
   status: EventStatus;
   starts_at: Date;
-  /** The database clock when the lock was taken. */
+  /** The database clock when the lock statement started, before any wait. */
   now: Date;
 }
 
@@ -49,6 +49,21 @@ export async function lockTicketTypes(tx: Tx, ticketTypeIds: readonly string[], 
         FOR UPDATE`,
     [ticketTypeIds, eventId ?? null],
   );
+}
+
+/**
+ * The database clock now. Read it after the ticket type locks are held, so
+ * that a decision about time (the sales window) is made at the moment the
+ * stock is this transaction's to take, not when it started to wait.
+ */
+export async function clockAfterLocks(tx: Tx): Promise<Date> {
+  const row = await tx.one<{ now: Date }>('SELECT statement_timestamp() AS now');
+  return row.now;
+}
+
+/** Locks every ticket type of an event, in ascending id order. */
+export async function lockEventTicketTypes(tx: Tx, eventId: string): Promise<TicketTypeRow[]> {
+  return tx.rows<TicketTypeRow>('SELECT * FROM ticket_types WHERE event_id = $1 ORDER BY id FOR UPDATE', [eventId]);
 }
 
 /**

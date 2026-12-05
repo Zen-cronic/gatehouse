@@ -64,7 +64,11 @@ export async function payOrder(known: OrderWithItemsRow, buyer: AuthUser, card: 
 
   if (card === 'declined') {
     const payable = await db.maybeOne(
-      `SELECT 1 FROM orders WHERE id = $1 AND status = 'pending' AND expires_at > statement_timestamp()`,
+      `SELECT 1
+         FROM orders o
+         JOIN events e ON e.id = o.event_id
+        WHERE o.id = $1 AND o.status = 'pending' AND o.expires_at > statement_timestamp()
+          AND e.status <> 'cancelled'`,
       [known.id],
     );
     if (!payable) invalidState();
@@ -73,7 +77,10 @@ export async function payOrder(known: OrderWithItemsRow, buyer: AuthUser, card: 
   }
 
   const paid = await withTransaction(async (tx): Promise<PaidOrder | null> => {
-    await lockEvent(tx, known.event_id);
+    const event = await lockEvent(tx, known.event_id);
+    // Nothing is sold for a cancelled event, even in the moment before its
+    // pending orders are cancelled.
+    if (!event || event.status === 'cancelled') return null;
     const lines = await readOrderLines(tx, known.id);
     await lockTicketTypes(tx, lines.map((line) => line.ticket_type_id));
     const locked = await lockOrder(tx, known.id);

@@ -3,7 +3,7 @@ import type { Tx } from '../../db/pool';
 import { withTransaction } from '../../db/tx';
 import type { OrderRow } from '../../shared/rows';
 import { releaseStock } from '../../shared/stock';
-import { lockEvent, lockTicketTypes, readOrderLines } from './locks';
+import { lockEvent, lockEventTicketTypes, lockTicketTypes, readOrderLines } from './locks';
 import type { OrderLine } from './locks';
 import { transitionOrder } from './state';
 
@@ -62,9 +62,8 @@ export interface LapsedHoldsResult {
   /** Orders expired by this call. */
   expired: number;
   /**
-   * Ticket types that lapsed orders also hold and that were not locked.
-   * Those orders were left to the sweeper. Empty unless `locked: true` was
-   * passed, or an order lapsed at the very moment of the call.
+   * Only with `locked: true`: ticket types that lapsed orders also hold and
+   * that the caller had not locked. Those orders were left alone.
    */
   unlockedTicketTypeIds: string[];
 }
@@ -74,18 +73,24 @@ export interface LapsedHoldsOptions {
    * Pass true only when the caller has already locked exactly these ticket
    * types (ascending id). The function then takes no ticket type lock itself
    * and reports, instead of releasing, a lapsed order that also holds a
-   * ticket type outside the list.
+   * ticket type outside the list. A caller that has locked every ticket type
+   * of the event never gets such a report: an order holds ticket types of
+   * one event only.
    */
   locked?: boolean;
 }
 
-/** Pending orders past their hold that hold at least one of the ticket types, oldest first. */
+/**
+ * Pending orders past their hold that hold at least one of the ticket types,
+ * oldest first, each with every ticket type it holds.
+ */
 async function findLapsedOrders(tx: Tx, ticketTypeIds: readonly string[]): Promise<LapsedOrder[]> {
   // The lapsed set is read first, from the small index on pending orders by
-  // hold end, and only then matched against the ticket types.
+  // hold end, and narrowed to the events concerned before any order line is
+  // read, so a backlog of lapsed orders elsewhere costs next to nothing.
   return tx.rows<LapsedOrder>(
     `WITH lapsed AS MATERIALIZED (
-       SELECT id, seq
+       SELECT id, seq, event_id
          FROM orders
         WHERE status = 'pending' AND expires_at <= statement_timestamp()
      )
@@ -96,7 +101,8 @@ async function findLapsedOrders(tx: Tx, ticketTypeIds: readonly string[]): Promi
                 FROM order_items i
                WHERE i.order_id = l.id
             ) t
-      WHERE t.ticket_type_ids && $1::uuid[]
+      WHERE l.event_id IN (SELECT event_id FROM ticket_types WHERE id = ANY ($1::uuid[]))
+        AND t.ticket_type_ids && $1::uuid[]
       ORDER BY l.seq`,
     [ticketTypeIds],
   );
@@ -109,17 +115,18 @@ async function findLapsedOrders(tx: Tx, ticketTypeIds: readonly string[]): Promi
  * `expired` and its units go back through `releaseStock`, which serves the
  * waitlist first, oldest order first.
  *
- * Call it before reading `remaining` or calling `reserveStock`, wherever the
- * answer must not count a lapsed hold as taken: order creation, a CSV
- * import, joining a waitlist, a refund.
+ * Call it before reading `held`, `sold` or `remaining`, or before calling
+ * `reserveStock`, wherever the answer must not count a lapsed hold as taken:
+ * order creation, a CSV import, joining a waitlist, a quantity edit.
  *
  * What the caller must hold: the shared lock on the event (`lockEvent`, or
- * its own `SELECT ... FROM events ... FOR SHARE`), and no ticket type lock
- * yet. The function locks the ticket types it needs in ascending id (the
- * given ones and any other type a lapsed order holds), and only when there
- * is something to release; the usual case is one indexed read that finds
- * nothing. A caller that has already locked its ticket types passes
- * `{ locked: true }` instead (see `LapsedHoldsOptions`).
+ * its own `SELECT ... FROM events ... FOR SHARE`). The usual case is one
+ * indexed read that finds nothing. When something has lapsed, the function
+ * locks every ticket type of the events concerned in ascending id, which is
+ * always enough, because an order holds ticket types of one event only. A
+ * caller that already holds ticket type locks must hold them in ascending
+ * id and either hold all of the event's or pass `{ locked: true }` (see
+ * `LapsedHoldsOptions`).
  */
 export async function releaseLapsedHolds(
   tx: Tx,
@@ -127,19 +134,27 @@ export async function releaseLapsedHolds(
   options: LapsedHoldsOptions = {},
 ): Promise<LapsedHoldsResult> {
   if (ticketTypeIds.length === 0) return { expired: 0, unlockedTicketTypeIds: [] };
-  let locked = new Set(ticketTypeIds);
+  let locked: Set<string> | 'all' = new Set(ticketTypeIds);
   if (!options.locked) {
     const seen = await findLapsedOrders(tx, ticketTypeIds);
     if (seen.length === 0) return { expired: 0, unlockedTicketTypeIds: [] };
-    locked = new Set([...ticketTypeIds, ...seen.flatMap((order) => order.ticket_type_ids)]);
-    await lockTicketTypes(tx, [...locked]);
+    await tx.query(
+      `SELECT id
+         FROM ticket_types
+        WHERE event_id IN (SELECT event_id FROM ticket_types WHERE id = ANY ($1::uuid[]))
+        ORDER BY id
+          FOR UPDATE`,
+      [ticketTypeIds],
+    );
+    locked = 'all';
   }
   // Read again under the locks: this is the list that is acted on.
   const lapsed = await findLapsedOrders(tx, ticketTypeIds);
   const unlocked = new Set<string>();
   let expired = 0;
   for (const order of lapsed) {
-    const missing = order.ticket_type_ids.filter((id) => !locked.has(id));
+    const held = locked;
+    const missing = held === 'all' ? [] : order.ticket_type_ids.filter((id) => !held.has(id));
     if (missing.length > 0) {
       for (const id of missing) unlocked.add(id);
       continue;
@@ -148,6 +163,31 @@ export async function releaseLapsedHolds(
     if (await expireLockedOrder(tx, order.id, lines)) expired += 1;
   }
   return { expired, unlockedTicketTypeIds: [...unlocked] };
+}
+
+/**
+ * For read routes: makes the stock counters of one event right at this
+ * moment by expiring its lapsed holds (waitlist first), in a transaction of
+ * its own. Call it before reading the event's ticket types for a response
+ * that shows `remaining`. When nothing has lapsed, which is nearly always,
+ * it is one indexed read and no transaction.
+ */
+export async function settleLapsedHoldsOfEvent(eventId: string): Promise<void> {
+  const due = await db.maybeOne(
+    `WITH lapsed AS MATERIALIZED (
+       SELECT event_id
+         FROM orders
+        WHERE status = 'pending' AND expires_at <= statement_timestamp()
+     )
+     SELECT 1 FROM lapsed WHERE event_id = $1 LIMIT 1`,
+    [eventId],
+  );
+  if (!due) return;
+  await withTransaction(async (tx) => {
+    if (!(await lockEvent(tx, eventId))) return;
+    const ticketTypes = await lockEventTicketTypes(tx, eventId);
+    await releaseLapsedHolds(tx, ticketTypes.map((row) => row.id), { locked: true });
+  });
 }
 
 const SWEEP_BATCH = 200;

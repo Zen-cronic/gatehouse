@@ -1,3 +1,4 @@
+import { db } from '../../db/pool';
 import { withTransaction } from '../../db/tx';
 import type { AuthUser } from '../../http/auth';
 import { badRequest, conflict, notFound, validationError } from '../../http/errors';
@@ -5,20 +6,26 @@ import { v } from '../../http/validate';
 import { serializeOrder, serializeTicket } from '../../shared/serializers';
 import { releaseLapsedHolds } from './holds';
 import { claimIdempotencyKey, requestFingerprint, storeIdempotentResponse } from './idempotency';
-import { lockEvent, lockTicketTypes, salesOpen } from './locks';
+import { clockAfterLocks, lockEvent, lockEventTicketTypes, lockTicketTypes, salesOpen } from './locks';
 import { placeOrder } from './place';
+import { promoteWaitlist } from './promoter';
 
 // Order creation: POST /api/events/{eventId}/orders.
 
-/** The most lines one request may carry. Lines for the same ticket type are merged. */
-const MAX_LINES = 100;
+/**
+ * No real limit on lines: the request body limit (1 MiB) allows fewer than
+ * this. Lines for the same ticket type are merged, so however an order is
+ * split into lines it is checked as the same order.
+ */
+const MAX_LINES = 20_000;
 
 export const createOrderBody = v.object({
   items: v.array(
     v.object({
       ticket_type_id: v.uuid(),
-      // The real upper limit is the ticket type's max_per_order, checked below.
-      quantity: v.int({ min: 1, max: 1_000_000 }),
+      // Any positive whole number is well-formed. The limit is the ticket
+      // type's max_per_order, checked on the merged quantity.
+      quantity: v.int({ min: 1, max: Number.MAX_SAFE_INTEGER }),
     }),
     { min: 1, max: MAX_LINES },
   ),
@@ -41,7 +48,9 @@ export interface MergedLine {
 export function mergeLines(items: readonly MergedLine[]): MergedLine[] {
   const totals = new Map<string, number>();
   for (const item of items) {
-    totals.set(item.ticket_type_id, (totals.get(item.ticket_type_id) ?? 0) + item.quantity);
+    // Capped so the sum stays a whole number; anything near the cap is far above every max_per_order.
+    const sum = (totals.get(item.ticket_type_id) ?? 0) + item.quantity;
+    totals.set(item.ticket_type_id, Math.min(sum, Number.MAX_SAFE_INTEGER));
   }
   return [...totals.entries()]
     .map(([ticket_type_id, quantity]) => ({ ticket_type_id, quantity }))
@@ -53,14 +62,30 @@ export interface CreateOrderResult {
   body: unknown;
 }
 
-/** Thrown inside the transaction to start again with more ticket types locked. */
-class NeedsMoreLocks extends Error {
-  constructor(readonly ticketTypeIds: string[]) {
-    super('More ticket types must be locked');
+/** Thrown inside the transaction to start again with every ticket type of the event locked. */
+class NeedsEveryLock extends Error {
+  constructor() {
+    super('Every ticket type of the event must be locked');
   }
 }
 
-const LOCK_ROUNDS = 3;
+/**
+ * True when the caller has a stored response for this key from an order on
+ * this event. It lets a replay through for an event that has been cancelled
+ * since (new orders there are a 404).
+ */
+export async function hasStoredOrder(userId: string, key: unknown, eventId: string): Promise<boolean> {
+  if (typeof key !== 'string') return false;
+  const row = await db.maybeOne(
+    `SELECT 1
+       FROM idempotency_keys k
+       JOIN orders o ON o.id = k.resource_id
+      WHERE k.user_id = $1 AND k.operation = 'order' AND k.key = $2
+        AND k.response_status IS NOT NULL AND o.event_id = $3`,
+    [userId, key, eventId],
+  );
+  return row !== null;
+}
 
 /**
  * Creates an order in one transaction. In order (D1, D25):
@@ -72,9 +97,11 @@ const LOCK_ROUNDS = 3;
  *      the event is 400 `validation_error`, more than `max_per_order` is 400
  *      `max_per_order_exceeded`
  *   4. a key that was used for a different request: 409 `idempotency_conflict`
- *   5. outside the sales window: 409 `sales_closed`
- *   6. lapsed holds on these ticket types are released, then every line is
- *      reserved or the whole order fails with 409 `sold_out`
+ *   5. outside the sales window, by the clock read once the locks are held:
+ *      409 `sales_closed`
+ *   6. lapsed holds on these ticket types are released and anyone waiting
+ *      for them is served first; then every line is reserved or the whole
+ *      order fails with 409 `sold_out`
  *   7. the order and the stored response are written
  *
  * Any failure rolls the whole transaction back, the key included, so a
@@ -91,8 +118,12 @@ export async function createOrder(
   const fingerprint = requestFingerprint(`POST /api/events/${eventId}/orders`, { ...input, items: lines });
   const wanted = lines.map((line) => line.ticket_type_id);
 
-  let extraLocks: string[] = [];
-  for (let round = 1; ; round += 1) {
+  // The first try locks the ordered ticket types only. If a lapsed order
+  // holds one of them together with a ticket type that is not locked, the
+  // transaction starts again with every ticket type of the event locked,
+  // and then nothing can be out of reach.
+  let lockAll = false;
+  for (;;) {
     try {
       return await withTransaction(async (tx): Promise<CreateOrderResult> => {
         const claim = await claimIdempotencyKey(tx, { ...scope, fingerprint });
@@ -102,7 +133,7 @@ export async function createOrder(
         if (!event || event.status !== 'published') throw notFound();
 
         // Only ticket types of this event are locked, whatever ids the body names.
-        const locked = await lockTicketTypes(tx, [...wanted, ...extraLocks], eventId);
+        const locked = lockAll ? await lockEventTicketTypes(tx, eventId) : await lockTicketTypes(tx, wanted, eventId);
         const byId = new Map(locked.map((row) => [row.id, row]));
         const orderLines = lines.map((line) => {
           const ticketType = byId.get(line.ticket_type_id);
@@ -117,29 +148,35 @@ export async function createOrder(
         if (claim.kind === 'conflict') {
           throw conflict('idempotency_conflict', 'This Idempotency-Key was used for a different request');
         }
+        const now = await clockAfterLocks(tx);
         for (const line of orderLines) {
-          if (!salesOpen(line.ticketType, event, event.now)) {
+          if (!salesOpen(line.ticketType, event, now)) {
             throw conflict('sales_closed', 'Sales are not open for a ticket type in this order');
           }
         }
 
         const lapsed = await releaseLapsedHolds(tx, locked.map((row) => row.id), { locked: true });
-        if (lapsed.unlockedTicketTypeIds.length > 0 && round < LOCK_ROUNDS) {
-          throw new NeedsMoreLocks(lapsed.unlockedTicketTypeIds);
+        if (lapsed.unlockedTicketTypeIds.length > 0) throw new NeedsEveryLock();
+        // Free units belong to the waitlist first (D34). A release serves it
+        // at once, but one made while sales were closed could not, so the
+        // people waiting are served here before this order takes anything.
+        // If the order then fails, this is rolled back with it and the
+        // catch-up loop (serveWaitlists) makes the same promotion.
+        for (const line of orderLines) {
+          await promoteWaitlist(tx, line.ticketType.id);
         }
 
         const placed = await placeOrder(tx, { buyer, event, lines: orderLines, source: 'checkout' });
-        const now = new Date();
         const body = {
-          order: serializeOrder(placed.order, now),
+          order: serializeOrder(placed.order, new Date()),
           tickets: placed.tickets.map(serializeTicket),
         };
         await storeIdempotentResponse(tx, scope, 201, body, placed.order.id);
         return { status: 201, body };
       });
     } catch (err) {
-      if (!(err instanceof NeedsMoreLocks)) throw err;
-      extraLocks = [...new Set([...extraLocks, ...err.ticketTypeIds])];
+      if (!(err instanceof NeedsEveryLock) || lockAll) throw err;
+      lockAll = true;
     }
   }
 }

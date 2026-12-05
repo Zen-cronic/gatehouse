@@ -5,12 +5,12 @@ import { ANY_MEMBER, ok, orgRoute, replay, userRoute } from '../../http/route';
 import { registerLoop } from '../../shared/loops';
 import { serializeOrder, serializeTicket } from '../../shared/serializers';
 import { setWaitlistPromoter } from '../../shared/stock';
-import { createOrder, createOrderBody } from './checkout';
+import { createOrder, createOrderBody, hasStoredOrder } from './checkout';
 import { sweepExpiredOrders } from './holds';
 import { purgeOldIdempotencyKeys } from './idempotency';
 import { cancelOrder, payBody, payOrder } from './payment';
-import { promoteWaitlist } from './promoter';
-import { listOrdersOfOrg, listOrdersOfUser, listTicketsOfHolder, loadVisibleOrder, ticketsOfOrder } from './read';
+import { promoteWaitlist, serveWaitlists } from './promoter';
+import { listOrdersOfOrg, listOrdersOfUser, listTicketsOfHolder, loadVisibleOrder, readOrderWithTickets } from './read';
 
 // What other modules may use from this one (see docs/ARCHITECTURE.md):
 // the pricing function, the idempotency helpers, the order status
@@ -21,18 +21,21 @@ export { claimIdempotencyKey, requestFingerprint, storeIdempotentResponse } from
 export type { IdempotencyClaim, IdempotencyScope, IdempotentOperation } from './idempotency';
 export { canTransition, ORDER_TRANSITIONS, transitionOrder, transitionOrderOrConflict } from './state';
 export type { OrderTransition } from './state';
-export { lockEvent, lockTicketTypes, readOrderLines, salesOpen } from './locks';
+export { lockEvent, lockEventTicketTypes, lockTicketTypes, readOrderLines, salesOpen } from './locks';
 export type { LockedEvent, OrderLine } from './locks';
-export { lockOrder, releaseLapsedHolds } from './holds';
+export { lockOrder, releaseLapsedHolds, settleLapsedHoldsOfEvent } from './holds';
 
 /** How often the sweeper looks for lapsed holds. D29 asks for at least once a second. */
 const SWEEP_INTERVAL_MS = 200;
+/** How often free units are offered to people still waiting (see serveWaitlists). */
+const WAITLIST_CATCH_UP_INTERVAL_MS = 1_000;
 const KEY_PURGE_INTERVAL_MS = 60_000;
 
 /** The orders module: orders, payments, idempotency, expiry and waitlist promotion. */
 export function register(app: FastifyInstance): void {
   setWaitlistPromoter(promoteWaitlist);
   registerLoop({ name: 'order-expiry', intervalMs: SWEEP_INTERVAL_MS, run: sweepExpiredOrders });
+  registerLoop({ name: 'waitlist-catch-up', intervalMs: WAITLIST_CATCH_UP_INTERVAL_MS, run: serveWaitlists });
   registerLoop({ name: 'idempotency-key-purge', intervalMs: KEY_PURGE_INTERVAL_MS, run: purgeOldIdempotencyKeys });
 
   // POST /api/events/{eventId}/orders
@@ -40,12 +43,17 @@ export function register(app: FastifyInstance): void {
     method: 'POST',
     path: '/api/events/:eventId/orders',
     load: async (ctx) => {
-      // Orders are only for published events; a draft or a cancelled one is a 404 for everyone.
-      const event = await db.maybeOne<{ id: string }>(
-        `SELECT id FROM events WHERE id = $1 AND status = 'published'`,
-        [ctx.params.eventId],
-      );
+      // Orders are only for published events; a draft or a cancelled one is a
+      // 404 for everyone. The one exception is a buyer repeating a request
+      // that created an order here before: that replay is still answered.
+      const event = await db.maybeOne<{ id: string; status: string }>('SELECT id, status FROM events WHERE id = $1', [
+        ctx.params.eventId,
+      ]);
       if (!event) throw notFound();
+      if (event.status !== 'published') {
+        const replayable = await hasStoredOrder(ctx.user.id, ctx.req.headers['idempotency-key'], event.id);
+        if (!replayable) throw notFound();
+      }
       return { eventId: event.id };
     },
     body: createOrderBody,
@@ -92,8 +100,8 @@ export function register(app: FastifyInstance): void {
     path: '/api/orders/:orderId',
     load: (ctx) => loadVisibleOrder(ctx.user, ctx.params.orderId as string),
     handler: async (ctx) => {
-      const tickets = await ticketsOfOrder(ctx.res.order.id);
-      return ok({ order: serializeOrder(ctx.res.order), tickets: tickets.map(serializeTicket) });
+      const { order, tickets } = await readOrderWithTickets(ctx.res.order);
+      return ok({ order: serializeOrder(order), tickets: tickets.map(serializeTicket) });
     },
   });
 
