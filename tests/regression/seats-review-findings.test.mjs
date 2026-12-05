@@ -42,36 +42,38 @@ test('a used key with a changed seat body on a cancelled event is 404, not a 400
 // out, and whichever ticket type has the lower id.
 test('a sold-out line beside an unavailable seat: 409 seat_unavailable whatever the order of the ticket type ids', async () => {
   const base = await draftEvent();
-  const seated = await createSeatedType(base.owner.token, base.org.id, base.event.id, labels(2));
-  // Ticket type ids are random: make ordinary types until one sorts before the seated type and one after.
+  // Ticket type ids are random. Pairs of one ordinary and one seated type are
+  // made until there is a pair with the ordinary id lower and a pair with it
+  // higher. Each pair is a coin toss, so 40 pairs fail to give both about
+  // once in 500 billion runs.
   let before = null;
   let after = null;
   for (let n = 0; n < 40 && !(before && after); n += 1) {
-    const tt = await createTicketType(base.owner.token, base.org.id, base.event.id, { name: `General ${n}`, quantity: 1 });
-    if (tt.id < seated.id) before ??= tt;
-    else after ??= tt;
+    const general = await createTicketType(base.owner.token, base.org.id, base.event.id, { name: `General ${n}`, quantity: 1 });
+    const seated = await createSeatedType(base.owner.token, base.org.id, base.event.id, labels(2), { name: `Stalls ${n}` });
+    if (general.id < seated.id) before ??= { general, seated };
+    else after ??= { general, seated };
   }
-  assert.ok(before && after, 'an ordinary ticket type on each side of the seated one');
+  assert.ok(before && after, 'a pair in each order of ids');
   await publishEvent(base.owner.token, base.org.id, base.event.id);
   const [holder, buyer] = await Promise.all([registerUser(), registerUser()]);
-  await holdSeats(holder.token, base.event.id, seated.id, ['A1']);
-  for (const tt of [before, after]) {
-    const sold = await postOrder(holder.token, base.event.id, { items: [{ ticket_type_id: tt.id, quantity: 1 }] });
+  for (const pair of [before, after]) {
+    await holdSeats(holder.token, base.event.id, pair.seated.id, ['A1']);
+    const sold = await postOrder(holder.token, base.event.id, { items: [{ ticket_type_id: pair.general.id, quantity: 1 }] });
     assert.equal(sold.status, 201, brief(sold));
     assert.equal((await payOrder(holder.token, sold.body.order.id, GOOD_CARD)).status, 200);
   }
-  for (const tt of [before, after]) {
+  for (const pair of [before, after]) {
     const res = await postOrder(buyer.token, base.event.id, {
-      items: [{ ticket_type_id: tt.id, quantity: 1 }, { ticket_type_id: seated.id, seats: ['A1', 'A2'] }],
+      items: [{ ticket_type_id: pair.general.id, quantity: 1 }, { ticket_type_id: pair.seated.id, seats: ['A1', 'A2'] }],
     });
     expectError(res, 409, 'seat_unavailable');
+    assert.deepEqual(await seatStatus(base.event.id, pair.seated.id), { A1: 'held', A2: 'available' }, 'nothing was held');
+    // A sold-out line beside free seats is still sold_out.
+    const free = await postOrder(buyer.token, base.event.id, {
+      items: [{ ticket_type_id: pair.general.id, quantity: 1 }, { ticket_type_id: pair.seated.id, seats: ['A2'] }],
+    });
+    expectError(free, 409, 'sold_out');
+    assert.deepEqual(await seatStatus(base.event.id, pair.seated.id), { A1: 'held', A2: 'available' });
   }
-  assert.deepEqual(await seatStatus(base.event.id, seated.id), { A1: 'held', A2: 'available' }, 'nothing was held');
-  // A sold-out line beside free seats is still sold_out.
-  expectError(
-    await postOrder(buyer.token, base.event.id, { items: [{ ticket_type_id: before.id, quantity: 1 }, { ticket_type_id: seated.id, seats: ['A2'] }] }),
-    409,
-    'sold_out',
-  );
-  assert.deepEqual(await seatStatus(base.event.id, seated.id), { A1: 'held', A2: 'available' });
 });
