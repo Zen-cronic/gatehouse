@@ -213,7 +213,8 @@ const exp = await api('GET', `${base}/attendees.csv`, { token: ownerA.token });
 result('S8', exp.status === 200 && /^text\/csv/.test(exp.headers.get('content-type') ?? ''), `the export is text/csv (got ${exp.status} ${exp.headers.get('content-type')})`);
 const table = parseCsv(exp.text);
 const header = table[0].join(',');
-result('S8', header === 'ticket_id,email,name,ticket_type,status,checked_in_at', `export header is ${header}`);
+// Addendum B part 3: the export gains a seat column after ticket_type (B14: in every export).
+result('S8', header === 'ticket_id,email,name,ticket_type,seat,status,checked_in_at', `export header is ${header}`);
 const risky = /^[=+\-@\t\r]/;
 const unsafe = [];
 for (const r of table.slice(1)) for (const c of r) if (risky.test(c)) unsafe.push(c);

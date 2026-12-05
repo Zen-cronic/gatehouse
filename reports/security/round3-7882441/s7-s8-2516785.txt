@@ -1,0 +1,66 @@
+PASS S7 SVG with a script: 400 unsupported_media_type (got 400 unsupported_media_type)
+PASS S7 SVG named .png with Content-Type image/png: 400 unsupported_media_type (got 400 unsupported_media_type)
+PASS S7 HTML named .jpg: 400 unsupported_media_type (got 400 unsupported_media_type)
+PASS S7 GIF magic bytes: 400 unsupported_media_type (got 400 unsupported_media_type)
+PASS S7 a PNG signature with one byte wrong: 400 unsupported_media_type (got 400 unsupported_media_type)
+PASS S7 two bytes of a JPEG signature: 400 unsupported_media_type (got 400 unsupported_media_type)
+PASS S7 an empty file: 400 unsupported_media_type (got 400 unsupported_media_type)
+PASS S7 a PNG of 5 MB plus one byte: 413 payload_too_large (got 413 payload_too_large)
+PASS S7 a PNG of exactly 5 MB is accepted (got 200)
+PASS S7 a PNG signature followed by HTML with a script: 200, served with Content-Type image/png, X-Content-Type-Options nosniff, CSP "default-src 'none'; sandbox"
+PASS S7 a PNG signature followed by a bare script: 200, served with Content-Type image/png, X-Content-Type-Options nosniff, CSP "default-src 'none'; sandbox"
+PASS S7 a PNG signature followed by SVG text with a script: 200, served with Content-Type image/png, X-Content-Type-Options nosniff, CSP "default-src 'none'; sandbox"
+PASS S7 a PNG signature followed by an XHTML document: 200, served with Content-Type image/png, X-Content-Type-Options nosniff, CSP "default-src 'none'; sandbox"
+PASS S7 a JPEG signature followed by HTML with a script: 200, served with Content-Type image/jpeg, X-Content-Type-Options nosniff, CSP "default-src 'none'; sandbox"
+PASS S7 a JPEG signature followed by a bare script: 200, served with Content-Type image/jpeg, X-Content-Type-Options nosniff, CSP "default-src 'none'; sandbox"
+PASS S7 a JPEG signature followed by SVG text with a script: 200, served with Content-Type image/jpeg, X-Content-Type-Options nosniff, CSP "default-src 'none'; sandbox"
+PASS S7 a JPEG signature followed by an XHTML document: 200, served with Content-Type image/jpeg, X-Content-Type-Options nosniff, CSP "default-src 'none'; sandbox"
+PASS S7 a PNG cut off before IEND is accepted by its first bytes (D38): 200, served with Content-Type image/png, X-Content-Type-Options nosniff, CSP "default-src 'none'; sandbox"
+PASS S7 a JPEG with no end marker is accepted by its first bytes (D38): 200, served with Content-Type image/jpeg, X-Content-Type-Options nosniff, CSP "default-src 'none'; sandbox"
+PASS S7 a PNG signature alone is accepted by its first bytes (D38): 200, served with Content-Type image/png, X-Content-Type-Options nosniff, CSP "default-src 'none'; sandbox"
+PASS S7 a JPEG signature alone is accepted by its first bytes (D38): 200, served with Content-Type image/jpeg, X-Content-Type-Options nosniff, CSP "default-src 'none'; sandbox"
+PASS S7 the cover is served byte for byte as image/jpeg, never as HTML
+PASS S7 a complete PNG followed by HTML is stored as a PNG (got 200)
+PASS S7 the served polyglot has Content-Type image/png and X-Content-Type-Options nosniff
+PASS S7 the served polyglot has Content-Type image/png, X-Content-Type-Options nosniff, CSP "default-src 'none'; sandbox"
+PASS S7 a JPEG then a PNG are served as image/jpeg (got 200, image/jpeg)
+PASS S7 file name "../../../../etc/passwd": stored as the event's cover only (got 200 /api/events/73abf0d3-1215-4e16-8378-8de1fbdb060e/cover)
+PASS S7 file name "..\\..\\windows\\win.ini": stored as the event's cover only (got 200 /api/events/73abf0d3-1215-4e16-8378-8de1fbdb060e/cover)
+PASS S7 file name "/api/events/other/cover": stored as the event's cover only (got 200 /api/events/73abf0d3-1215-4e16-8378-8de1fbdb060e/cover)
+PASS S7 file name "a\u0000.png": stored as the event's cover only (got 200 /api/events/73abf0d3-1215-4e16-8378-8de1fbdb060e/cover)
+PASS S7 a truncated multipart body: 400 (got 400 validation_error)
+PASS S7 no closing boundary line: 400 (got 400 validation_error)
+PASS S7 a multipart type with no boundary: 400 (got 400 validation_error)
+PASS S7 the file under another field name: 400 (got 400 validation_error)
+PASS S7 two file parts: 400 (got 400 unsupported_media_type)
+PASS S7 a JSON body: 400 (got 400 validation_error)
+PASS S8 a ticket type named like a formula is created (got 201)
+PASS S8 import with a BOM, formula names, quotes and new lines: 12 rows imported (got 200 [])
+PASS S8 the export is text/csv (got 200 text/csv; charset=utf-8)
+PASS S8 export header is ticket_id,email,name,ticket_type,seat,status,checked_in_at
+PASS S8 no exported cell starts with = + - @ tab or CR (0 do)
+PASS S8 name "=1+2" comes back intact (or with a leading apostrophe)
+PASS S8 name "+SUM(A1:A2)" comes back intact (or with a leading apostrophe)
+PASS S8 name "-2+3" comes back intact (or with a leading apostrophe)
+PASS S8 name "@SUM(A1)" comes back intact (or with a leading apostrophe)
+PASS S8 name "\t=1+1" comes back intact (or with a leading apostrophe)
+PASS S8 name "\r=1+1" comes back intact (or with a leading apostrophe)
+PASS S8 name "=cmd|' /C calc'!A0" comes back intact (or with a leading apostrophe)
+PASS S8 name "Maeve \"Mae\" O'Neil" comes back intact (or with a leading apostrophe)
+PASS S8 name "Line one\nline two" comes back intact (or with a leading apostrophe)
+PASS S8 name "Comma, Inc." comes back intact (or with a leading apostrophe)
+PASS S8 name "  =leading spaces" comes back intact (or with a leading apostrophe)
+PASS S8 name "＝1+1 full-width equals" comes back intact (or with a leading apostrophe)
+PASS S8 ticket type cells named like a formula start with an apostrophe (12)
+PASS S8 the export has no code column
+PASS S8 a CSV of 1 MB plus one byte: 413 payload_too_large (got 413 payload_too_large)
+PASS S8 a CSV of 1,001 data rows: 413 payload_too_large (got 413 payload_too_large)
+PASS S8 a CSV of exactly 1,000 data rows is read (got 200, 1000 row errors)
+PASS S8 a CSV of exactly 1 MB is not refused as too large (got 200)
+PASS S8 an unclosed quote in the last row: 200, the row before imported, that row an error (got 200 [{"row":2,"reason":"The row is not valid CSV: a quote is not closed, or text follows a closing quote"}])
+PASS S8 an unclosed quote in the header: 400 (got 400 validation_error)
+PASS S8 invalid UTF-8: a 4xx (got 400 validation_error)
+PASS S8 a NUL byte: a 4xx (got 400 validation_error)
+PASS S8 no header row: a 4xx (got 400 validation_error)
+
+64 passed, 0 failed on http://localhost:8187
