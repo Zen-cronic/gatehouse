@@ -33,7 +33,9 @@ import type { Schema } from './validate';
 //
 // Stages 1 to 3 run before the request body is read. The handler gets its
 // validated input only after they pass, so a route cannot answer a 400 or a
-// 409 to a caller who should have had a 401, 404 or 403.
+// 409 to a caller who should have had a 401, 404 or 403. The one exception
+// is `authorizeWithBody` (adding a team member): that part of stage 3 needs
+// a body field, so it runs once the body is in and before it is validated.
 //
 // The caller decides when a body arrives, and that can be long after the
 // headers. So when a request carries a body, stages 1 to 3 run a second time
