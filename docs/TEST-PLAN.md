@@ -59,7 +59,7 @@ Each scenario is a Node script that fires real HTTP requests at the same instant
 | C9 | Waitlist: 1 unit released with 5 people waiting while 5 buyers order at once | The first in line gets the pending order; nobody else gets the unit; no oversell |
 | C10 | Expiry: 50 holds lapse together while buyers order | Stock comes back exactly once per hold; a lapsed order cannot be paid |
 | C11 | Last owner: two owners demote each other at once, 20 rounds | The org always has an owner |
-| C12 | Restart: `docker compose restart` during C8 | Health answers within 60 s; no paid order is lost; the ledger still balances |
+| C12 | Restart: `docker compose restart` during C8 | Health answers within 60 s; no paid order is lost; the ledger still balances; the API process is never restarted by a crash; no 5xx outside the outage window (from the restart command to 3 s after health answers again). A 5xx for a request caught in flight inside that window is counted and reported, not failed: the spec names no code for an outage (ruling, 2026-12-05) |
 | C13 | Webhooks: 200 events to one receiver across two restarts of the API | Each event is delivered once per webhook, signatures verify, nothing is delivered to another org's webhook |
 
 ## Security (S)
