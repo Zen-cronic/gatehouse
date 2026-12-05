@@ -19,7 +19,7 @@ You are building **Gatehouse**, the backend API for a multi-tenant event ticketi
 
 **Submission**
 
-1. A **public** GitHub repo. Email its link to **pierresarrailh@gmail.com** before 7:00 PM, with your name in the subject line. Make sure the repo is public before you send it: we can't score a repo we can't open.
+1. A **public** GitHub repo. Email its link to **the organizer (address given at the event)** before 7:00 PM, with your name in the subject line. Make sure the repo is public before you send it: we can't score a repo we can't open.
 2. `docker compose up` from the repo root starts everything. No other setup steps. If it doesn't start, it can't be scored.
 3. `README.md` covers the architecture, how to run your tests, and known limitations.
 4. `HARNESS.md` describes your agent setup and where your harness files live in the repo. Include those files.
