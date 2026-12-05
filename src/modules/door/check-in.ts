@@ -6,6 +6,7 @@ import { v } from '../../http/validate';
 import type { TicketRow } from '../../shared/rows';
 import { serializeTicket, serializeTicketWithoutCode } from '../../shared/serializers';
 import { enqueueWebhookEvent } from '../../shared/webhook-events';
+import { queueOnEvent } from '../orders';
 import { assertCanSee, loadOrgEvent, lockDoorAccess } from './load';
 
 // Check-in by ticket code. The state change is one conditional UPDATE, so
@@ -36,6 +37,8 @@ export function registerCheckInRoutes(app: FastifyInstance): void {
         // is ordered against this check-in. A code of an event the caller
         // cannot see is the same 404 as an unknown code.
         const access = await lockDoorAccess(tx, ctx.org.id, ctx.user.id, ANY_MEMBER);
+        // Its turn in the event's queue before the row lock, so a busy door cannot starve a change to the event.
+        await queueOnEvent(tx, eventId, 'shared');
         const scoped = await tx.maybeOne<{ team_id: string | null }>(
           'SELECT team_id FROM events WHERE id = $1 AND org_id = $2 FOR SHARE',
           [eventId, ctx.org.id],

@@ -5,8 +5,8 @@ import { ANY_MEMBER, ok, orgRoute } from '../../http/route';
 import { isStorableText, v } from '../../http/validate';
 import { newTicketCode } from '../../shared/ids';
 import { reserveStock } from '../../shared/stock';
-// Exported by the orders module for this caller: the D29 release of lapsed holds.
-import { releaseLapsedHolds } from '../orders';
+// Exported by the orders module: the event's queue, and the D29 release of lapsed holds.
+import { queueOnEvent, releaseLapsedHolds } from '../orders';
 import { parseCsv } from './csv';
 import { assertCanSee, loadOrgEvent, lockDoorAccess } from './load';
 
@@ -127,7 +127,9 @@ export function registerImportRoutes(app: FastifyInstance): void {
       const { valid, errors } = await withTransaction(async (tx) => {
         // The caller's access as it is now (membership, role and teams).
         const access = await lockDoorAccess(tx, ctx.org.id, ctx.user.id, ANY_MEMBER);
-        // Shares the event row with other imports and waits for a cancellation or a team change.
+        // Its turn in the event's queue first, like every transaction under an event; then it
+        // shares the event row with other imports and waits for a cancellation or a team change.
+        await queueOnEvent(tx, eventId, 'shared');
         const event = await tx.maybeOne<{ status: string; team_id: string | null }>(
           'SELECT status, team_id FROM events WHERE id = $1 AND org_id = $2 FOR SHARE',
           [eventId, ctx.org.id],
