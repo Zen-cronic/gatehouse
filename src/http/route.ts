@@ -130,6 +130,12 @@ interface CommonSpec<TGate, TRes, TBody, TQuery> {
   idempotencyKey?: boolean;
   /** Stage 4. The route takes multipart/form-data with one file part. */
   upload?: { field: string; maxFileBytes: number };
+  /**
+   * Stage 4. The route takes no body: nothing, whitespace or `{}` passes, and
+   * anything else (malformed JSON, a field, a value that is not an object) is
+   * 400 `validation_error` (D2, D6). Without this a body is ignored (F5).
+   */
+  emptyBody?: boolean;
   /** Stage 5. */
   handler: (ctx: TGate & Input<TRes, TBody, TQuery>) => Promise<Reply>;
 }
@@ -235,6 +241,28 @@ function decodeJsonBody(req: FastifyRequest): unknown {
   return parsed;
 }
 
+function refuseBody(req: FastifyRequest): void {
+  const bytes = req.body;
+  if (bytes === undefined || bytes === null) return;
+  if (!Buffer.isBuffer(bytes)) throw validationError('This request takes no body');
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes).trim();
+  } catch {
+    throw validationError('This request takes no body');
+  }
+  if (text === '') return;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw validationError('The body is not valid JSON');
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed) || Object.keys(parsed).length > 0) {
+    throw validationError('This request takes no body');
+  }
+}
+
 function readUpload(req: FastifyRequest, upload: { field: string; maxFileBytes: number }): UploadedFile {
   const bytes = req.body;
   if (!Buffer.isBuffer(bytes)) throw validationError('The body must be multipart/form-data');
@@ -281,6 +309,7 @@ function define(app: FastifyInstance, kind: Kind, spec: CommonSpec<never, unknow
   if (kind !== 'org' && namesOrg) {
     throw new Error(`A path with :orgId must be declared with orgRoute, which checks membership: ${spec.path}`);
   }
+  if (spec.emptyBody && (spec.body || spec.upload)) throw new Error(`A route with emptyBody takes no body: ${spec.path}`);
   if (spec.body && spec.upload) throw new Error(`A route takes a JSON body or an upload, not both: ${spec.path}`);
   const load = spec.load as ((ctx: unknown) => Promise<unknown>) | undefined;
   const authorize = spec.authorize as ((ctx: unknown) => void | Promise<void>) | undefined;
@@ -321,6 +350,7 @@ function define(app: FastifyInstance, kind: Kind, spec: CommonSpec<never, unknow
       // before decoding any of it (see the note at the top of this file).
       if (waitedForBody(req)) gates.set(req, await runGate(req));
       const gate = gates.get(req) as Gate;
+      if (spec.emptyBody) refuseBody(req);
       const body = spec.body ? spec.body.parse(decodeJsonBody(req), '') : undefined;
       const file = spec.upload ? readUpload(req, spec.upload) : undefined;
       const idempotencyKey = spec.idempotencyKey ? readIdempotencyKey(req) : undefined;
