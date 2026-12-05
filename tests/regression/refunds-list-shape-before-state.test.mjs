@@ -1,0 +1,60 @@
+// Regression (D31 as narrowed): an empty ticket_ids list and a repeated id
+// are faults of the body's shape, so they are 400 validation_error whatever
+// state the order is in. A ticket that is not part of the order is still
+// looked at only after the order's state.
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { api, expectError } from '../helpers/api.mjs';
+import { registerUser, createOrder } from '../helpers/fixtures.mjs';
+import { refund, getOrder, ledgerAll, paidOrderSetup } from '../helpers/refunds.mjs';
+
+const UNKNOWN = '00000000-0000-4000-8000-000000000000';
+let s;
+const orders = {};
+
+before(async () => {
+  s = await paidOrderSetup({ quantity: 2, stock: 10 });
+  const buyer = await registerUser();
+  const line = [{ ticket_type_id: s.ticketType.id, quantity: 1 }];
+  const pending = await createOrder(buyer.token, s.event.id, line);
+  assert.equal(pending.status, 201, pending.text);
+  orders.pending = pending.body.order;
+  const other = await createOrder(buyer.token, s.event.id, line);
+  assert.equal(other.status, 201, other.text);
+  const cancelled = await api('POST', `/api/orders/${other.body.order.id}/cancel`, { token: buyer.token });
+  assert.equal(cancelled.status, 200, cancelled.text);
+  orders.cancelled = cancelled.body.order;
+  orders.paid = s.order;
+});
+
+test('an empty list is 400 validation_error on a pending, a cancelled and a paid order', async () => {
+  for (const [state, order] of Object.entries(orders)) {
+    expectError(await refund(s.owner.token, s.org.id, order.id, []), 400, 'validation_error');
+    assert.equal((await getOrder(s.owner.token, order.id)).body.order.status, state);
+  }
+});
+
+test('an id named twice is 400 validation_error on a pending, a cancelled and a paid order', async () => {
+  const tid = s.tickets[0].id;
+  for (const order of Object.values(orders)) {
+    expectError(await refund(s.owner.token, s.org.id, order.id, [tid, tid]), 400, 'validation_error');
+    expectError(await refund(s.owner.token, s.org.id, order.id, [UNKNOWN, UNKNOWN]), 400, 'validation_error');
+    expectError(await refund(s.owner.token, s.org.id, order.id, [tid, tid.toUpperCase()]), 400, 'validation_error');
+  }
+});
+
+test('a ticket that is not part of the order is still checked after the state', async () => {
+  for (const order of [orders.pending, orders.cancelled]) {
+    expectError(await refund(s.owner.token, s.org.id, order.id, [UNKNOWN]), 409, 'invalid_order_state');
+    expectError(await refund(s.owner.token, s.org.id, order.id, [s.tickets[0].id]), 409, 'invalid_order_state');
+  }
+  expectError(await refund(s.owner.token, s.org.id, orders.paid.id, [UNKNOWN]), 400, 'validation_error');
+});
+
+test('none of those requests refunded anything', async () => {
+  const paid = await getOrder(s.owner.token, s.order.id);
+  assert.equal(paid.body.order.status, 'paid');
+  for (const t of paid.body.tickets) assert.equal(t.status, 'valid');
+  const { items } = await ledgerAll(s.owner.token, s.org.id);
+  assert.equal(items.filter((e) => e.type === 'refund').length, 0);
+});

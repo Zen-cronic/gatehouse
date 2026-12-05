@@ -495,12 +495,12 @@ Released stock always goes through `releaseStock`, which calls `promoteWaitlist`
 
 ### A refund
 
-One transaction, in this order:
+The body schema refuses a `ticket_ids` that is missing, not a list of strings, empty or names an id twice (400) before anything is read. Then one transaction, in this order:
 
 1. The caller's membership row is read again with a shared lock: still an owner, or 404 or 403. A removal running at the same time is either seen or waits.
 2. `claimIdempotencyKey` (operation `refund`). The fingerprint is the route with its ids plus the sorted ticket ids. A replay returns the stored response at once.
 3. Locks, in the orders module's order: `lockEvent` (shared), `lockTicketTypes` for every ticket type of the order (ascending id), `lockOrder`. Everything after this is read under those locks.
-4. The checks of D31: the order's state, the list (empty, repeated), tickets that are not part of the order, the key used for another request, then the tickets one by one (`SELECT ... FOR UPDATE`, so a check-in running now is either seen or waits).
+4. The checks of D31 that need the order: its state, tickets that are not part of the order, the key used for another request, then the tickets one by one (`SELECT ... FOR UPDATE`, so a check-in running now is either seen or waits).
 5. The work: a `refunds` row; `voidTickets`; the order's status through `transitionOrder` (`refunded` when no ticket is left that is not void, otherwise `partially_refunded`); `releaseStock(..., from: 'sold')` per ticket type, which serves the waitlist first; one `refund` ledger entry; `order.refunded` with `{order, refund}`; `storeIdempotentResponse`.
 
 A failure anywhere rolls all of it back, the key included.

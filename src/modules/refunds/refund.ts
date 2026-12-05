@@ -21,13 +21,22 @@ import { insertRefunds, sumCents, unitsByTicketType, voidTickets, writeRefundEnt
 
 // The refund route: POST /api/orgs/{orgId}/orders/{orderId}/refunds.
 
+const ticketIdList = v.array(v.string({ max: 100 }), { min: 1, max: 100_000 });
+
 /**
- * `ticket_ids` is a list of strings. An empty list passes here: the order's
- * state is checked before the list's content (D31). An id is at most 100
- * characters; one request can name every ticket a 1 MB body has room for.
+ * `ticket_ids` is a list of at least one string, with no id named twice
+ * (ids compare without regard to letter case). Those are faults of the
+ * body's shape: 400 before the order is looked at (D31). Whether each id is
+ * a ticket of the order is checked later, after the order's state. An id is
+ * at most 100 characters; one request can name every ticket a 1 MB body has
+ * room for. The ids are returned lower-cased, in the order given.
  */
 export const refundBody = v.object({
-  ticket_ids: v.array(v.string({ max: 100 }), { max: 100_000 }),
+  ticket_ids: v.custom<string[]>((value, reject) => {
+    const ids = ticketIdList.parse(value, 'ticket_ids').map((id) => id.toLowerCase());
+    if (new Set(ids).size !== ids.length) reject('names a ticket more than once');
+    return ids;
+  }),
 });
 
 export interface RefundRequest {
@@ -38,6 +47,7 @@ export interface RefundRequest {
   eventId: string;
   userId: string;
   idempotencyKey: string;
+  /** As `refundBody` returns them: lower-cased, at least one, none repeated. */
   ticketIds: string[];
 }
 
@@ -69,7 +79,9 @@ async function requireOwnerNow(tx: Tx, orgId: string, userId: string): Promise<v
 }
 
 /**
- * Refunds tickets of one order in one transaction. In order (D1, D31):
+ * Refunds tickets of one order in one transaction. The body's shape,
+ * an empty list and a repeated id included, was refused with a 400 before
+ * this is called (`refundBody`). Then, in order (D1, D31):
  *
  *   1. the caller is still an owner of the org
  *   2. the idempotency key is claimed; the same request seen before is
@@ -78,12 +90,11 @@ async function requireOwnerNow(tx: Tx, orgId: string, userId: string): Promise<v
  *      ticket types in ascending id, the order row. Everything below is read
  *      after these locks are held.
  *   4. the order must be `paid` or `partially_refunded`: 409 `invalid_order_state`
- *   5. an empty list or a repeated id: 400
- *   6. a ticket that is not part of this order: 400
- *   7. a key that was used for a different request: 409 `idempotency_conflict`
- *   8. the tickets in the order given; the first one that is void decides
+ *   5. a ticket that is not part of this order: 400
+ *   6. a key that was used for a different request: 409 `idempotency_conflict`
+ *   7. the tickets in the order given; the first one that is void decides
  *      409 `already_refunded`, the first checked in 409 `ticket_checked_in`
- *   9. the work: one refund row, the tickets made void, the order's new
+ *   8. the work: one refund row, the tickets made void, the order's new
  *      status, the stock given back (to the waitlist first), one `refund`
  *      ledger entry, `order.refunded`, and the stored response
  *
@@ -91,8 +102,8 @@ async function requireOwnerNow(tx: Tx, orgId: string, userId: string): Promise<v
  * refunded and a failed request does not use up its key.
  */
 export async function refundTickets(request: RefundRequest): Promise<RefundResult> {
-  // Ids compare without regard to letter case, like the ids in a path.
-  const ticketIds = request.ticketIds.map((id) => id.toLowerCase());
+  // Lower-cased, at least one, none repeated: the body schema has seen to that.
+  const ticketIds = request.ticketIds;
   const scope = { userId: request.userId, operation: 'refund' as const, key: request.idempotencyKey };
   const fingerprint = requestFingerprint(`POST /api/orgs/${request.orgId}/orders/${request.orderId}/refunds`, {
     ticket_ids: [...ticketIds].sort(),
@@ -113,8 +124,6 @@ export async function refundTickets(request: RefundRequest): Promise<RefundResul
     if (order.status !== 'paid' && order.status !== 'partially_refunded') {
       throw conflict('invalid_order_state', 'Only a paid or partially refunded order can be refunded');
     }
-    if (ticketIds.length === 0) throw validationError('ticket_ids must name at least one ticket');
-    if (new Set(ticketIds).size !== ticketIds.length) throw validationError('ticket_ids names a ticket more than once');
     if (!ticketIds.every((id) => isUuid(id))) throw validationError('ticket_ids names a ticket that is not part of this order');
 
     // The rows are locked, so a check-in running now is either seen here or
