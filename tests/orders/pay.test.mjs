@@ -93,27 +93,26 @@ for (const [label, card] of [['a word', 'not-a-card'], ['a short string', '4242'
   });
 }
 
-test('D28: a missing card_number is 400 validation_error', async () => {
+test('D28: a body with no card_number field is 400 validation_error', async () => {
   const w = await shop();
   const o = await pendingOrder(w);
   expectError(await pay(w.buyer.token, o.id, {}), 400, 'validation_error');
 });
 
-for (const [label, value] of [['a boolean', true], ['an object', { n: GOOD_CARD }], ['a list', [GOOD_CARD]], ['null', null]]) {
-  test(`D28: card_number as ${label} is 400 validation_error`, async () => {
+const NON_STRINGS = [
+  ['a boolean', true], ['an object', { n: GOOD_CARD }], ['a list', [GOOD_CARD]], ['null', null],
+  ['the success card as a JSON number', Number(GOOD_CARD)], ['a small number', 42],
+];
+for (const [label, value] of NON_STRINGS) {
+  test(`D28: card_number as ${label} is 400 invalid_card and the order stays pending`, async () => {
     const w = await shop();
     const o = await pendingOrder(w);
-    expectError(await pay(w.buyer.token, o.id, { card_number: value }), 400, 'validation_error');
+    expectError(await pay(w.buyer.token, o.id, { card_number: value }), 400, 'invalid_card');
+    const read = await getOrder(w.buyer.token, o.id);
+    assert.equal(read.body.order.status, 'pending');
+    assert.deepEqual(read.body.tickets, []);
   });
 }
-
-test('D28: card_number as a JSON number is read as its digits', async () => {
-  const w = await shop();
-  const o = await pendingOrder(w);
-  const res = await pay(w.buyer.token, o.id, { card_number: Number(GOOD_CARD) });
-  assert.equal(res.status, 200, res.text);
-  assert.equal(res.body.order.status, 'paid');
-});
 
 test('paying twice is 409 invalid_order_state and issues no more tickets', async () => {
   const w = await shop();

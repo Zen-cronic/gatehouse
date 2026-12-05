@@ -36,11 +36,11 @@ Origin is `SPEC` (the spec says it), `D<n>` (a binding call in `DECISIONS.md`), 
 | R20 | Key required, 1 to 255 printable ASCII, else 400 | SPEC | idempotency.test.mjs: "a missing ...", "an empty ...", "... 256 characters ...", "... 255 printable characters is accepted", "... non-ASCII character ..." | failing |
 | R21 | Same key, same body: original response and status, nothing new | SPEC | idempotency.test.mjs: "the same key with the same body ..." | failing |
 | R21.a | Line order and splitting do not change the body | SPEC | idempotency.test.mjs: "a replay with lines reordered and split ..." | failing |
-| R21.b | Replay wins after the stock is gone, and after payment | D25, D26 | idempotency.test.mjs: "D25: a replay returns the original 201 ...", "D26: a replay after payment ..." | failing |
+| R21.b | Replay wins after the stock is gone; after payment it returns the stored original response (201, the whole body equal, order pending, `tickets: []`) | D25, D26 | idempotency.test.mjs: "D25: a replay returns the original 201 ...", "D26: a replay after payment returns the stored original response ..." | failing |
 | R22 | Same key, different body: 409 `idempotency_conflict`; another event counts as different | SPEC, D26 | idempotency.test.mjs: "the same key with a different body ...", "D26: the same key on another event ..." | failing |
 | R23 | A failed request does not use up its key (400 and 409 cases) | SPEC, D26 | idempotency.test.mjs: "a failed request does not use up its key", "a sold_out request does not use up its key ..." | failing |
 | R24 | Keys are per user | SPEC | idempotency.test.mjs: "two users may use the same key" | failing |
-| R25 | Concurrent requests with one key make exactly one order | SPEC | concurrency-idempotency.test.mjs: both tests | failing |
+| R25 | Concurrent requests with one key make exactly one order, and every one of them returns 201 with the same full body | SPEC, D26 | concurrency-idempotency.test.mjs: both tests | failing |
 
 ## Payment
 
@@ -52,7 +52,7 @@ Origin is `SPEC` (the spec says it), `D<n>` (a binding call in `DECISIONS.md`), 
 | R33 | The full card number is never returned | SPEC | pay.test.mjs: "the full card number is never returned ..." | failing |
 | R34 | Card `4000...0002`: 402 `payment_declined`, order stays pending, hold unchanged, can pay later | SPEC, D28 | pay.test.mjs: "the declined card is 402 ...", "D28: a declined card leaves the hold unchanged ..." | failing |
 | R35 | Any other value: 400 `invalid_card` | SPEC | pay.test.mjs: "<kind> is 400 invalid_card" (4 cases) | failing |
-| R36 | Missing or wrong-typed `card_number`: 400 `validation_error`; a JSON number is read as digits | D28 | pay.test.mjs: "D28: a missing card_number ...", "D28: card_number as <kind> ..." (4 cases), "D28: card_number as a JSON number ..." | failing |
+| R36 | No `card_number` field: 400 `validation_error`. Any non-string value (number, the success card as a number, null, boolean, list, object): 400 `invalid_card`, order stays pending | D28 | pay.test.mjs: "D28: a body with no card_number field ...", "D28: card_number as <kind> is 400 invalid_card ..." (6 cases) | failing |
 | R37 | Paying a non-pending order: 409 `invalid_order_state`, no second set of tickets | SPEC | pay.test.mjs: "paying twice ...", "paying a cancelled order ..."; create.test.mjs: "a free order cannot be paid again" | failing |
 | R38 | Paying twice in parallel charges once and issues tickets once | SPEC | concurrency-pay.test.mjs: "10 parallel pay requests ..." (both); "pay and cancel racing ..." | failing |
 | R39 | 400 before 409, 402 last | D1 | pay.test.mjs: "D1: an invalid card on a paid order ...", "D1: the declined card on a paid order ..." | failing |
@@ -109,9 +109,7 @@ Origin is `SPEC` (the spec says it), `D<n>` (a binding call in `DECISIONS.md`), 
 |---|---|---|
 | A1 | Whether `items: []` is a 400 or creates nothing | Not tested |
 | A2 | Whether `order.items` in the response merges split lines for one ticket type | Only the total and `remaining` are checked |
-| A3 | What status the losing requests get when identical same-key requests race (a 201 replay or something else) | Only "no 5xx, every 201 is the same order, one order exists" |
-| A4 | Whether a replay after payment shows the stored `pending` order or the current one | Only the order id and the 201 are checked |
-| A5 | Whether a malformed (non-UUID) order or event id in the path is 404 or 400 | Tests use random UUIDs only |
-| A6 | A ticket's `holder_name` default | Only `holder_email` is checked |
-| A7 | Whether a cursor issued to one user works for another user on the same route | Not tested |
-| A8 | Ticket code alphabet: 128 bits is judged from the code's characters (hex 4 bits, base32 5, otherwise 6 per character) | A heuristic lower bound, not a proof of randomness |
+| A3 | Whether a malformed (non-UUID) order or event id in the path is 404 or 400 | Tests use random UUIDs only |
+| A4 | A ticket's `holder_name` default | Only `holder_email` is checked |
+| A5 | Whether a cursor issued to one user works for another user on the same route | Not tested |
+| A6 | Ticket code alphabet: 128 bits is judged from the code's characters (hex 4 bits, base32 5, otherwise 6 per character) | A heuristic lower bound, not a proof of randomness |

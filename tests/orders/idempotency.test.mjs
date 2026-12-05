@@ -135,7 +135,7 @@ test('D25: a replay returns the original 201 even after the stock is gone', asyn
   assert.equal(replay.body.order.id, first.body.order.id);
 });
 
-test('D26: a replay after payment still returns the original order and creates nothing', async () => {
+test('D26: a replay after payment returns the stored original response (pending, no tickets)', async () => {
   const w = await shop({ quantity: 5 });
   const key = uniq('order');
   const first = await postOrder(w.buyer.token, w.event.id, line(w.ticketType, 1), key);
@@ -146,7 +146,9 @@ test('D26: a replay after payment still returns the original order and creates n
   assert.equal(paid.status, 200, paid.text);
   const replay = await postOrder(w.buyer.token, w.event.id, line(w.ticketType, 1), key);
   assert.equal(replay.status, 201, replay.text);
-  assert.equal(replay.body.order.id, first.body.order.id);
+  assert.deepEqual(replay.body, first.body);
+  assert.equal(replay.body.order.status, 'pending');
+  assert.deepEqual(replay.body.tickets, []);
   assert.equal(await myOrderCount(w.buyer.token), 1);
   assert.equal(await remainingOf(w.event.id, w.ticketType.id), 4);
 });
