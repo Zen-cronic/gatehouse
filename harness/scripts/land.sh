@@ -10,7 +10,8 @@
 # file on its own, run the hold-expiry and webhook-delivery files against the same stack
 # restarted with a short hold and an allowed webhook host, refuse if a test file that was
 # green on main (same content) is now red, then fast-forward main under a lock, push,
-# rebuild the integration stack and add a row to the landing log.
+# rebuild the integration stack, add a row to the landing log and start the review of
+# what landed (harness/scripts/review.sh).
 #
 # State lives in <git common dir>/gate/: green.txt (content hash and path of each test
 # file that is green on main), landings.tsv (the landing log) and runs/<branch>/ (the
@@ -184,6 +185,7 @@ while :; do
     continue
   fi
   trap 'rmdir "$lock" 2>/dev/null || true' EXIT
+  before="$(git -C "$primary" rev-parse --short main)"
   git -C "$primary" merge --ff-only "$branch" >"$run/merge.log" 2>&1 || { cat "$run/merge.log" >&2; die "could not fast-forward main"; }
   git -C "$primary" push origin main >"$run/push.log" 2>&1 || say "warning: the push failed; see $run/push.log"
   record landed
@@ -191,5 +193,12 @@ while :; do
   rmdir "$lock" 2>/dev/null || true
   trap - EXIT
   say "landed $branch on main at $(git rev-parse --short HEAD)"
+  # Every landing is reviewed by a second model; see harness/workflows/review-after-change.md
+  if command -v codex >/dev/null; then
+    (cd "$primary" && nohup harness/scripts/review.sh "$before" "$(git rev-parse --short HEAD)" >/dev/null 2>&1 &)
+    say "review started for $before..$(git rev-parse --short HEAD); the report will be in $gate/reviews/"
+  else
+    say "warning: codex is not installed, so no review was started; tell the lead"
+  fi
   exit 0
 done

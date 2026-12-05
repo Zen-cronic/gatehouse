@@ -10,8 +10,10 @@ How coding agents build this repo: where the harness files are, which agents and
 | `.claude/agents/` | Agent definitions: `test-writer`, `reviewer`, `acceptance-judge` |
 | `.claude/skills/` | Task skills: `spec-to-tests`, `change-request`, `security-pass`, `load-pass`, `compose-check`, `docs-pass`, `attempts-log`, `commit-split`, `log-scrub` |
 | `harness/workflows/timed-spec-build.md` | The workflow for a one-day build to a written spec |
+| `harness/workflows/review-after-change.md` | The rule that every significant change is reviewed by a model that did not write it, and what happens to a finding (written during the event) |
+| `harness/review-focus.md` | This project's risk list, given to every reviewer |
 | `harness/hooks/` | Ship gate, done check and compaction hooks (see "What enforced what") |
-| `harness/scripts/` | `compose-check.sh` (fresh-clone start), `check-clean.sh` (secret and private-word scan), `land.sh` (the landing gate, written during the event) |
+| `harness/scripts/` | `compose-check.sh` (fresh-clone start), `check-clean.sh` (secret and private-word scan), `land.sh` (the landing gate), `new-worktree.sh` (a builder's worktree and stack) and `review.sh` (the second-model review), all three written during the event |
 | `.agent-harness.json` | The check commands the hooks and scripts read |
 | `TIMELINE.md` | The lead's steering log and current status |
 | `DECISIONS.md`, `docs/decisions/` | Judgment calls where the spec is silent |
@@ -40,8 +42,8 @@ The harness was copied in from https://github.com/Zen-cronic/agent-harness with 
 | Builder: door | Claude Opus 5.5 | Check-in, attendees, CSV import and export, cover images |
 | Builder: webhooks | Claude Opus 5.5 | Webhook routes, URL rules, delivery worker |
 | Test writers, one per spec area | Opus 5.5 where the builder is Fable; Fable 5.2 where the builder is Opus | `tests/`, `docs/trace/` |
-| Reviewer | Claude Fable 5.2, no conversation context | Reports only |
-| Second reviewer | Codex CLI with a GPT model, read-only sandbox | Reports only |
+| Reviewer | Claude Fable 5.2 at high effort, no conversation context | Reports only |
+| Second reviewer | Codex CLI, `gpt-6.2-astra` at `xhigh` effort, read-only sandbox; started by `land.sh` after every landing | Reports only |
 | Verifier | Claude Opus 5.5 | Reproduces each finding |
 | Trace auditor | Codex CLI | Compares the spec with the tests |
 | Acceptance judge | Claude Fable 5.2 | Sees the spec and the running API only |
@@ -121,7 +123,18 @@ A helper that is not listed goes in your own `tests/helpers/<area>.mjs`.
 | Land a branch | `harness/scripts/land.sh` |
 | Fresh-clone start | `harness/scripts/compose-check.sh --no-env` |
 | Secret and private-word scan | `harness/scripts/check-clean.sh --history` |
-| Second-model review | `codex exec -s read-only -C <checkout> -o <report file> "<brief>"` |
+| Create a builder worktree | `harness/scripts/new-worktree.sh <name> <port>` |
+| Second-model review of a range | `harness/scripts/review.sh <base> [<head>]` |
+| Second-model review of the whole tree | `harness/scripts/review.sh --full` |
+
+## Reviews
+
+Every significant change is reviewed by a model that did not write it: see `harness/workflows/review-after-change.md`. `land.sh` starts the Codex review of each landing by itself. Changes to authentication, tenancy, money, stock, uploads or outbound requests also get the Claude reviewer. A separate verifier reproduces each finding before a fix is asked for.
+
+### Review log
+
+| Time | Range | Reviewer | Findings | Confirmed | Fixed in |
+|---|---|---|---|---|---|
 
 ## What enforced what
 

@@ -43,7 +43,7 @@ Section A is binding for every agent. Builders record further calls in `docs/dec
 | D20 | Sales window | `sales_start` and `sales_end` need a `Z` or an offset. `sales_end` must be after `sales_start`. `null` clears either on PATCH. Sales are open from `sales_start` (inclusive) to the earlier of `sales_end` and the event start (exclusive). | The spec leaves the boundaries open |
 | D21 | Ticket type names | Need not be unique within an event. | The spec has no code for a duplicate name |
 | D22 | PATCH | `{}` returns 200 and changes nothing, except on a cancelled event, where every PATCH is 409 `event_cancelled`. PATCH validates the merged result, for example `ends_at` after `starts_at`. | "PATCH changes only the fields sent"; "editing a cancelled event returns 409" |
-| D23 | Cancelled events | `event_cancelled` comes before every other 409 on the event, for example publishing a cancelled event that has no ticket types. Uploading a cover or importing attendees also returns 409 `event_cancelled`. Read routes for members still work. | The spec states the rule without conditions |
+| D23 | Cancelled events | On the routes that edit an event or its ticket types, `event_cancelled` comes before every other 409, for example publishing a cancelled event that has no ticket types. Uploading a cover or importing attendees also returns 409 `event_cancelled`. Checking in a ticket of a cancelled event returns 409 `ticket_void`, because the ticket is void. Read routes for members still work. | The spec states the rule for edits without conditions, and gives void tickets their own code |
 
 ### Orders and payments
 
