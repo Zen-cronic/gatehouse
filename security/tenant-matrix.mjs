@@ -1,5 +1,6 @@
 // Two-tenant authorization matrix for the security pass (docs/TEST-PLAN.md
-// S1, S2, S3 and S4). No scanner checks cross-tenant writes, so this script
+// S1, S2, S3 and S4), followed by the team matrix of Addendum A
+// (team-matrix.mjs). No scanner checks cross-tenant writes, so this script
 // does: every route in SPEC.md that exists is called
 //
 //   S1  with no token, a malformed token and a logged-out token (401), as a
@@ -780,6 +781,20 @@ if (await isBuilt(cancelRoute)) {
   if (bLedger.status === 200 && bLedger.body.summary.refunded_cents === 0) pass('S2', "B's ledger shows no refund after A's cancel");
   else fail('S2', `B's ledger after A's cancel: ${describe(bLedger)} ${JSON.stringify(bLedger.body?.summary)}`);
   baseline = JSON.stringify(after);
+}
+
+// Addendum A (teams): the team tree, run on its own fixture. Skipped, and
+// said so, while the team routes are not built. TEAMS=0 leaves it out.
+if (process.env.TEAMS !== '0') {
+  const { runTeamMatrix } = await import('./team-matrix.mjs');
+  await runTeamMatrix({
+    pass,
+    fail,
+    skip: (id, text) => {
+      results.skip += 1;
+      line('SKIP', id, text);
+    },
+  });
 }
 
 console.log(
