@@ -65,9 +65,21 @@ test('members: an email with no user returns 404 not_found', async () => {
   expectError(await addMember(owner.token, org.id, `${uniq('nobody')}@example.org`, 'staff'), 404, 'not_found');
 });
 
-test('D15: an unknown email with a bad role returns 400 first (body before lookup)', async () => {
+test('D1a: a well-formed unknown email with a bad role returns 404 not_found', async () => {
   const { owner, org } = await orgWithOwner();
-  expectError(await addMember(owner.token, org.id, `${uniq('nobody')}@example.org`, 'admin'), 400, 'validation_error');
+  expectError(await addMember(owner.token, org.id, `${uniq('nobody')}@example.org`, 'admin'), 404, 'not_found');
+});
+
+test('D1a: a malformed email with a bad role returns 400 validation_error', async () => {
+  const { owner, org } = await orgWithOwner();
+  expectError(await addMember(owner.token, org.id, 'not-an-email', 'admin'), 400, 'validation_error');
+  expectError(await api('POST', memberPath(org.id), { token: owner.token, body: { role: 'admin' } }), 400, 'validation_error');
+});
+
+test('D1a: a registered user\'s email with a bad role returns 400 validation_error', async () => {
+  const { owner, org } = await orgWithOwner();
+  const other = await registerUser();
+  expectError(await addMember(owner.token, org.id, other.email, 'admin'), 400, 'validation_error');
 });
 
 test('D15: staff adding an unknown email gets 403 first (role before lookup)', async () => {

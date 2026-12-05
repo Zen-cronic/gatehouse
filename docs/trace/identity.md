@@ -43,7 +43,7 @@ Test files are under `tests/identity/` and `tests/platform/`. Status is `not run
 | O5 | `GET /api/orgs/{orgId}` returns `200 {org}` for owner and staff, 404 for others and unknown ids | SPEC | identity/orgs: "an owner gets 200 {org}", "staff get 200", "a non-member gets 404", "an unknown or malformed org id" |
 | M1 | Owner adds a member: `201 {user, role}`; email matched in any case | SPEC, D4 | identity/members: "an owner adds staff...", "adds another owner", "D4: adding a member matches..." |
 | M2 | Role must be `owner` or `staff` | D15 | identity/members: "D15: a role other than...", "D15: a missing role or email" |
-| M3 | Unknown email is 404, after role and body checks | SPEC, D15 | identity/members: "an email with no user...", "D15: an unknown email with a bad role...", "D15: staff adding an unknown email..." |
+| M3 | Unknown email is 404; once the email is well-formed this holds even with a bad role (D1a); a malformed or missing email, or a known user with a bad role, is 400; staff are 403 | SPEC, D15, D1a | identity/members: "an email with no user...", "D1a: a well-formed unknown email with a bad role...", "D1a: a malformed email with a bad role...", "D1a: a registered user's email with a bad role...", "D15: staff adding an unknown email..." |
 | M4 | Already a member (any role, also yourself) is 409 `already_member` and changes nothing | SPEC, D15 | identity/members: "adding someone already a member...", "D15: adding yourself...", "already_member leaves the existing role unchanged" |
 | M5 | Member list `{user, role}` items, staff may read | SPEC | identity/members: "staff can list members..." |
 | M6 | PATCH role: `200 {user, role}`; bad role 400; non-member 404; staff 403 | SPEC | identity/members: PATCH tests (6) |
