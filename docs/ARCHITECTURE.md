@@ -852,11 +852,11 @@ setEventCancelHandler(async (tx: Tx, event: EventRow) => { ... });
 | File | Routes | How |
 |---|---|---|
 | `load.ts` | | `loadOrgEvent`: stage 2 for every org door route, the event scoped to the path's org and to `canSee(ctx.access, team_id)` (hidden is 404). `lockDoorAccess` (`lockAccess` plus the role check) and `assertCanSee` for write transactions and the export snapshot |
-| `check-in.ts` | `POST .../events/:eventId/check-in` | `lockDoorAccess` (in `load.ts`, also used by the import and the cover upload), then `assertCanSee` on the event's `team_id` read under the event lock, then one conditional `UPDATE ... WHERE status = 'valid'` joined to the event, so concurrent scans admit a ticket once; `ticket.checked_in` is queued in the same transaction |
+| `check-in.ts` | `POST .../events/:eventId/check-in` | `lockDoorAccess` (in `load.ts`, also used by the import and the cover upload), then its turn in the event's queue (`queueOnEvent`, shared) and the event row `FOR SHARE`, then `assertCanSee` on the event's `team_id` read under that lock, then one conditional `UPDATE ... WHERE status = 'valid'` joined to the event, so concurrent scans admit a ticket once; `ticket.checked_in` is queued in the same transaction |
 | `attendees.ts` | `GET .../attendees`, `GET .../attendees.csv` | Tickets joined to ticket types, read by `tickets (event_id, seq)`. `q` is a declared filter, so it binds the cursor. The export takes a slot, reads the caller's membership and then 1,000 rows at a time from one repeatable-read snapshot into page buffers, returns the connection, then streams the buffers |
 | `export-stream.ts` | | The export caps (8 per process, 2 per org, 429 beyond) and the stream that sends an export in 64 KB slices and drops a download idle for 60 s |
 | `csv.ts` | | RFC 4180 reader for the import; cell and line writer with the formula guard for the export |
-| `import.ts` | `POST .../attendees/import` | Parses and checks the whole file, then in one transaction checks the event, locks its ticket types and resolves names, reserves stock with `reserveStock(..., 'sold')` per ticket type in id order, and inserts every ticket in one statement |
+| `import.ts` | `POST .../attendees/import` | Parses and checks the whole file, then in one transaction takes its turn in the event's queue (`queueOnEvent`, shared), checks the event under a shared row lock, locks its ticket types and resolves names, reserves stock with `reserveStock(..., 'sold')` per ticket type in id order, and inserts every ticket in one statement |
 | `covers.ts` | `PUT .../cover`, `GET /api/events/:eventId/cover` | Type from the first bytes, bytes in `event_covers`, `events.has_cover` set in the same transaction; served only for published events |
 
 ## Webhooks module
@@ -933,7 +933,7 @@ Every transaction that changes orders or stock takes its row locks in this order
 
 An order's ticket types are read first without a lock (`readOrderLines`; the lines never change) and locked before the order row. The shared event lock makes an order transaction and an event cancellation run one after the other, so a cancellation never misses an order that is being created or paid and no promotion slips in behind it. A cancel handler that follows the same order (event, ticket types ascending, then orders and tickets) cannot deadlock with checkout.
 
-The line in front of the row lock is what keeps a change to the event from starving. PostgreSQL grants a new shared row lock while an exclusive request is waiting, so under a steady stream of orders the shared locks on the event row would overlap without a gap and a cancellation would wait until its statement timed out. `queueOnEvent` is a transaction-scoped advisory lock keyed by the event id, and advisory locks are granted in arrival order: `'shared'` for work under the event, `'exclusive'` for a change to the event itself (cancel, publish, edit; `lockEventForUpdate` in the events module calls it first). A change waits only for the transactions already in, and later orders wait behind it. Anything new that changes an event's status must call `queueOnEvent(tx, eventId, 'exclusive')` before its first row lock.
+The line in front of the row lock is what keeps a change to the event from starving. PostgreSQL grants a new shared row lock while an exclusive request is waiting, so under a steady stream of orders the shared locks on the event row would overlap without a gap and a cancellation would wait until its statement timed out. `queueOnEvent` is a transaction-scoped advisory lock keyed by the event id, and advisory locks are granted in arrival order: `'shared'` for work under the event (orders, payments, refunds, promotions, and since 2026-12-05 the door's check-in and CSV import, which call it before their own `SELECT ... FROM events ... FOR SHARE`), `'exclusive'` for a change to the event itself (cancel, publish, edit; `lockEventForUpdate` in the events module calls it first). A change waits only for the transactions already in, and later orders wait behind it. Anything new that changes an event's status must call `queueOnEvent(tx, eventId, 'exclusive')` before its first row lock.
 
 ### Holds and expiry
 
@@ -962,7 +962,7 @@ Two functions for every module that reads or reserves stock and must not count a
 
 `releaseLapsedHolds` is for code that is inside a transaction: checkout, the CSV import, the waitlist join, a quantity edit.
 
-- Call it after the shared lock on the event (`lockEvent`, or your own `SELECT ... FROM events ... FOR SHARE`) and before `reserveStock` or before reading `held`, `sold` or `remaining`.
+- Call it after the shared lock on the event (`lockEvent`, or `queueOnEvent(tx, eventId, 'shared')` and then your own `SELECT ... FROM events ... FOR SHARE`) and before `reserveStock` or before reading `held`, `sold` or `remaining`.
 - The usual case is one indexed read that finds nothing. When something has lapsed, it locks every ticket type of the event in ascending id. That is always enough, because an order holds ticket types of one event only. A caller that already holds all of the event's ticket types (the import) calls it the same way.
 - A caller that has locked only some ticket types passes `{ locked: true }`. The function then takes no lock, and a lapsed order that also holds a ticket type outside the list is left alone and reported in `unlockedTicketTypeIds` (checkout then starts again with every ticket type of the event locked).
 - Read the ticket type row again afterwards: `held` has changed, and a promotion may have taken the released unit.
@@ -1047,13 +1047,12 @@ It uses only `tx`, so a retry after a deadlock repeats nothing outside the datab
 | `index.ts` | `POST`, `GET .../teams`; `PATCH`, `DELETE .../teams/:teamId`; `GET`, `POST .../teams/:teamId/members`; `DELETE .../teams/:teamId/members/:userId` | `load` scopes the team to the path's org (404) and, on removal, finds the team membership (404 before 403). `authorize` refuses a caller who could not do this at all. Every write checks the caller again with `lockAccess`. |
 | `tree.ts` | | `findTeam`, `lineOf` (a team and the teams above it; its length is the level), `heightOf` (levels in a subtree), `isInCallersSubtree` (A17), `teamCountOf`. |
 
-Locks, in the order they are taken:
+Locks, in one order for every transaction that takes the org's tree lock and membership rows (updated 2026-12-05):
 
-1. Create, move and delete: the org's team tree lock, exclusive (`lockTeamTree`), so depth, cycle and "no children" checks see a settled tree.
-2. Add and remove a member: the target user's org membership row (`FOR NO KEY UPDATE`), so all changes to one user's teams run one after another and the first-team and last-team rules count exactly.
-3. `lockAccess` for the caller: the tree lock shared, and the caller's own membership row shared.
+1. The org's team tree lock: exclusive for create, move and delete (`lockTeamTree`), so depth, cycle and "no children" checks see a settled tree; shared for adding and removing a member, as for every other module's write.
+2. Membership rows in ascending user id, each once and at the strongest mode the transaction needs. Create, move and delete take the caller's row shared (`lockAccess`). Add and remove take the target's row `FOR NO KEY UPDATE`, so all changes to one user's teams run one after another and the first-team and last-team rules count exactly, and the caller's row shared; a caller who is their own target takes the one stronger lock (`lockAccessForTeamUser` in `src/shared/access.ts`).
 
-Two requests that lock each other's rows in opposite order (two leads removing each other) are a deadlock for the database; `withTransaction` runs the loser again.
+No row is taken shared and upgraded later. Two team writes therefore never wait on each other: two leads adding each other to a team, or an owner adding a lead to a team while that lead creates a child team, used to be a deadlock that the database broke after a second. The org member routes (`src/modules/orgs/index.ts`) lock the owner rows and then the target's row without the tree lock; a crossing with those is still a deadlock for the database, and `withTransaction` runs the loser again.
 
 ## Transfers module
 
