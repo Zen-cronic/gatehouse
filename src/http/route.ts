@@ -103,6 +103,8 @@ export interface Input<TRes, TBody, TQuery> {
   idempotencyKey: string;
   /** Only on routes that declare `upload`. */
   file: UploadedFile;
+  /** Aborted when the client's connection closes before the response is complete. */
+  signal: AbortSignal;
 }
 
 interface CommonSpec<TGate, TRes, TBody, TQuery> {
@@ -367,7 +369,13 @@ function define(app: FastifyInstance, kind: Kind, spec: CommonSpec<never, unknow
         `org ${gate.org?.id ?? '-'}`,
       ].join('\n');
       const page = spec.paginated ? parsePageRequest(rawQuery, cursorBinding) : undefined;
+      // Lets a long handler stop work for a client that has gone away.
+      const closed = new AbortController();
+      reply.raw.once('close', () => {
+        if (!reply.raw.writableFinished) closed.abort();
+      });
       const ctx = {
+        signal: closed.signal,
         params: gate.params,
         user: gate.user,
         org: gate.org,
