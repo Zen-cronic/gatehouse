@@ -52,7 +52,7 @@ function send(method, path, token, { body, contentType }, { chunked = false, ext
     const headers = [
       `${method} ${path} HTTP/1.1`,
       `Host: ${target.host}`,
-      `Authorization: Bearer ${token}`,
+      ...(token ? [`Authorization: Bearer ${token}`] : []),
       `Content-Type: ${contentType}`,
       chunked ? 'Transfer-Encoding: chunked' : `Content-Length: ${body.length + extra}`,
       ...(close ? ['Connection: close'] : []),
@@ -148,4 +148,16 @@ test('a client that sent Connection: close reads the 413 while it sends a body j
     assert.ok(r.closed, 'the server closes the connection the client asked to close');
   }
   assert.deepEqual(failures, []);
+});
+
+test('a large body sent without a token: the 401 is readable and at most 16 MiB more is read, fast and slow', { skip }, async () => {
+  const event = eventPath(ctx.org.id, ctx.event.id);
+  const body = { body: Buffer.alloc(64 * 1024, 0x61), contentType: 'application/json' };
+  for (const chunk of [256 * 1024, 16 * 1024]) {
+    const r = await send('PATCH', event, null, body, { extra: 48 * 1024 * 1024, chunk });
+    assert.equal(r.status, 401, `chunk ${chunk}: status ${r.status}, error ${r.error}`);
+    assert.equal(r.body?.error?.code, 'unauthenticated');
+    assert.ok(r.closed, `chunk ${chunk}: the server closed the connection`);
+    assert.ok(r.written < 30 * 1024 * 1024, `chunk ${chunk}: the server read ${r.written} bytes before closing`);
+  }
 });
