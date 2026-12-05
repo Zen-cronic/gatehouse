@@ -65,7 +65,13 @@ export async function runMigrations(log: MigrationLog, dir = migrationsDir()): P
           await client.query('COMMIT');
         } catch (err) {
           await client.query('ROLLBACK');
-          throw new Error(`Migration ${name} failed: ${(err as Error).message}`);
+          // The database's own message is not repeated here: it can quote
+          // data, and this error is logged. The code and position locate the fault.
+          const { code, position } = err as { code?: string; position?: string };
+          throw new Error(
+            `Migration ${name} failed: database error ${code ?? 'unknown'}${position ? ` at character ${position}` : ''}`,
+            { cause: err },
+          );
         }
         log.info({ migration: name }, 'migration applied');
       }
