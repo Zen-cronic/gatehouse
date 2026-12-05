@@ -115,4 +115,4 @@ Origin is `SPEC` (the spec says it), `D<n>` (a binding call in `DECISIONS.md`), 
 | A3 | Whether a malformed (non-UUID) order or event id in the path is 404 or 400 | Tests use random UUIDs only |
 | A4 | A ticket's `holder_name` default | Only `holder_email` is checked |
 | A5 | Whether a cursor issued to one user works for another user on the same route | Not tested |
-| A6 | Ticket code alphabet: 128 bits is judged from the code's characters (hex 4 bits, base32 5, otherwise 6 per character) | A heuristic lower bound, not a proof of randomness |
+| A6 | Ticket code alphabet: 128 bits is measured from the code's characters (hex 4 bits, base32 5, otherwise 6 per character) | A heuristic lower bound, not a proof of randomness |

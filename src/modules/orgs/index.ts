@@ -192,7 +192,7 @@ export function register(app: FastifyInstance): void {
     roles: OWNER_ONLY,
     // D1a: once `email` is well formed, an email with no user is 404 even
     // when the rest of the body is not valid. So the email is read first,
-    // the user is looked up, and only then is the whole body judged.
+    // the user is looked up, and only then is the whole body checked.
     body: v.namedFirst('email', v.email()),
     handler: async (ctx) => {
       const known = await db.maybeOne('SELECT 1 FROM users WHERE email = $1', [ctx.body.named]);

@@ -13,7 +13,7 @@ const hasLedger = await routeExists('GET', `/api/orgs/${ZERO}/ledger`);
 const [owner, buyer] = await registerUsers(2);
 let expiryRan = false;
 
-async function judge(org, event, tt, id, label, sent) {
+async function checkEndState(org, event, tt, id, label, sent) {
   const detail = await api('GET', `/api/orders/${id}`, { token: buyer.token });
   const status = detail.body?.order?.status;
   const tickets = detail.body?.tickets?.length ?? -1;
@@ -40,7 +40,7 @@ await runRounds(ID, async () => {
     () => pay(buyer.token, id), () => api('POST', `/api/orders/${id}/cancel`, { token: buyer.token }),
     () => pay(buyer.token, id), () => api('POST', `/api/orders/${id}/cancel`, { token: buyer.token }),
   ]);
-  const a = await judge(org, event, tt, id, 'pay x2 and cancel x2 at once', JSON.stringify(tally(res)));
+  const a = await checkEndState(org, event, tt, id, 'pay x2 and cancel x2 at once', JSON.stringify(tally(res)));
   numbers[a.outcome] = (numbers[a.outcome] || 0) + 1;
   repro.push(...a.repro);
 
@@ -59,7 +59,7 @@ await runRounds(ID, async () => {
     }
     const r2 = await Promise.all(shots);
     await sleep(2500);
-    const b = await judge(e.org, e.event, e.ticketTypes[0], o2.body.order.id, 'pays every 100 ms from 400 ms before expires_at to 400 ms after', JSON.stringify(tally(r2)));
+    const b = await checkEndState(e.org, e.event, e.ticketTypes[0], o2.body.order.id, 'pays every 100 ms from 400 ms before expires_at to 400 ms after', JSON.stringify(tally(r2)));
     numbers[b.outcome] = (numbers[b.outcome] || 0) + 1;
     repro.push(...b.repro);
   }

@@ -4,7 +4,7 @@
 // status, error code, message, body shape and headers (date, length and
 // request id aside). "All four cases use the same message." "Checking in
 // with it returns 404, like any unknown code." "Never reveal that another
-// tenant's resource exists." Timing is not judged on this shared machine.
+// tenant's resource exists." Timing is not measured on this shared machine.
 //
 //   node security/combined-f-guessing.mjs     # BASE_URL defaults to http://localhost:8187
 

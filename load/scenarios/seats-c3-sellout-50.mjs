@@ -2,7 +2,7 @@
 // 200 buyers, each choosing 1 to MAX_SEATS seats at random from the seats the
 // public map last showed available, retrying up to 6 times, paying on a 201.
 import { registerUsers, runRounds, tally } from '../lib.mjs';
-import { checkSeats, judge, pickSeats, rint, seatLabels, seatOrder, setupSeated } from '../seats-lib.mjs';
+import { checkSeats, checkAnswers, pickSeats, rint, seatLabels, seatOrder, setupSeated } from '../seats-lib.mjs';
 import { api, pay, percentile } from '../lib.mjs';
 
 const SEATS = Number(process.env.SEATS || 50);
@@ -46,9 +46,9 @@ await runRounds(ID, async () => {
       else return;
     }
   }));
-  const jo = judge(orders, ['201', '409 seat_unavailable'], 'order');
-  const jp = judge(pays, ['200'], 'pay');
-  const jr = judge(reads, ['200'], 'seat map');
+  const jo = checkAnswers(orders, ['201', '409 seat_unavailable'], 'order');
+  const jp = checkAnswers(pays, ['200'], 'pay');
+  const jr = checkAnswers(reads, ['200'], 'seat map');
   worst = Math.max(worst, jo.worst, jp.worst, jr.worst);
   const lat = (rs) => { const v = rs.map((r) => r.ms); return `p50 ${percentile(v, 50)} / p95 ${percentile(v, 95)} / max ${Math.round(Math.max(0, ...v))} ms (${v.length})`; };
   console.log(`  latency: orders ${lat(orders)}; pays ${lat(pays)}; map reads ${lat(reads)}`);

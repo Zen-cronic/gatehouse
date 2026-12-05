@@ -55,5 +55,5 @@ The review found that three of these scripts could pass without doing their work
 
 ## Updated 2026-12-05 16:19: after the second review
 
-`seats-perf.mjs` now judges every request against its own expected status (an order 201; a payment, a cancellation and a read 200), P3 stops unless its setup left 3,000 of 5,000 seats, and P2 can seed the org before timing. `SEED_ORDERS=5000 EVENTS=100 SEATS=500 node load/seats-perf.mjs P2`, the org holding 100 events, 10,000 tickets and 5,000 ledger entries before the first timed request: p50 24, p95 93, p99 267 ms, 632 orders a second, no request with an unexpected status. `seats-c3-sellout-50.mjs` expects a sell-out only when the buyers must take every seat.
+`seats-perf.mjs` now checks every request against its own expected status (an order 201; a payment, a cancellation and a read 200), P3 stops unless its setup left 3,000 of 5,000 seats, and P2 can seed the org before timing. `SEED_ORDERS=5000 EVENTS=100 SEATS=500 node load/seats-perf.mjs P2`, the org holding 100 events, 10,000 tickets and 5,000 ledger entries before the first timed request: p50 24, p95 93, p99 267 ms, 632 orders a second, no request with an unexpected status. `seats-c3-sellout-50.mjs` expects a sell-out only when the buyers must take every seat.
 

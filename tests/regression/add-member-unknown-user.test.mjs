@@ -44,7 +44,7 @@ test('D1a, org members: a missing or malformed email is still 400, and so is a b
   assert.equal(ok.status, 201, brief(ok));
 });
 
-test('D1a, org members: the caller is still judged first', async () => {
+test('D1a, org members: the caller is still checked first', async () => {
   const { org, staff, outsider } = await setup();
   const path = `/api/orgs/${org.id}/members`;
   const nobody = `${uniq('nobody')}@example.org`;
@@ -74,7 +74,7 @@ test('D1a, team members: a missing or malformed user_id is still 400, and so is 
   assert.equal(ok.status, 201, brief(ok));
 });
 
-test('A1, D1a, team members: a user who is not an org member is 404 for every caller; otherwise the caller is judged before the body', async () => {
+test('A1, D1a, team members: a user who is not an org member is 404 for every caller; otherwise the caller is checked before the body', async () => {
   const { owner, org, staff, outsider, team } = await setup();
   const path = `/api/orgs/${org.id}/teams/${team.id}/members`;
   const second = await registerUser();

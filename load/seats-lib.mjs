@@ -51,7 +51,7 @@ export function seatOrder(token, eventId, ttId, seats, key = randomUUID()) {
  * Checks every response is a normal one: an allowed "status" or "status code"
  * key, never 5xx or no response, and never slower than SLOW_MS.
  */
-export function judge(responses, allowed, label) {
+export function checkAnswers(responses, allowed, label) {
   const problems = [];
   let worst = 0;
   for (const r of responses) {

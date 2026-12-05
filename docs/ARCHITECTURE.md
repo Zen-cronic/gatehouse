@@ -1060,7 +1060,7 @@ Two functions for every module that reads or reserves stock and must not count a
 
 `settleLapsedHoldsOfEvent` is for read routes that show `remaining` (the public event, the event's ticket types). Call it before the read, outside any transaction. Nearly always it is one indexed read; when a hold has lapsed it expires it in a transaction of its own.
 
-A promoted order's hold starts when the promoting transaction commits (its `expires_at` is set again by the last statement before COMMIT, H37), and each promotion is judged against the event's start by the clock of the statement that inserts its order (H38).
+A promoted order's hold starts when the promoting transaction commits (its `expires_at` is set again by the last statement before COMMIT, H37), and each promotion is checked against the event's start by the clock of the statement that inserts its order (H38).
 
 Released stock always goes through `releaseStock`, which calls `promoteWaitlist`: while units remain and the event is published and has not started, the first person waiting gets an order for one ticket at the current price (`source = 'waitlist'`; `pending` with a normal hold, or `paid` with its ticket when free), leaves the waitlist, and `waitlist.promoted` is queued, all in the releasing transaction. The ticket type's own sales window does not matter (D34). A free unit can still sit beside people waiting in rare cases (released after the event's start, then the start was moved; or a promotion rolled back with its checkout), so checkout calls `promoteWaitlist` for its ticket types before it reserves anything, and the `waitlist-catch-up` loop (`serveWaitlists`) serves any ticket type of a published event that has not started, has a free unit and has people waiting.
 

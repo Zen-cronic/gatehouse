@@ -205,7 +205,7 @@ export async function insertOrder(tx: Tx, order: NewOrder): Promise<OrderWithIte
     throw new Error('Only a free order is created paid');
   }
   const pending = order.status === 'pending';
-  // A waitlist promotion is judged by the clock of the statement that
+  // A waitlist promotion is decided by the clock of the statement that
   // inserts its order (D34): the statement reports whether the event had
   // started by then, and a promotion that comes too late is taken back.
   const promotion = order.source === 'waitlist';

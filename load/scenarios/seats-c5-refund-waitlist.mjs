@@ -5,7 +5,7 @@
 // pending order for A3, never to a walk-in, never to two people; the second
 // in line is now first; every answer is normal and under 2 s.
 import { api, listAll, pay, refund, registerUsers, runRounds, sleep, tally, together } from '../lib.mjs';
-import { checkSeats, judge, seatOrder, setupSeated } from '../seats-lib.mjs';
+import { checkSeats, checkAnswers, seatOrder, setupSeated } from '../seats-lib.mjs';
 
 const ID = 'SEATS-C5';
 const [owner, seller] = await registerUsers(2);
@@ -34,8 +34,8 @@ await runRounds(ID, async () => {
     }),
   ]);
   const repro = [];
-  const jr = judge([ref], ['201'], 'refund');
-  const jw = judge(walk, ['409 seat_unavailable'], 'walk-in order');
+  const jr = checkAnswers([ref], ['201'], 'refund');
+  const jw = checkAnswers(walk, ['409 seat_unavailable'], 'walk-in order');
   worst = Math.max(worst, jr.worst, jw.worst);
   repro.push(...jr.problems, ...jw.problems);
   // Who holds A3 now?

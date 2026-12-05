@@ -210,7 +210,7 @@ export async function lockAccessForTeamUser(tx: Tx, orgId: string, callerId: str
 
 /**
  * For the teams module only: taken before creating, moving or deleting a
- * team, so depth and cycle checks see a settled tree and no write is judged
+ * team, so depth and cycle checks see a settled tree and no write is checked
  * against a tree that is changing under it. Take it before `lockAccess`.
  */
 export async function lockTeamTree(tx: Tx, orgId: string): Promise<void> {

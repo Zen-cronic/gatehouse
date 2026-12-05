@@ -37,7 +37,7 @@ test('describeError keeps a plain message and caps it at 160 characters', () => 
 });
 
 test('a database error keeps its own handling: no message at all', () => {
-  const err = Object.assign(new Error('duplicate key value (email)=(a@b.example)'), { severity: 'ERROR', code: '23505' });
+  const err = Object.assign(new Error('duplicate key value (email)=(a@example.com)'), { severity: 'ERROR', code: '23505' });
   const out = describeError(err);
   assert.equal(out.type, 'DatabaseError');
   assert.equal(out.message, undefined);

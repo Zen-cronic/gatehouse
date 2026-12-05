@@ -132,7 +132,7 @@ export async function promoteWaitlist(tx: Tx, ticketTypeId: string): Promise<voi
         }));
       } catch (err) {
         // The event started while this transaction was promoting (D34 is
-        // judged for each promotion by the clock of its insert). This person
+        // decided for each promotion by the clock of its insert). This person
         // and everyone behind them stay on the waitlist; no order and no
         // webhook event was made for them.
         if (err instanceof EventHasStarted) return;

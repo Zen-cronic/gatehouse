@@ -192,7 +192,7 @@ export function buildApp(): FastifyInstance {
     logController: new LogController({ disableRequestLogging: true }),
     bodyLimit: 1_048_576,
     // A path id of any length reaches the route, so a protected route still
-    // answers 401 before the id is judged (D1). The id check is the route's.
+    // answers 401 before the id is checked (D1). The id check is the route's.
     routerOptions: { maxParamLength: MAX_PARAM_LENGTH },
     requestTimeout: 30_000,
     return503OnClosing: false,

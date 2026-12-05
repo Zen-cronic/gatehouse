@@ -7,7 +7,7 @@
 //      own insert, so an order promoted early in a long transaction had
 //      used up part of its hold, or all of a short one, before its buyer
 //      could see it.
-//   2. Nobody is promoted once the event has started (D34), judged for each
+//   2. Nobody is promoted once the event has started (D34), decided for each
 //      promotion by the database clock when its order is inserted. The
 //      start used to be checked once per ticket type, before the first
 //      promotion.

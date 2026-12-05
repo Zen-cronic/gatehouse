@@ -97,7 +97,7 @@ export function assertTicketShape(ticket) {
   }
 }
 
-// Bits of randomness a code can carry at most, judged from its alphabet.
+// Bits of randomness a code can carry at most, measured from its alphabet.
 // A code that is only hex digits gets 4 bits a character, base32 gets 5,
 // anything else is counted as base64 (6 bits).
 export function codeBits(code) {

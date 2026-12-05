@@ -64,7 +64,7 @@ for (const [name, label] of [...odd, ...nonStrings]) {
   }
   if (res.status === 201) {
     const evMap = await api('GET', `/api/orgs/${org.id}/events/${draft.id}`, { token: owner.token });
-    // The map is public only once published, so judge from what was accepted.
+    // The map is public only once published, so decide from what was accepted.
     const stored = typeof label === 'string' ? label : String(label);
     const okForm = typeof label === 'string' && LABEL_RULE.test(label);
     const unicodeLetterForm = typeof label === 'string' && /^[\p{L}\p{Nd}-]{1,10}$/u.test(label);

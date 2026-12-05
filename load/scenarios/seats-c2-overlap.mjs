@@ -2,7 +2,7 @@
 // Any two pairs share a seat, so at most one order may succeed, and nothing
 // may be half-held. Five bursts per round on fresh ticket types.
 import { registerUsers, runRounds, tally, together } from '../lib.mjs';
-import { checkSeats, judge, setupSeated } from '../seats-lib.mjs';
+import { checkSeats, checkAnswers, setupSeated } from '../seats-lib.mjs';
 import { seatOrder } from '../seats-lib.mjs';
 
 const ID = 'SEATS-C2';
@@ -21,7 +21,7 @@ await runRounds(ID, async () => {
     const ok = res.filter((r) => r.status === 201).length;
     numbers.bursts++;
     if (ok === 1) numbers.one_won++; else if (ok === 0) numbers.none_won++; else numbers.two_or_more_won++;
-    const j = judge(res, ['201', '409 seat_unavailable'], 'order');
+    const j = checkAnswers(res, ['201', '409 seat_unavailable'], 'order');
     worst = Math.max(worst, j.worst);
     const inv = await checkSeats(owner, org, event, tt, labels);
     const held = inv.counts.held;

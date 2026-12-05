@@ -241,7 +241,7 @@ function nullable<T>(schema: Schema<T>): Schema<T | null> {
 /**
  * For the two add-member routes only (D1a). The body must be an object and
  * the one field that names a user must be well formed (400 otherwise); the
- * rest of the body is not judged yet. The handler looks the user up first
+ * rest of the body is not checked yet. The handler looks the user up first
  * (404), and only then parses `raw` with the route's full schema (400).
  */
 function namedFirst<T>(field: string, schema: Schema<T>): Schema<{ named: T; raw: unknown }> {

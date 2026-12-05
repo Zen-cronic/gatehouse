@@ -9,7 +9,7 @@
 // order is 409 invalid_order_state; each seat goes to at most one new order;
 // the seat map, orders and `remaining` agree; every answer is normal and under 2 s.
 import { api, finish, holdSeconds, pay, registerUsers, runRounds, sleep, tally, together } from '../lib.mjs';
-import { checkSeats, judge, pickSeats, rint, seatLabels, seatOrder, setupSeated } from '../seats-lib.mjs';
+import { checkSeats, checkAnswers, pickSeats, rint, seatLabels, seatOrder, setupSeated } from '../seats-lib.mjs';
 
 const ID = 'SEATS-C7';
 const HOLD = Number(process.env.ORDER_HOLD_SECONDS);
@@ -25,7 +25,7 @@ await runRounds(ID, async () => {
   const { org, event, tt } = await setupSeated(owner, labels);
   const held = await together(holders.map((h, i) => () => seatOrder(h.token, event.id, tt.id, [labels[2 * i], labels[2 * i + 1]])));
   const repro = [];
-  const jh = judge(held, ['201'], 'hold order');
+  const jh = checkAnswers(held, ['201'], 'hold order');
   repro.push(...jh.problems);
   const lapsed = held.map((r, i) => (r.status === 201 ? { id: r.body.order.id, token: holders[i].token, body: r.body.order } : null)).filter(Boolean);
   // The shortest hold seen: an order that waited its turn behind the others
@@ -40,9 +40,9 @@ await runRounds(ID, async () => {
   await sleep((HOLD + 1) * 1000 + 300);
   const lapsedSeats = labels.slice(0, 20);
   const res = await together(takers.map((t) => () => seatOrder(t.token, event.id, tt.id, pickSeats(lapsedSeats, rint(1, 2)))));
-  const jo = judge(res, ['201', '409 seat_unavailable'], 'order on lapsed seats');
+  const jo = checkAnswers(res, ['201', '409 seat_unavailable'], 'order on lapsed seats');
   const late = await together(lapsed.slice(0, 3).map((l) => () => pay(l.token, l.id)));
-  const jl = judge(late, ['409 invalid_order_state'], 'pay a lapsed order');
+  const jl = checkAnswers(late, ['409 invalid_order_state'], 'pay a lapsed order');
   worst = Math.max(worst, jh.worst, jo.worst, jl.worst);
   repro.push(...jo.problems, ...jl.problems);
   const reads = await Promise.all(lapsed.map((l) => api('GET', `/api/orders/${l.id}`, { token: l.token })));

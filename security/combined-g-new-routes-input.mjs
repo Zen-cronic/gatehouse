@@ -39,7 +39,7 @@ const wrongs = [null, true, -1, 1.5, '1', 'x'.repeat(10_000), [], {}, [1, 2], 1e
 let total = 0;
 let bad = 0;
 const leakedOrBroken = [];
-function judge(name, label, res) {
+function checkAnswer(name, label, res) {
   total += 1;
   // A value that happens to be valid may succeed (2xx); anything else must be a 4xx with the standard body.
   const okShape = (res.status >= 200 && res.status < 300) || (res.status >= 400 && res.status < 500 && typeof res.body?.error?.code === 'string' && typeof res.body?.error?.message === 'string');
@@ -59,7 +59,7 @@ for (const rt of routes) {
   if (rt.method === 'GET') {
     for (const q of ['?limit=0', '?limit=-1', '?limit=abc', '?limit=1e9x', '?cursor=garbage', `?cursor=${'A'.repeat(5000)}`, "?cursor=' OR 1=1", '?limit=%00']) {
       const q2 = await api('GET', `${rt.path}${q}`, { token: rt.token });
-      if (rt.list) judge(rt.name, q, q2);
+      if (rt.list) checkAnswer(rt.name, q, q2);
       else { total += 1; if (q2.status >= 500 || LEAK.test(q2.text)) { bad += 1; leakedOrBroken.push(`${rt.name} ${q} -> ${st(q2)}`); } }
     }
   } else {
@@ -67,15 +67,15 @@ for (const rt of routes) {
       'broken JSON': '{"a":', 'empty object string': '"{}"', 'array body': '[]', 'number body': '42', 'null body': 'null',
       'NUL byte': '{"a":"\u0000"}', 'duplicate keys': '{"a":1,"a":2}', 'trailing garbage': '{}x',
     };
-    for (const [label, raw] of Object.entries(raws)) judge(rt.name, label, await send(rt, { token: rt.token, raw, headers: { 'content-type': 'application/json' } }));
-    judge(rt.name, 'invalid UTF-8', await send(rt, { token: rt.token, raw: Buffer.from([0x7b, 0x22, 0x61, 0x22, 0x3a, 0x22, 0xff, 0xfe, 0x22, 0x7d]), headers: { 'content-type': 'application/json' } }));
-    judge(rt.name, 'text/plain body', await send(rt, { token: rt.token, raw: 'hello', headers: { 'content-type': 'text/plain' } }));
-    judge(rt.name, 'unknown field', await send(rt, { token: rt.token, body: { ...rt.good, surprise: 1 } }));
-    judge(rt.name, 'deep nesting', await send(rt, { token: rt.token, body: { ...rt.good, [rt.fields[0]]: deep(5000) } }));
-    judge(rt.name, '3 MiB body', await send(rt, { token: rt.token, body: { ...rt.good, pad: 'x'.repeat(3 * 1024 * 1024) } }));
+    for (const [label, raw] of Object.entries(raws)) checkAnswer(rt.name, label, await send(rt, { token: rt.token, raw, headers: { 'content-type': 'application/json' } }));
+    checkAnswer(rt.name, 'invalid UTF-8', await send(rt, { token: rt.token, raw: Buffer.from([0x7b, 0x22, 0x61, 0x22, 0x3a, 0x22, 0xff, 0xfe, 0x22, 0x7d]), headers: { 'content-type': 'application/json' } }));
+    checkAnswer(rt.name, 'text/plain body', await send(rt, { token: rt.token, raw: 'hello', headers: { 'content-type': 'text/plain' } }));
+    checkAnswer(rt.name, 'unknown field', await send(rt, { token: rt.token, body: { ...rt.good, surprise: 1 } }));
+    checkAnswer(rt.name, 'deep nesting', await send(rt, { token: rt.token, body: { ...rt.good, [rt.fields[0]]: deep(5000) } }));
+    checkAnswer(rt.name, '3 MiB body', await send(rt, { token: rt.token, body: { ...rt.good, pad: 'x'.repeat(3 * 1024 * 1024) } }));
     for (const f of rt.fields) {
       for (const v of wrongs) {
-        judge(rt.name, `${f}=${typeof v === 'string' ? `string(${v.length})` : JSON.stringify(v)}`, await send(rt, { token: rt.token, body: { ...rt.good, [f]: v } }));
+        checkAnswer(rt.name, `${f}=${typeof v === 'string' ? `string(${v.length})` : JSON.stringify(v)}`, await send(rt, { token: rt.token, body: { ...rt.good, [f]: v } }));
       }
     }
   }

@@ -172,7 +172,7 @@ if (WHICH === 'P1') {
 const r = out.result;
 // A run only counts when every request did what the scenario is about: each
 // order answered 201, each payment, cancellation and read 200 (`unexpected`
-// counts the others, each judged against its own status). Fast 4xx answers
+// counts the others, each checked against its own status). Fast 4xx answers
 // are not a pass.
 out.status = r.server_errors === 0 && r.unexpected === 0 && r.requests > 0 && (WHICH === 'P4' || r.p95 < LIMIT_MS) ? 'pass' : 'fail';
 if (r.unexpected > 0) out.note = `${out.note ? `${out.note}; ` : ''}${r.unexpected} requests did not get their expected status`;

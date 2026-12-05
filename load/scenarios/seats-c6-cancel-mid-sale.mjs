@@ -4,7 +4,7 @@
 // (paid ones must be refunded), every ticket is void, the org ledger nets to
 // zero, and every answer was a normal one under 2 s.
 import { api, ledger, pay, registerUsers, runRounds, sleep, tally, together } from '../lib.mjs';
-import { checkSeats, judge, pickSeats, rint, seatLabels, seatOrder, setupSeated } from '../seats-lib.mjs';
+import { checkSeats, checkAnswers, pickSeats, rint, seatLabels, seatOrder, setupSeated } from '../seats-lib.mjs';
 
 const ID = 'SEATS-C6';
 const [owner] = await registerUsers(1);
@@ -29,9 +29,9 @@ await runRounds(ID, async () => {
     }),
   ]);
   const repro = [];
-  const jc = judge([cancel], ['200'], 'cancel');
-  const jo = judge(orders, ['201', '409 seat_unavailable', '404 not_found'], 'order');
-  const jp = judge(pays, ['200', '409 invalid_order_state', '404 not_found'], 'pay');
+  const jc = checkAnswers([cancel], ['200'], 'cancel');
+  const jo = checkAnswers(orders, ['201', '409 seat_unavailable', '404 not_found'], 'order');
+  const jp = checkAnswers(pays, ['200', '409 invalid_order_state', '404 not_found'], 'pay');
   worst = Math.max(worst, jc.worst, jo.worst, jp.worst);
   repro.push(...jc.problems, ...jo.problems, ...jp.problems);
   const inv = await checkSeats(owner, org, event, tt, labels, { cancelled: true });

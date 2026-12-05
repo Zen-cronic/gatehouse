@@ -255,7 +255,7 @@ export function register(app: FastifyInstance): void {
     load: async (ctx) => ({ team: await loadTeam(ctx.org.id, ctx.params.teamId as string) }),
     // A1, D1a: once `user_id` is well formed, a user who is not an org member
     // is 404 for every caller, before the caller's own 403 and before the
-    // rest of the body is judged. Then: an owner, or a lead of this team or
+    // rest of the body is checked. Then: an owner, or a lead of this team or
     // of a team above it; anyone else is 403, whatever the body holds.
     authorizeWithBody: async (ctx) => {
       const userId = ctx.peek('user_id');

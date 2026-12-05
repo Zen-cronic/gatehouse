@@ -1,5 +1,5 @@
 // Regression: a sales window whose two ends fall in the same second is
-// judged by the times as sent (D3), over HTTP.
+// decided by the times as sent (D3), over HTTP.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { api, expectError } from '../helpers/api.mjs';

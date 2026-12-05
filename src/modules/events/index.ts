@@ -100,7 +100,7 @@ async function eventDetail(eventId: string, scope: { access: Access } | 'publish
   return withTransaction(
     async (tx) => {
       // The first statement fixes the snapshot; its start time is the moment
-      // the hold expiries are judged at.
+      // the hold expiries are measured at.
       type Snapshot = EventRow & { snapshot_at: Date };
       const event =
         scope === 'published'
@@ -199,7 +199,7 @@ export function register(app: FastifyInstance): void {
     roles: ANY_MEMBER,
     paginated: true,
     handler: async (ctx) => {
-      // Only the events the caller may see (rule 8), judged in this statement.
+      // Only the events the caller may see (rule 8), decided in this statement.
       const seen = coveredEventsSql(ctx.access, 'team_id', 4);
       const rows = await db.rows<EventRow>(
         `SELECT * FROM events WHERE org_id = $1 AND seq > $2 AND ${seen.sql} ORDER BY seq LIMIT $3`,
