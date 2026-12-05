@@ -76,6 +76,7 @@ Money is integer cents, and stock and money change under row locks taken in one 
 | What was decided where the spec is silent? | [`DECISIONS.md`](DECISIONS.md), with each module's finer calls in `docs/decisions/` |
 | How did agents build and check it, and where are the harness files? | [`HARNESS.md`](HARNESS.md); the files are in `.claude/` and `harness/` |
 | What does each route take and answer? | [`docs/openapi.yaml`](docs/openapi.yaml) |
+| How do I click through the live demo, and which endpoint does each step call? | [`docs/CLICK-THROUGH.md`](docs/CLICK-THROUGH.md) |
 | How is the code put together? | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
 | Which test checks a given sentence of the spec? | `docs/trace/` |
 | Where are the functional tests? | `tests/`, one folder per area, helpers in `tests/helpers/` |
