@@ -1,8 +1,8 @@
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import { db } from '../../db/pool';
 import type { Queryable, Tx } from '../../db/pool';
 import { withTransaction } from '../../db/tx';
-import { conflict, notFound, validationError } from '../../http/errors';
+import { conflict, notFound } from '../../http/errors';
 import { ANY_MEMBER, OWNER_ONLY, created, ok, orgRoute, publicRoute } from '../../http/route';
 import type { EventRow, TicketTypeRow } from '../../shared/rows';
 import { serializeEvent, serializeTicketType } from '../../shared/serializers';
@@ -89,32 +89,6 @@ async function eventDetail(eventId: string, scope: { orgId: string } | 'publishe
   );
 }
 
-/**
- * Publish and cancel take no body. Nothing, whitespace or `{}` is accepted;
- * anything else (malformed JSON, a field, an array) is 400 (D2, D6). Runs in
- * the handler, so after the 401, 404 and 403 checks and before any change.
- */
-function refuseBody(req: FastifyRequest): void {
-  const bytes = req.body;
-  if (bytes === undefined || bytes === null) return;
-  if (!Buffer.isBuffer(bytes)) throw validationError('This request takes no body');
-  let text: string;
-  try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes).trim();
-  } catch {
-    throw validationError('This request takes no body');
-  }
-  if (text === '') return;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    throw validationError('The body is not valid JSON');
-  }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed) || Object.keys(parsed).length > 0) {
-    throw validationError('This request takes no body');
-  }
-}
 
 /**
  * Locks the event row for a change to the event itself. NO KEY UPDATE lets
@@ -227,9 +201,9 @@ export function register(app: FastifyInstance): void {
     method: 'POST',
     path: '/api/orgs/:orgId/events/:eventId/publish',
     roles: ANY_MEMBER,
+    emptyBody: true,
     load: async (ctx) => ({ event: await loadEvent(ctx.org.id, ctx.params.eventId as string) }),
     handler: async (ctx) => {
-      refuseBody(ctx.req);
       const published = await withTransaction(async (tx) => {
         const event = await lockEventForUpdate(tx, ctx.res.event.id);
         refuseIfCancelled(event);
@@ -250,9 +224,9 @@ export function register(app: FastifyInstance): void {
     method: 'POST',
     path: '/api/orgs/:orgId/events/:eventId/cancel',
     roles: OWNER_ONLY,
+    emptyBody: true,
     load: async (ctx) => ({ event: await loadEvent(ctx.org.id, ctx.params.eventId as string) }),
     handler: async (ctx) => {
-      refuseBody(ctx.req);
       const cancelled = await withTransaction(async (tx) => {
         const event = await lockEventForUpdate(tx, ctx.res.event.id);
         refuseIfCancelled(event);
