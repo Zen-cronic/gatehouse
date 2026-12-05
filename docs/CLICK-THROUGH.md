@@ -34,7 +34,7 @@ Paths below are relative to `/api`. `{org}`, `{event}`, `{order}`, `{ticket}` an
    API: `GET /orgs`, `POST /orgs`, `GET /orgs/{org}`, `GET /orgs/{org}/events`.
 
 10. Create an event and a ticket type, then publish. From the host home, click "Create event", fill the form, add a ticket type, then publish.
-    API: `POST /orgs/{org}/events/{event}/ticket-types` (`PATCH .../ticket-types/{type}` to edit), `POST /orgs/{org}/events/{event}/publish`; `POST .../cancel` cancels the event; `PUT .../cover` sets a cover image.
+    API: `POST /orgs/{org}/events` creates the event (a draft); then `POST /orgs/{org}/events/{event}/ticket-types` (`PATCH .../ticket-types/{type}` to edit), `POST /orgs/{org}/events/{event}/publish`; `POST .../cancel` cancels the event; `PUT .../cover` sets a cover image.
 
 11. Promo codes (host). On an event's page, "Promo codes".
     API: `GET` and `POST /orgs/{org}/events/{event}/promo-codes`.
@@ -53,6 +53,16 @@ Paths below are relative to `/api`. `{org}`, `{event}`, `{order}`, `{ticket}` an
 
 16. Members and teams. Open "Organization members" and the teams page.
     API: `GET`/`POST /orgs/{org}/members`, `PATCH`/`DELETE /orgs/{org}/members/{user}`; `GET /orgs/{org}/teams`, `GET /orgs/{org}/teams/{team}/members`; moving an event to a team is `PATCH /orgs/{org}/events/{event}` with `team_id`.
+
+17. Join a waitlist. On a sold-out ticket type, join the waitlist; when a unit is freed the first person waiting gets a pending order to pay.
+    API: `POST /events/{event}/ticket-types/{type}/waitlist` to join, `DELETE` the same path to leave, `GET .../waitlist/me` for the caller's place.
+
+## Not in the web app, API only
+
+- `GET /me/orders` (the caller's orders with their tickets), `GET /me`.
+- `PATCH /orgs/{org}/events/{event}/promo-codes/{promoId}` (edit a code's window or limit).
+- `GET /events/{event}/cover` (the cover image itself).
+- Webhooks: `POST`, `GET`, `DELETE /orgs/{org}/webhooks` and `GET /orgs/{org}/webhooks/{webhookId}/deliveries`. The site has a webhook screen, but on the public demo it registers a local address, which the API refuses by design (callback addresses must not be private, loopback or reserved); register a public `https` address through the API instead.
 
 ## Pages to endpoints
 
