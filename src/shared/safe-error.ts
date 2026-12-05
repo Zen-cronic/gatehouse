@@ -49,6 +49,27 @@ function stackFrames(err: Error): string[] {
     .slice(0, MAX_FRAMES);
 }
 
+const MAX_MESSAGE = 160;
+
+// What a credential can look like inside another error's message. Field-name
+// redaction in the logger cannot see these, so they are masked here.
+const SECRET_PATTERNS: RegExp[] = [
+  /\b(bearer|basic)\s+[^\s"',;]+/gi,
+  /\b(token|key|secret|password)(\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s"'&,;]+)/gi,
+  /[A-Za-z0-9+/_-]{24,}={0,2}/g,
+  /\b(?:\d[ -]?){12,18}\d\b/g,
+  /[^\s@"'<>(),;:]+@[^\s@"'<>(),;:]+\.[^\s@"'<>(),;:]+/g,
+];
+
+/** A non-database error's message with anything that looks like a credential masked, at most 160 characters. */
+export function maskMessage(message: string): string {
+  let out = message;
+  out = out.replace(SECRET_PATTERNS[0] as RegExp, (_m, scheme: string) => `${scheme} [masked]`);
+  out = out.replace(SECRET_PATTERNS[1] as RegExp, (_m, name: string, sep: string) => `${name}${sep}[masked]`);
+  for (const pattern of SECRET_PATTERNS.slice(2)) out = out.replace(pattern, '[masked]');
+  return out.slice(0, MAX_MESSAGE);
+}
+
 export function describeError(err: unknown): Record<string, unknown> {
   if (!(err instanceof Error)) return { type: typeof err };
   const fields = err as Error & PgErrorFields;
@@ -69,7 +90,7 @@ export function describeError(err: unknown): Record<string, unknown> {
   return {
     type: err.name,
     error_code: typeof fields.code === 'string' ? fields.code : undefined,
-    message: err.message.slice(0, 300),
+    message: maskMessage(String(err.message)),
     stack: stackFrames(err),
   };
 }
