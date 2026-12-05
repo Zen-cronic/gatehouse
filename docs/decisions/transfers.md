@@ -31,7 +31,7 @@ Judgment calls made while building ticket transfers (`src/modules/transfers/`, A
 |---|---|---|
 | Test T16 (test writer) | The transfer's answer carried the new code to the previous holder | Fixed: the answer has no `code` (now B13) |
 | Test T17 (test writer) | `GET /api/me/orders` items had no tickets | Fixed: items carry `tickets` under the code rule |
-| Security pass T1 (medium) | Staff whose teams do not cover the event, who bought and passed on a ticket, still saw the new code on their order reads | Reproduced, fixed with `tests/regression/transfers-team-staff-code.test.mjs`: the org's code view follows Addendum A (owners, and staff who may see the event) |
+| Security pass, finding T1 in reports/security/transfers-1406.md (medium) | Staff whose teams do not cover the event, who bought and passed on a ticket, still saw the new code on their order reads | Reproduced, fixed with `tests/regression/transfers-team-staff-code.test.mjs`: the org's code view follows Addendum A (owners, and staff who may see the event) |
 | Security pass T2 (low), review P1 | `holder_name` stays the buyer's after a transfer | Changed after the review: a transfer sets `holder_name` to empty (the second review: copying the recipient's account name would disclose it to the sender and the webhook), so the door list never shows the previous holder against the new email (`tests/regression/transfers-recipient.test.mjs`) |
 | Security pass T3 (low), review P1 | `to_email` accepts odd but ASCII-valid forms (`<b>`, `/` in the domain, `a..b@`) | Kept, by the coordinator's constraint: `to_email` is valid exactly when registration would accept it (the shared `v.email`, D4), stored lower-cased the same way. Registration itself accepts these forms, so a stricter recipient rule is not invented; flagged to the coordinator for a ruling |
 | Codex contract run | 90 of 91 checks and 40 of 40 race rounds pass; the one failure is that the stack refuses a loopback webhook receiver | Not a defect: the spec allows the refusal; the payload is covered by `tests/transfers/*.delivery.test.mjs` |
@@ -63,7 +63,7 @@ Judgment calls made while building ticket transfers (`src/modules/transfers/`, A
 | P1 | Order detail reads tickets and code rights in two snapshots | Kept: a removal between them gives a 200 with fewer codes, never more; nothing leaks |
 | P1 | A page of 100 orders of 1,000 tickets could pass the JSON string limit | Kept, recorded as a known limit (as in the first review) |
 | P1 | `seat` missing on tickets | Belongs to the seats part |
-| P1 | The load seed printed bearer tokens | Fixed: written to an owner-only file, only counts printed |
-| P1 | The k6 host check accepted any host on :8190 | Fixed: localhost, 127.0.0.1 or host.docker.internal only |
+| P1 | The load seed printed bearer tokens | Fixed on main in a767a7c |
+| P1 | The k6 host check accepted any host on :8190 | Fixed on main in a767a7c |
 | P2 | Race incidents could hold a full code | Fixed: codes are replaced before an incident is recorded |
 | P2 | The race runner, the k6 checks and the post-load check can pass on unexpected statuses or void tickets | Recorded for the load scripts' next pass; the reported runs had zero 5xx, zero unexpected statuses and read-back matching every answer |
