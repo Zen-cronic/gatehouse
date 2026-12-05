@@ -102,6 +102,23 @@ describe('attendee list pagination', () => {
     expectError(await page(`?cursor=${encodeURIComponent(events.body.next_cursor)}`), 400, 'validation_error');
   });
 
+  test('D7: a cursor is bound to its list: another event or another filter is a 400, another limit is fine', async () => {
+    const other = await setupDoor({ quantity: 10 });
+    const rows = Array.from({ length: 3 }, (_, i) => guestRow(`Other Guest ${i + 1}`));
+    await importCsv(other.owner.token, other.org.id, other.event.id, toCsv([HEADER, ...rows]));
+    const theirs = await listAttendees(other.owner.token, other.org.id, other.event.id, '?limit=1');
+    assert.equal(typeof theirs.body.next_cursor, 'string');
+    expectError(await page(`?cursor=${encodeURIComponent(theirs.body.next_cursor)}`), 400, 'validation_error');
+    const filtered = await page(`?q=${encodeURIComponent('Guest Number 10')}&limit=2`);
+    const cursor = encodeURIComponent(filtered.body.next_cursor);
+    expectError(await page(`?cursor=${cursor}`), 400, 'validation_error');
+    expectError(await page(`?q=Guest&cursor=${cursor}`), 400, 'validation_error');
+    const plain = await page('?limit=2');
+    const wider = await page(`?limit=5&cursor=${encodeURIComponent(plain.body.next_cursor)}`);
+    assert.equal(wider.status, 200, wider.text);
+    assert.deepEqual(wider.body.items.map((a) => a.holder_name), [3, 4, 5, 6, 7].map((n) => `Guest Number ${n}`));
+  });
+
   test('q and limit work together', async () => {
     const res = await page(`?q=${encodeURIComponent('Guest Number 10')}&limit=3`);
     assert.equal(res.status, 200, res.text);
