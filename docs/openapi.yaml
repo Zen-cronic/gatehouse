@@ -1922,7 +1922,10 @@ components:
         status:
           type: string
           enum: [valid, void, checked_in]
-        price_cents: { type: integer, minimum: 0, description: The ticket type's price at order time, before any discount. }
+        price_cents:
+          type: integer
+          minimum: 0
+          description: The ticket type's price at order time, before any promo discount.
         price_paid_cents: { type: integer, minimum: 0, description: The price after any promo discount (Addendum B). }
         fee_cents: { type: integer, minimum: 0 }
         tax_cents: { type: integer, minimum: 0 }
@@ -1979,7 +1982,10 @@ components:
         status:
           type: string
           enum: [valid, void, checked_in]
-        price_cents: { type: integer, minimum: 0, description: The ticket type's price at order time, before any discount. }
+        price_cents:
+          type: integer
+          minimum: 0
+          description: The ticket type's price at order time, before any promo discount.
         price_paid_cents: { type: integer, minimum: 0, description: The price after any promo discount (Addendum B). }
         fee_cents: { type: integer, minimum: 0 }
         tax_cents: { type: integer, minimum: 0 }
