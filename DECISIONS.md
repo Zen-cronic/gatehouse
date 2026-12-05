@@ -30,6 +30,7 @@ Section A is binding for every agent. Builders record further calls in `docs/dec
 | D13 | Slugs | Must match `^[a-z0-9-]{3,40}$`. Upper case is rejected, not folded. | The spec's character set |
 | D14 | Org list items | `GET /api/orgs` items are the org fields plus `role`. | "Each with the caller's role" |
 | D15 | Adding a member | `role` must be `owner` or `staff`. An email with no user is a 404, checked after the caller's role and the body. Adding yourself is 409 `already_member`. | D1: the email is named in the body |
+| D43 | Two owners changing each other at the same instant | The caller's role is read before the lock, and the owner count is checked inside it. So when both requests are in flight together, one succeeds and the other gets 409 `last_owner`. A request that starts after the other has finished gets 403, because its caller is no longer an owner. | The spec says concurrent demotion returns 409 `last_owner` |
 
 ### Events and ticket types
 
@@ -60,8 +61,8 @@ Section A is binding for every agent. Builders record further calls in `docs/dec
 
 | Id | Open point | Our call | Why |
 |---|---|---|---|
-| D31 | Refund checks | `ticket_ids` is a non-empty list with no duplicates. A ticket that is not in this order, or does not exist, is a 400. The order's state is checked first, then the tickets in the order given; the first failing ticket decides between `already_refunded` and `ticket_checked_in`. | The spec gives each code but not their order |
-| D32 | Refund entries | Each refund call writes exactly one `refund` entry, even when the amount is 0. Amounts are positive for both entry types. | "Each refund writes one `refund` ledger entry" |
+| D31 | Refund checks | In this order: the body's shape (`ticket_ids` is a list of strings; an empty list passes this step), then the order's state (409 `invalid_order_state` unless `paid` or `partially_refunded`), then an empty list or a duplicate id (400), then a ticket that is not in this order or does not exist (400), then the tickets in the order given, where the first failing ticket decides between `already_refunded` and `ticket_checked_in`. | "Others return 409 `invalid_order_state`" must hold whatever tickets a caller names, and an unpaid order has no tickets to name |
+| D32 | Refund entries | Each refund call to the API writes exactly one `refund` entry, even when the amount is 0. Amounts are positive for both entry types. Event cancellation follows D33 instead. | "Each refund writes one `refund` ledger entry" |
 | D33 | Event cancellation | Each order that has paid-for tickets gets one refund entry and one `order.refunded`. Every ticket becomes void. An order whose tickets are all void becomes `refunded`. Pending orders become `cancelled`. The waitlist is cleared and nobody is promoted. `event.cancelled` is created last. | The spec names the effects but not the grouping |
 | D34 | Waitlist | Checks in order: 404, `sales_closed`, `not_sold_out`, `already_on_waitlist`. Promotion happens only while sales are open. A quantity increase serves the waitlist first, like any release. A promoted order has one ticket at the current price. | "Released inventory goes to the waitlist first" |
 
