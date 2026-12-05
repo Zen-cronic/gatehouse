@@ -10,6 +10,8 @@ The index of this folder: what each document is for, in reading order, and the c
 | [`WALKTHROUGH.md`](WALKTHROUGH.md) | A five-minute `curl` tour: register, org, event, order, pay, tickets | the running API |
 | [`openapi.yaml`](openapi.yaml) | The API contract, every route and shape | `src/modules/` |
 | [`TEST-PLAN.md`](TEST-PLAN.md) | The load, stress and security scenarios (P, C and S ids) with pass criteria, and who runs each | `load/`, `security/`, results in `reports/` |
+| [`OBSERVABILITY.md`](OBSERVABILITY.md) | What the service logs, what it never logs, health, and what production would add | `src/http/app.ts`, `src/shared/safe-error.ts` |
+| [`COVERAGE.md`](COVERAGE.md) | Every part of the spec mapped to the harness stage that tested or documented it, by scoring category, with the gaps | the whole repository |
 
 ## Module decisions
 
@@ -24,8 +26,7 @@ The judgment calls each module's builder made below the level of `DECISIONS.md`.
 | [`decisions/door.md`](decisions/door.md) | G | `src/modules/door/` |
 | [`decisions/webhooks.md`](decisions/webhooks.md) | W | `src/modules/webhooks/` |
 | [`decisions/teams.md`](decisions/teams.md) | T | `src/modules/teams/` |
-| [`decisions/pricing.md`](decisions/pricing.md) | M | fees and tax: `src/modules/orders/pricing.ts`, `src/modules/refunds/amounts.ts`, `migrations/0700_fees_and_tax.sql` |
-| [`decisions/transfers.md`](decisions/transfers.md) | T (the same letter as teams; see the ids in each file) | `src/modules/transfers/` |
+| [`decisions/transfers.md`](decisions/transfers.md) | K | `src/modules/transfers/` |
 | [`decisions/pricing.md`](decisions/pricing.md) | M | Addendum B fees and tax: `src/modules/orders/pricing.ts`, the amounts on orders and tickets, `src/modules/refunds/amounts.ts`, the ledger summary |
 | [`decisions/promo.md`](decisions/promo.md) | PR | `src/modules/promo/` |
 
@@ -43,7 +44,7 @@ The Status column in each trace file records the state when the test was written
 | [`trace/teams.md`](trace/teams.md) | Addendum A: the team routes | `tests/teams/`, `tests/team-access/` |
 | [`trace/team-access-events-door.md`](trace/team-access-events-door.md) | Addendum A: team rules on events and the door | `tests/team-access/` |
 | [`trace/team-access-money-webhooks.md`](trace/team-access-money-webhooks.md) | Addendum A: team rules on orders, refunds, ledger, webhooks | `tests/team-access/` |
-| [`trace/pricing-promo.md`](trace/pricing-promo.md) | Addendum B parts 1 and 2: promo codes (not on `main` yet), fees and tax (on `main`) | `tests/promo/`, `tests/pricing/`, `tests/door/` |
+| [`trace/pricing-promo.md`](trace/pricing-promo.md) | Addendum B parts 1 and 2: promo codes and fees and tax (both on `main`) | `tests/promo/`, `tests/pricing/`, `tests/door/` |
 | [`trace/seats.md`](trace/seats.md) | Addendum B part 3: reserved seats (not on `main` yet) | `tests/seats/` |
 | [`trace/transfers.md`](trace/transfers.md) | Addendum B part 4: ticket transfers (on `main`) | `tests/transfers/` |
 
@@ -55,8 +56,9 @@ Load, stress, contract and security results live outside `docs/`, one file per r
 
 | Folder | What is in it |
 |---|---|
-| [`../reports/load/`](../reports/load/) | 13 load runs: `1216-e7e1b2f.md` to `1321-6efa193.md` (P1 to P10, C1 to C13), `1402-2ec47d9.md` to `1434-2ec47d9.md` (Addendum A: P11 to P14, C14 to C20, P1 to P8 again) |
-| [`../reports/security/`](../reports/security/) | 5 security passes (`1240-40b1549.md`: S1 to S4 and S11; `1300-a721e52.md`: pass 2; `1420-0a6c509.md`: teams, S13 to S18; `ft-fees-tax.md`: fees and tax, scripts `security/ft-*.mjs`; `transfers-1406.md`: transfers, scripts `security/transfers-*.mjs`), with the raw scanner output beside them (`*.sarif`, `npm-audit.json`, the `schemathesis` folder) |
+| [`../reports/load/`](../reports/load/) | 30 load runs: `1216-e7e1b2f.md` to `1321-6efa193.md` (P1 to P10, C1 to C13), `1402-2ec47d9.md` to `1434-2ec47d9.md` (Addendum A: P11 to P14, C14 to C20, P1 to P8 again), `1443-40b1549.md` to `1525-4993a74.md` (lock fixes, the combined workload, lapsed holds), `promo-codes.md` and `transfers-1428.md` (Addendum B parts) |
+| [`../reports/security/`](../reports/security/) | 7 security passes (`1240-40b1549.md`: S1 to S4 and S11; `1300-a721e52.md`: pass 2; `1420-0a6c509.md`: teams, S13 to S18; `ft-fees-tax.md`: fees and tax, scripts `security/ft-*.mjs`; `transfers-1406.md`: transfers, scripts `security/transfers-*.mjs`; `promo-codes.md`: promo codes, scripts `security/promo-*.mjs`; `1526-7882441-round3.md`: round 3 over everything on `main`, scripts `security/combined-*.mjs`), with the raw scanner output beside them (`*.sarif`, `npm-audit.json`, the `schemathesis` folder) |
+| [`../reports/conformance/`](../reports/conformance/) | 4 conformance rounds (`1410-b087d2a.md` to `1511-9aa95d2.md`): the running API checked sentence by sentence against the spec, by the scripts in `conformance/` (how to run them: the top of `conformance/lib.mjs`) |
 | [`../reports/contract/`](../reports/contract/) | Outside contract and concurrency runs, written by another model from the spec alone: `1420-1fdac72-fees-tax-codex.md` (fees and tax), its scripts in the `codex-fees-tax` folder beside it |
 
 ## Latest results by report
@@ -70,6 +72,7 @@ From the report files themselves, for the runs up to 14:34. Later runs (`reports
 - Addendum A under load, on the team code (`reports/load/1402-2ec47d9.md` to `reports/load/1434-2ec47d9.md`): C14 to C20 pass with 0 bad rounds; P11 to P13 pass; P1 to P8 pass again; P14 fails its target (p95 984 ms in `reports/load/1421-2ec47d9.md`, with no 5xx); after the lock fixes its team writes have a p95 of 548 to 761 ms (`reports/load/1455-7882441.md`, `reports/load/1501-7882441.md`).
 - `reports/security/1420-0a6c509.md`: S13 to S18 (teams) find no security finding.
 - `reports/security/ft-fees-tax.md`: fees and tax, 331 checks, no finding. `reports/contract/1420-1fdac72-fees-tax-codex.md`: an outside contract run on fees and tax, 1,568 checks, no difference from the spec.
+- `reports/security/1526-7882441-round3.md`: round 3 over all of `main` at `7882441`, one medium finding (a staff member being removed reads another team's data for one request), fixed by `5addc8a` (membership, role and teams read in one statement; F61).
 - `reports/security/transfers-1406.md`: transfers, one medium finding (a passed-on ticket's code shown to staff outside its team) and two low ones (the holder name after a transfer, recipient addresses that cannot receive mail). All three were fixed, each with a regression test; the rulings are in `decisions/transfers.md`.
 
 ## Running the tests in full
@@ -177,9 +180,11 @@ Reading order for the whole repository: [`README.md`](../README.md), [`ARCHITECT
 | `tests/` | Functional, regression, team and Addendum B tests; helpers in `tests/helpers/` |
 | `load/` | Load and correctness-under-load scripts, seed, runner |
 | `security/` | Attack scripts and fuzzer settings |
-| `reports/` | Load, security and contract results, one file per run |
-| `docs/` | Architecture, test plan, OpenAPI, walkthrough, observability, trace, module decisions; this file is its index |
+| `reports/` | Load, security, conformance and contract results, one file per run |
+| `docs/` | Architecture, test plan, OpenAPI, walkthrough, observability, coverage, trace, module decisions; this file is its index |
 | `harness/`, `.claude/` | Agent rules, hooks, scripts, skills and agent definitions |
+| `conformance/` | Conformance scripts, results in `reports/conformance/` |
+| `.github/workflows/ci.yml` | CI on every push to `main`: a fresh clone started with plain `docker compose up` on Linux, then `harness/scripts/ci-smoke.sh` (the walkthrough as a smoke test); first green run 47565457534 |
 | `SPEC.md` | The spec, with Addenda A and B appended |
 | `DECISIONS.md`, `HARNESS.md`, `TIMELINE.md`, `AGENTS.md` | Decisions, how it was built, the steering log, agent rules |
 | `Dockerfile`, `docker-compose.yml`, `package.json` | Build and run |

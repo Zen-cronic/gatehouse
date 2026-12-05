@@ -64,7 +64,7 @@ flowchart LR
 ```
 
 A modular monolith. Each area of the spec is one folder under `src/modules/`. Every request passes one pipeline in `src/http/`, which runs the checks in the spec's order before any handler.
-Modules do not call each other: stock, team access, the webhook outbox and the background loops are shared code in `src/shared/`.
+Stock, team access, the webhook outbox and the background loops are shared code in `src/shared/`; the few imports between modules (mostly the order lock helpers) are listed in `docs/ARCHITECTURE.md`.
 Money is integer cents, and stock and money change under row locks taken in one fixed order.
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) has the detailed diagrams (start-up, the pipeline, buying a ticket, order states, stock, webhooks, team access, the data model) and a section per module.
 
@@ -85,6 +85,7 @@ Money is integer cents, and stock and money change under row locks taken in one 
 | Does the running API match the spec sentence by sentence, and what did a second tool find from the spec alone? | `reports/conformance/`, `reports/contract/` |
 | What is logged, and what is never logged? | [`docs/OBSERVABILITY.md`](docs/OBSERVABILITY.md) |
 | Which test, review, load run and security run covers each part of the spec, by scoring category? | [`docs/COVERAGE.md`](docs/COVERAGE.md) |
+| Does a fresh clone start on Linux? | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs `docker compose up` and [`harness/scripts/ci-smoke.sh`](harness/scripts/ci-smoke.sh) on every push to `main` |
 | What happened when, and what is the current status? | [`TIMELINE.md`](TIMELINE.md) |
 | Everything else: tests by folder, results by report, architecture by topic, the full test commands | [`docs/README.md`](docs/README.md) |
 

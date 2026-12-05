@@ -73,7 +73,7 @@ flowchart TB
   end
   pool[("src/db/pool.ts: one pg pool")]
   client --> app --> pipeline
-  pipeline -->|loadAccess| access
+  pipeline -->|loadMemberAccess| access
   pipeline --> modules
   modules --> shared
   refunds -->|"lock helpers, transitionOrder, releaseLapsedHolds"| orders
@@ -98,7 +98,7 @@ flowchart TB
   s1{"Stage 1: bearer token in sessions? userRoute and orgRoute"}
   s2a{"Stage 2: every path id well formed?"}
   s2b{"orgRoute: org exists and caller is a member?"}
-  acc["orgRoute: loadAccess puts team access in ctx.access"]
+  acc["orgRoute: loadMemberAccess puts team access in ctx.access"]
   s2c{"load: every resource the path names exists and is visible?"}
   s3a{"Stage 3: orgRoute, caller's role in roles?"}
   s3b{"authorize passes?"}
@@ -259,7 +259,7 @@ The event is written in the action's own transaction (the outbox in `src/shared/
 ```mermaid
 flowchart TB
   req(["orgRoute request from a member"])
-  pipe["Pipeline: loadAccess into ctx.access, again after a held-back body"]
+  pipe["Pipeline: loadMemberAccess into ctx.access, again after a held-back body"]
   owner{"Role is owner?"}
   inTeam{"Staff in at least one team?"}
   ownerAll["Owner: sees and manages everything"]
@@ -741,7 +741,8 @@ Addendum A. Every team rule is here; a module never queries `teams` or `team_mem
 ```ts
 interface Access { orgId; userId; role; unrestricted: boolean; covered: ReadonlySet<string>; led: ReadonlySet<string> }
 
-loadAccess(q, orgId, userId, role): Promise<Access>   // the pipeline calls this; no query for an owner
+loadMemberAccess(q, orgId, userId): Promise<MemberAccess>   // the pipeline calls this: org, role and access in one statement (F61)
+loadAccess(q, orgId, userId, role): Promise<Access>   // for a role read a moment earlier; no query for an owner
 canSee(access, teamId | null): boolean                // unrestricted, or no team, or a covered team
 leads(access, teamId | null): boolean                 // a led team; false for no team and for an owner
 mayHandleMoney(access, teamId | null): boolean        // an owner, or leads(): refunds, ledger entries
