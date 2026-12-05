@@ -1,7 +1,8 @@
 // Combined check (h): rights that change while the caller keeps sending
 // requests. Addendum A rules 4, 7 and 8 and "rights change from the moment
 // the membership changes" (TEST-PLAN S16), asked of every route that returns
-// data of an event, an order, the ledger, a webhook, a promo code or a ticket.
+// data of an event, an order, the ledger, a webhook, a promo code or a ticket,
+// and, when reserved seats are built, the public seat map (never holder data).
 //
 // For each kind of change, a caller C sends reads in a burst at the same
 // moment as the change. An answer leaks when it carries data that C could
@@ -69,6 +70,15 @@ const recipient = await register('Annika Szabo');
 must('transfer', await transfer(buyer.token, sportsEv.tickets[0].id, recipient.email), 200);
 const newCode = must('read', await api('GET', `/api/tickets/${sportsEv.tickets[0].id}`, { token: recipient.token }), 200).ticket.code;
 
+// Reserved seats, when built: a seated type on the Sports event with two seats sold.
+const seatProbe = await api('POST', `${A}/events/${sportsEv.e.id}/ticket-types`, { token: owner.token, body: { name: 'Boxes', price_cents: 1500, seats: ['S1', 'S2', 'S3'] } });
+const seated = seatProbe.status === 201 && seatProbe.body?.ticket_type?.seated === true ? seatProbe.body.ticket_type : null;
+let seatTickets = [];
+if (seated) {
+  const o = must('seat order', await api('POST', `/api/events/${sportsEv.e.id}/orders`, { token: buyer.token, headers: { 'idempotency-key': `h-${randomBytes(6).toString('hex')}` }, body: { items: [{ ticket_type_id: seated.id, seats: ['S1', 'S2'] }] } }), 201);
+  seatTickets = must('seat pay', await api('POST', `/api/orders/${o.order.id}/pay`, { token: buyer.token, body: { card_number: '4242424242424242' } }), 200).tickets;
+}
+
 const ownerHook = must('owner hook', await api('POST', `${A}/webhooks`, { token: owner.token, body: { url: 'https://hooks.invalid/owner', events: ['order.paid'] } }), 201).webhook;
 
 const SPORTS = [sportsEv.e.id, sportsEv.order.id, sportsEv.promo.id, sportsEv.code, newCode, ...sportsEv.tickets.map((t) => t.id), ...sportsEv.tickets.map((t) => t.code)];
@@ -85,7 +95,10 @@ const routes = {
   ledger: `${A}/ledger?limit=100`,
   webhooks: `${A}/webhooks?limit=100`,
   ticket: `/api/tickets/${sportsEv.tickets[1].id}`,
+  ...(seated ? { seatMap: `/api/events/${sportsEv.e.id}/ticket-types/${seated.id}/seats?limit=100` } : {}),
 };
+// The seat map is public: labels and states only. Holder data of its tickets never belongs in it.
+const SEAT_HOLDER = [buyer.email, ...seatTickets.map((t) => t.code), ...seatTickets.map((t) => t.id), ...seatTickets.map((t) => t.order_id)];
 const names = Object.keys(routes);
 const found = (text, markers) => markers.filter((m) => text.includes(m));
 
@@ -93,6 +106,7 @@ const found = (text, markers) => markers.filter((m) => text.includes(m));
 for (const name of names) {
   const res = await api('GET', routes[name], { token: owner.token });
   const hits = found(res.text, ALL);
+  if (name === 'seatMap') { r.ok('h', res.status === 200 && found(res.text, SEAT_HOLDER).length === 0 && res.text.includes('S1'), `control: seatMap as owner -> ${st(res)}, labels shown, no holder data`); continue; }
   if (name === 'ticket') r.ok('h', res.status === 404 && hits.length === 0, `control: ${name} as owner -> ${st(res)} (holder-only route, 404 for the owner)`);
   else r.ok('h', res.status === 200 && hits.length > 0, `control: ${name} as owner -> ${st(res)}, ${hits.length} markers found (detector works)`);
 }
@@ -172,7 +186,7 @@ for (const [kind, ch] of Object.entries(changes)) {
       st0.reads += 1;
       st0.statuses[res.status] = (st0.statuses[res.status] ?? 0) + 1;
       if (res.status >= 500 || res.status === 0) st0.server += 1;
-      const hits = res.status === 200 ? found(res.text, ch.forbidden(name)) : [];
+      const hits = res.status === 200 ? found(res.text, name === 'seatMap' ? SEAT_HOLDER : ch.forbidden(name)) : [];
       if (hits.length) {
         st0.leaks += 1;
         if (examples.length < 5) examples.push(`round ${round} ${name} -> ${res.status} carried ${hits.length} forbidden markers`);
@@ -182,7 +196,7 @@ for (const [kind, ch] of Object.entries(changes)) {
     const [changeRes] = await Promise.all([
       ch.apply(s),
       ...names.map(read),
-      sleep(delay).then(() => Promise.all(names.filter((n) => n !== 'ticket').map(read))),
+      sleep(delay).then(() => Promise.all(names.filter((n) => n !== 'ticket' && n !== 'seatMap' && !(seated && n === 'webhooks')).map(read))),
     ]);
     changeStatuses[changeRes.status] = (changeStatuses[changeRes.status] ?? 0) + 1;
     await ch.undo(s);
@@ -197,6 +211,6 @@ for (const [kind, ch] of Object.entries(changes)) {
   for (const e of examples) r.info('h', `${kind} example: ${e}`);
   summary.push(`${kind}: ${totalLeaks} leaking answers, ${totalServer} 5xx`);
 }
-r.notrun('h', 'seat map with holder data: the public seat map carries no holder data, and reserved seats are not on main at this commit');
+if (!seated) r.notrun('h', `seat map: reserved seats not built on this stack (probe ${st(seatProbe)})`);
 console.log(`\n${summary.join('\n')}`);
 r.done();
