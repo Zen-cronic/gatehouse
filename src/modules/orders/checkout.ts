@@ -1,5 +1,6 @@
 import { db } from '../../db/pool';
 import { withTransaction } from '../../db/tx';
+import type { TransactionOptions } from '../../db/tx';
 import type { AuthUser } from '../../http/auth';
 import { badRequest, conflict, notFound, validationError } from '../../http/errors';
 import { v } from '../../http/validate';
@@ -90,6 +91,16 @@ export interface CreateOrderResult {
   body: unknown;
 }
 
+/**
+ * How the order-creating transaction ends (E11; the steps are in
+ * src/db/transaction.ts). The ticket type row lock is where orders for one
+ * ticket type queue. 'after-commit' frees it at COMMIT without waiting for
+ * the disk and waits for the disk right after, before `createOrder`
+ * returns, so the answer (a new order or a stored replay) is never sent for
+ * something that is not on disk. No other transaction ends this way.
+ */
+const ORDER_CREATION_COMMIT: TransactionOptions = { flush: 'after-commit' };
+
 /** Thrown inside the transaction to start again with every ticket type of the event locked. */
 class NeedsEveryLock extends Error {
   constructor() {
@@ -131,7 +142,8 @@ export async function hasStoredOrder(userId: string, key: string | null, eventId
  *   6. lapsed holds on these ticket types are released and anyone waiting
  *      for them is served first; then every line is reserved or the whole
  *      order fails with 409 `sold_out`
- *   7. the order and the stored response are written
+ *   7. the order and the stored response are written, the transaction
+ *      commits, and the answer waits until that commit is on disk
  *
  * Any failure rolls the whole transaction back, the key included, so a
  * failed request does not use up its key.
@@ -236,7 +248,7 @@ export async function createOrder(
         };
         await storeIdempotentResponse(tx, scope, 201, body, placed.order.id);
         return { status: 201, body };
-      });
+      }, ORDER_CREATION_COMMIT);
     } catch (err) {
       if (!(err instanceof NeedsEveryLock || err instanceof PromoNeedsEveryLock) || lockAll) throw err;
       lockAll = true;
