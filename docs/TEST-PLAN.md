@@ -190,6 +190,33 @@ Each runs 10 rounds; one bad round fails it.
 | C23 | Holds lapse while new orders use the code (stack with a short hold) | `redemptions` never above the maximum; no order accepted while every place is live; after the lapse every place is usable again and no more; a user whose order lapsed can use the code again once |
 | C24 | `max_redemptions` is lowered by PATCH while orders with the code arrive; pending orders are cancelled while others order | Every PATCH is 200 or 409 `max_redemptions_below_used`; every order is 201 or 409 `promo_code_exhausted`; `redemptions` equals the live orders and is never above the stored maximum |
 
+### Reserved seats
+
+Part 3 of Addendum B. Run against the seats builder's own stack by agents that did not write the code: a Claude agent on another model with the `load-pass` skill (`load/seats-*.mjs`, report in `reports/load/`), one with the `security-pass` skill (`security/seats-*.mjs`, report in `reports/security/`), and the Codex CLI with a contract and concurrency test written from the spec text alone. The ids start with B3 so they do not collide with the other parts.
+
+#### Correctness under load
+
+Each runs 10 rounds; one bad round fails it. In every round: no seat is in two live orders or on two valid tickets; the seat map equals the orders and tickets (held: in a pending order; sold: on a valid ticket; otherwise available) and `remaining` equals the number of available seats; every answer is a normal one (a 2xx or the 4xx the spec names, never a 5xx or a timeout); no answer is slower than 2 s.
+
+| Id | Scenario | Pass |
+|---|---|---|
+| B3-C1 | 20 buyers ask for the same single seat at the same moment | One 201, 19 times 409 `seat_unavailable` |
+| B3-C2 | Three buyers ask for overlapping pairs at the same moment (A1+A2, A2+A3, A3+A1) | At most one order per seat, nothing half held |
+| B3-C3 | A 50-seat type sold out by 200 buyers choosing 1 to 3 seats at random and paying | Every seat sold once; the map is all `sold` |
+| B3-C4 | A 5,000-seat type and 200 buyers choosing 1 to 10 seats at random | As B3-C3, on the largest seat list the spec allows |
+| B3-C5 | Holds lapsing while buyers order the same seats (stack started with a 3 second hold) | A lapsed seat goes to one new order; the lapsed order reads `expired` |
+| B3-C6 | A refund freeing a seat with people waiting, while walk-in buyers ask for that seat | The seat becomes a pending order of the first person in line, never of a walk-in, never of two people |
+| B3-C7 | An event cancelled in the middle of a seat sale | Afterwards no order is pending, every paid order is refunded, every ticket is void |
+
+#### Performance
+
+| Id | Scenario | Pass |
+|---|---|---|
+| B3-P1 | The seat map of a 5,000-seat type paged through (limit 100) by 50 clients | p95 under 500 ms |
+| B3-P2 | Seat orders on a 5,000-seat type by 50 clients, about half paying | p95 under 500 ms |
+| B3-P3 | The public event detail of an event with a 5,000-seat type, partly held and sold, 50 clients | p95 under 500 ms |
+| B3-P4 | Unseated order creation, measured as the existing order scenario does | Within 25% of the figure before seats |
+
 #### Security
 
 | Id | Check | Pass |
@@ -201,6 +228,13 @@ Each runs 10 rounds; one bad round fails it.
 | S23 | A discount never exceeds the price and never touches a fee | No ticket with a negative price paid; fees and their tax are charged in full; no negative total |
 | S24 | The count never goes negative or drifts: repeated cancels, cancel with expiry, replays, pay with cancel, refunds | `redemptions` equals the orders with the code that are pending or were paid; a refund releases nothing |
 
+| B3-S1 | Seat labels with odd forms and at the length limits, on ticket type creation and in order lines: Unicode letters and look-alikes, full-width digits, control characters, spaces, 10 and 11 characters, numbers, nulls, nested values | A 4xx or a correct success, never a 5xx; no label stored that the rule forbids |
+| B3-S2 | Cost of bad input: 5,001 seats and a label list of about 1 MB, on creation and in an order line | A 4xx in under 100 ms |
+| B3-S3 | A seat label of another ticket type, another event or another org in an order line | 400; no seat of the other ticket type is held or shown |
+| B3-S4 | The seat map of a draft event, a cancelled event, a ticket type under another event's path, with cursors from another list | 404 or 400; nothing of an unpublished event is shown |
+| B3-S5 | Mass assignment: a seat's status or holder, `seated`, `remaining`, `held`, `sold`, `seat` sent on every write route that touches seats | Refused or ignored; the seat map does not change |
+| B3-S6 | The public seat map and event detail for held and sold seats | Only `label` and `status`: no order, user, email, ticket id or code |
+
 ## Hand-in criteria
 
 - P1 to P8 pass on the seeded org; P9 and P10 pass or are listed in the README's known limitations with numbers.
@@ -208,4 +242,6 @@ Each runs 10 rounds; one bad round fails it.
 - S1 to S12 pass, with no confirmed critical or high finding open, and every medium fixed or listed.
 - P11 to P14 pass; C14 to C20 pass 10 rounds in a row; S13 to S18 pass.
 - FT-P1 and FT-P2 pass; FT-C1 and FT-C2 pass 10 rounds in a row; FT-S1 to FT-S5 pass.
+
+- Reserved seats: B3-C1 to B3-C7 pass 10 rounds in a row; B3-P1 to B3-P4 and B3-S1 to B3-S6 pass.
 - Both black-box runs (Claude and Codex) and both code reviewers have run on the final commit's code.
