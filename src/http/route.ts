@@ -290,12 +290,17 @@ function define(app: FastifyInstance, kind: Kind, spec: CommonSpec<never, unknow
       const idempotencyKey = spec.idempotencyKey ? readIdempotencyKey(req) : undefined;
       const rawQuery = (req.query ?? {}) as Record<string, unknown>;
       const query = spec.query ? spec.query.parse(rawQuery, 'query') : undefined;
-      // A cursor belongs to one list: the same path, ids and declared filters (D7).
+      // A cursor belongs to one list and one caller: the same path, ids and
+      // declared filters, the same user and, on an org route, the same org (D7).
       // A HEAD request answers like its GET (F4), so it takes the GET's cursors.
       const listMethod = req.method === 'HEAD' ? 'GET' : req.method;
-      const page = spec.paginated
-        ? parsePageRequest(rawQuery, `${listMethod} ${req.url.split('?', 1)[0]}\n${JSON.stringify(query ?? {})}`)
-        : undefined;
+      const cursorBinding = [
+        `${listMethod} ${req.url.split('?', 1)[0]}`,
+        JSON.stringify(query ?? {}),
+        `user ${gate.user?.id ?? '-'}`,
+        `org ${gate.org?.id ?? '-'}`,
+      ].join('\n');
+      const page = spec.paginated ? parsePageRequest(rawQuery, cursorBinding) : undefined;
       const ctx = {
         req,
         params: gate.params,

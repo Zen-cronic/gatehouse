@@ -1,18 +1,27 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createHmac, timingSafeEqual } from 'node:crypto';
 import { getConfig } from '../config';
 import { validationError } from './errors';
 
 // Pagination (D7, D8, E8). Every list is ordered by the `seq` column, oldest
-// first. The cursor holds the seq of the last item of the page and a MAC
-// over that seq and the list's binding (GET, path with its ids, and the
-// route's declared filters), so the server only accepts a cursor it issued
-// for that same list. A different `limit` is fine.
+// first. A cursor stands for the seq of the last item of a page. It is
+// opaque and belongs to one list and one caller:
+//
+//   tag    = HMAC(binding, seq), 16 bytes
+//   cursor = base64url(tag + AES-CTR(seq, iv = tag))
+//
+// The binding is the list (GET, the path with its ids, the route's declared
+// filters) and the caller (the user id, and the org id on an org route). The
+// tag authenticates the seq for that binding, and it is also the IV that
+// hides the seq, so a cursor shows neither the position nor how many rows
+// exist. The same position in the same list for the same caller always
+// gives the same cursor, and only that exact text is accepted. A different
+// `limit` is fine.
 
 export const DEFAULT_LIMIT = 50;
 export const MAX_LIMIT = 100;
-const MAC_BYTES = 16;
-const ZERO = 0x30;
-const NINE = 0x39;
+const TAG_BYTES = 16;
+const SEQ_BYTES = 8;
+const CURSOR_PATTERN = /^[A-Za-z0-9_-]{32}$/;
 
 export interface PageRequest {
   /** Page size, 1 to 100. Query with `LIMIT limit + 1` to learn whether more rows follow. */
@@ -28,40 +37,43 @@ export interface Page<T> {
   next_cursor: string | null;
 }
 
-let cursorKey: Buffer | undefined;
+let keys: { tag: Buffer; seq: Buffer } | undefined;
 
-function mac(binding: string, seq: string): Buffer {
-  cursorKey ??= getConfig().deriveKey('cursor-v1');
-  return createHmac('sha256', cursorKey).update(`${binding}\n${seq}`).digest().subarray(0, MAC_BYTES);
+function cursorKeys(): { tag: Buffer; seq: Buffer } {
+  keys ??= { tag: getConfig().deriveKey('cursor-tag-v2'), seq: getConfig().deriveKey('cursor-seq-v2') };
+  return keys;
+}
+
+function tagFor(binding: string, seqBytes: Buffer): Buffer {
+  // The seq has a fixed length and comes first, so the two parts cannot run into each other.
+  return createHmac('sha256', cursorKeys().tag).update(seqBytes).update(binding).digest().subarray(0, TAG_BYTES);
+}
+
+function cipherSeq(tag: Buffer, bytes: Buffer): Buffer {
+  // CTR mode: the same operation hides and reveals.
+  return createCipheriv('aes-256-ctr', cursorKeys().seq, tag).update(bytes);
 }
 
 export function encodeCursor(binding: string, seq: number): string {
-  const text = String(seq);
-  return Buffer.concat([mac(binding, text), Buffer.from(text, 'ascii')]).toString('base64url');
+  const seqBytes = Buffer.alloc(SEQ_BYTES);
+  seqBytes.writeBigUInt64BE(BigInt(seq));
+  const tag = tagFor(binding, seqBytes);
+  return Buffer.concat([tag, cipherSeq(tag, seqBytes)]).toString('base64url');
 }
 
 function decodeCursor(binding: string, cursor: unknown): number {
   const invalid = validationError('cursor is not valid for this list');
-  if (typeof cursor !== 'string' || cursor.length < 23 || cursor.length > 64 || !/^[A-Za-z0-9_-]+$/.test(cursor)) {
-    throw invalid;
-  }
-  const digits = Buffer.from(cursor, 'base64url').subarray(MAC_BYTES);
-  // The sequence number is read byte by byte: only the bytes "0" to "9"
-  // count as digits, and no text decoding is involved.
-  if (digits.length < 1 || digits.length > 16 || digits[0] === ZERO) throw invalid;
-  let seq = 0;
-  for (const byte of digits) {
-    if (byte < ZERO || byte > NINE) throw invalid;
-    seq = seq * 10 + (byte - ZERO);
-  }
-  if (!Number.isSafeInteger(seq)) throw invalid;
+  if (typeof cursor !== 'string' || !CURSOR_PATTERN.test(cursor)) throw invalid;
+  const raw = Buffer.from(cursor, 'base64url');
+  const seq = cipherSeq(raw.subarray(0, TAG_BYTES), raw.subarray(TAG_BYTES)).readBigUInt64BE();
+  if (seq < 1n || seq > BigInt(Number.MAX_SAFE_INTEGER)) throw invalid;
   // The cursor must be, character for character, the one this server issues
-  // for that position in this list. That one comparison covers the MAC and
-  // every other spelling or byte form of the same value.
-  const issued = Buffer.from(encodeCursor(binding, seq), 'ascii');
+  // for that position in this list to this caller. That one comparison
+  // covers the tag and every other spelling or byte form of the same value.
+  const issued = Buffer.from(encodeCursor(binding, Number(seq)), 'ascii');
   const given = Buffer.from(cursor, 'ascii');
   if (given.length !== issued.length || !timingSafeEqual(given, issued)) throw invalid;
-  return seq;
+  return Number(seq);
 }
 
 function parseLimit(raw: unknown): number {
