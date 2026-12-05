@@ -3,6 +3,7 @@ import { badRequest, conflict } from '../../http/errors';
 import type { AppError } from '../../http/errors';
 import { expireLockedOrder } from '../orders/holds';
 import { readOrderLines } from '../orders/locks';
+import type { DiscountRule } from '../orders/pricing';
 import { PROMO_CODE_PATTERN, PROMO_COLUMNS } from './codes';
 import type { PromoCodeRow } from './codes';
 
@@ -81,6 +82,16 @@ export function usablePromoCode(code: LockedPromoCode | null, ticketTypeIds: rea
   const covered = code.ticket_type_ids;
   if (covered.length > 0 && !ticketTypeIds.some((id) => covered.includes(id))) throw invalidPromoCode();
   return code;
+}
+
+/**
+ * The code as the rule the pricing function takes. The discount on each
+ * ticket is computed there and nowhere else: `floor(price × value / 100)`
+ * for `percent`, `min(value, price)` for `amount`, on covered ticket types
+ * only, and never on a fee.
+ */
+export function discountRuleOf(code: PromoCodeRow): DiscountRule {
+  return { type: code.discount_type, value: code.discount_value, ticketTypeIds: code.ticket_type_ids };
 }
 
 /** Thrown when a lapsed order that uses the code holds a ticket type the caller has not locked. */

@@ -4,7 +4,16 @@ import type { AuthUser } from '../../http/auth';
 import { badRequest, conflict, notFound, validationError } from '../../http/errors';
 import { v } from '../../http/validate';
 import { serializeOrder, serializeTicket } from '../../shared/serializers';
-import { checkRedeemable, lockPromoCode, normalisePromoCode, PromoNeedsEveryLock, recordRedemption, usablePromoCode } from '../promo/redeem';
+import {
+  checkRedeemable,
+  discountRuleOf,
+  invalidPromoCode,
+  lockPromoCode,
+  normalisePromoCode,
+  PromoNeedsEveryLock,
+  recordRedemption,
+  usablePromoCode,
+} from '../promo/redeem';
 import { releaseLapsedHolds } from './holds';
 import { claimIdempotencyKey, requestFingerprint, storeIdempotentResponse } from './idempotency';
 import { clockAfterLocks, lockEvent, lockEventTicketTypes, lockTicketTypes, salesOpen } from './locks';
@@ -209,7 +218,16 @@ export async function createOrder(
           await promoteWaitlist(tx, line.ticketType.id);
         }
 
-        const placed = await placeOrder(tx, { buyer, event, lines: orderLines, source: 'checkout' });
+        // The discount is worked out by the pricing function alone; the code only names the rule.
+        const placed = await placeOrder(tx, {
+          buyer,
+          event,
+          lines: orderLines,
+          source: 'checkout',
+          discount: promo ? discountRuleOf(promo) : null,
+        });
+        // The code was checked against the order's ticket types above; the pricing function must agree.
+        if (promo && !placed.discountApplied) throw invalidPromoCode();
         // The redemption counts from the moment the order exists.
         if (promo) await recordRedemption(tx, promo, placed.order.id, buyer.id);
         const body = {
