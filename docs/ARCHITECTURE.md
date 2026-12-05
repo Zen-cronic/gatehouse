@@ -1,0 +1,344 @@
+# Architecture
+
+Gatehouse is one Node 24 process (TypeScript, Fastify 5) in front of PostgreSQL 17. It is a modular monolith: one folder per area of the spec, a shared request pipeline, and a few shared seams that the modules call instead of each other. This file is the handoff for module builders. Read it before writing a route.
+
+## Layout
+
+```
+docker-compose.yml        init (writes secrets), db, api
+Dockerfile                multi-stage: tsc build, runtime deps only, runs as user node
+migrations/               NNNN_name.sql, applied at startup
+src/server.ts             start order, module registration, shutdown
+src/config.ts             getConfig(): environment and secrets
+src/db/pool.ts            db (pool), Tx, Queryable
+src/db/tx.ts              withTransaction, isUniqueViolation, pgErrorCode
+src/db/migrate.ts         migration runner
+src/http/app.ts           Fastify instance, error body, 404, request log
+src/http/route.ts         publicRoute, userRoute, orgRoute: the pipeline
+src/http/errors.ts        AppError and one helper per status
+src/http/validate.ts      v.object, v.string, ... input schemas
+src/http/pagination.ts    limit, signed cursors, {items, next_cursor}
+src/http/auth.ts          authenticate, loadMembership, findMembership
+src/http/multipart.ts     reads one uploaded file from a multipart body
+src/http/health.ts        GET /api/health
+src/shared/ids.ts         newId, isUuid, newSessionToken, hashSessionToken, newTicketCode, newWebhookSecret
+src/shared/time.ts        toIso, parseTimestamp, formatLocalTime
+src/shared/rows.ts        one TypeScript interface per table
+src/shared/serializers.ts row to JSON for every object in DECISIONS "Shapes"
+src/shared/stock.ts       seam: reserve, commit and release stock; waitlist promoter
+src/shared/webhook-events.ts  seam: enqueueWebhookEvent (the outbox)
+src/shared/loops.ts       seam: background loop registry
+src/shared/safe-error.ts  describeError: what may be logged about an error
+src/modules/<name>/index.ts   exports register(app); one folder per module
+```
+
+Modules: `auth`, `orgs` (orgs and members), `events` (events, ticket types, public routes), `orders` (orders, payments, idempotency, expiry), `refunds` (refunds, ledger route, waitlist routes), `door` (check-in, attendees, CSV, covers), `webhooks` (routes and the delivery worker).
+
+Rules for a module:
+
+- Add routes only inside your `register(app)`, with the route helpers below. Never call `app.get` or `app.route` directly: that would skip the pipeline.
+- Import from `src/http`, `src/db` and `src/shared`. Do not import another module's files. If two modules need the same thing, it belongs in `src/shared` (tell the lead).
+- Return objects only through the serializers in `src/shared/serializers.ts`.
+- SQL is plain text with `$1` parameters. Never build SQL from input.
+- The code is CommonJS: write imports without a file extension (`import { db } from '../../db/pool'`).
+
+## Start and stop
+
+`server.ts` reads the config, waits for the database, runs the migrations under an advisory lock, registers the modules, listens on port 8080 and then starts the background loops. `/api/health` therefore answers only when the app is ready. On SIGTERM it stops accepting requests, waits for the loops, and closes the pool.
+
+## Configuration
+
+`getConfig()` in `src/config.ts`:
+
+| Field | Source | Default |
+|---|---|---|
+| `orderHoldSeconds` | `ORDER_HOLD_SECONDS` | 600 |
+| `webhookRetryBaseSeconds` | `WEBHOOK_RETRY_BASE_SECONDS` (may be a decimal) | 2 |
+| `webhookAllowedHosts` | `WEBHOOK_ALLOWED_HOSTS`, split on commas, lower-cased | `[]` |
+| `db.*` | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_NAME`, `DB_PASSWORD_FILE`, `DB_POOL_MAX` | pool of 30 |
+| `deriveKey(purpose)` | `APP_KEY_FILE` | none |
+
+No credential is written in the repo. The compose `init` service writes a random database password and a random application key into the `secrets` volume the first time the stack starts. `deriveKey('some-purpose')` gives a module its own 32-byte key from the application key.
+
+## The request pipeline
+
+Every route is declared with one of three helpers from `src/http/route.ts`. Each request passes the same stages in the same order, which is the order of DECISIONS D1:
+
+| Stage | Answer | What runs |
+|---|---|---|
+| 1 | 401 | The bearer token is looked up in `sessions` (`userRoute`, `orgRoute`). |
+| 2 | 404 | Every path parameter must be a well-formed id. `orgRoute` loads the org and the caller's membership (a non-member gets 404). Then your `load` fetches every other resource the path names and throws `notFound()`. |
+| 3 | 403 | `orgRoute` checks the caller's role against `roles`. Then your `authorize` may throw `forbidden()`. |
+| 4 | 400, 413 | The JSON body or the upload, the `Idempotency-Key` header, the query string, `limit` and `cursor`. |
+| 5 | 400 (lookups), 409, 402 | Your `handler`. |
+
+Stages 1 to 3 run before the request body is read. The handler receives its input only after they pass, so the order cannot be got wrong by accident. Keep it that way: do not read `req.body`, `req.query` or headers yourself in `load` or `authorize`.
+
+| Helper | Caller | Context |
+|---|---|---|
+| `publicRoute(app, spec)` | anyone; the Authorization header is ignored | `ctx.user` is `null` |
+| `userRoute(app, spec)` | any signed-in user | `ctx.user` |
+| `orgRoute(app, spec)` | a member of the org named by `:orgId`, with a role in `spec.roles` | `ctx.user`, `ctx.org`, `ctx.role` |
+
+Spec fields:
+
+| Field | Meaning |
+|---|---|
+| `method`, `path` | `path` starts with `/api/`. Every `:param` is an id; anything that is not a UUID is a 404. Read them from `ctx.params`. |
+| `roles` | `orgRoute` only. `ANY_MEMBER` or `OWNER_ONLY`. |
+| `load(ctx)` | Stage 2. Returns the path resources; the handler gets them as `ctx.res`. Scope every query to `ctx.org.id` or `ctx.user.id`. |
+| `authorize(ctx)` | Stage 3. For a 403 that depends on what `load` found, for example paying an order that is not yours. |
+| `body` | A `v.object({...})` schema. The route then requires `Content-Type: application/json` and a JSON object. Result in `ctx.body`. |
+| `query` | A `v.query({...})` schema for named query parameters. Result in `ctx.query`. |
+| `paginated: true` | Reads `limit` and `cursor` into `ctx.page`; `ctx.paginate(rows, serialize)` builds the response. |
+| `idempotencyKey: true` | Requires the header (1 to 255 printable ASCII). Result in `ctx.idempotencyKey`. |
+| `upload: { field: 'file', maxFileBytes }` | The route takes `multipart/form-data`. Result in `ctx.file` (`{ filename, declaredType, data }`). A bigger file is a 413. |
+| `handler(ctx)` | Returns `ok(body)`, `created(body)`, `noContent()` or `raw(status, contentType, data, headers)`. |
+
+### A complete example
+
+```ts
+import type { FastifyInstance } from 'fastify';
+import { db } from '../../db/pool';
+import { withTransaction } from '../../db/tx';
+import { conflict, notFound } from '../../http/errors';
+import { ANY_MEMBER, ok, orgRoute } from '../../http/route';
+import { v } from '../../http/validate';
+import type { EventRow } from '../../shared/rows';
+import { serializeEvent } from '../../shared/serializers';
+
+async function loadEvent(orgId: string, eventId: string): Promise<EventRow> {
+  const event = await db.maybeOne<EventRow>('SELECT * FROM events WHERE id = $1 AND org_id = $2', [eventId, orgId]);
+  if (!event) throw notFound();
+  return event;
+}
+
+export function register(app: FastifyInstance): void {
+  // PATCH /api/orgs/{orgId}/events/{eventId}
+  orgRoute(app, {
+    method: 'PATCH',
+    path: '/api/orgs/:orgId/events/:eventId',
+    roles: ANY_MEMBER,
+    load: async (ctx) => ({ event: await loadEvent(ctx.org.id, ctx.params.eventId as string) }),
+    body: v.object({
+      title: v.optional(v.string({ min: 1, max: 200 })),
+      description: v.optional(v.string({ max: 10_000 })),
+    }),
+    handler: async (ctx) => {
+      const updated = await withTransaction(async (tx) => {
+        const event = await tx.one<EventRow>('SELECT * FROM events WHERE id = $1 FOR UPDATE', [ctx.res.event.id]);
+        if (event.status === 'cancelled') throw conflict('event_cancelled', 'The event is cancelled');
+        return tx.one<EventRow>(
+          'UPDATE events SET title = COALESCE($2, title), description = COALESCE($3, description) WHERE id = $1 RETURNING *',
+          [event.id, ctx.body.title ?? null, ctx.body.description ?? null],
+        );
+      });
+      return ok({ event: serializeEvent(updated) });
+    },
+  });
+
+  // GET /api/orgs/{orgId}/events
+  orgRoute(app, {
+    method: 'GET',
+    path: '/api/orgs/:orgId/events',
+    roles: ANY_MEMBER,
+    paginated: true,
+    handler: async (ctx) => {
+      const rows = await db.rows<EventRow>(
+        'SELECT * FROM events WHERE org_id = $1 AND seq > $2 ORDER BY seq LIMIT $3',
+        [ctx.org.id, ctx.page.after, ctx.page.limit + 1],
+      );
+      return ok(ctx.paginate(rows, serializeEvent));
+    },
+  });
+}
+```
+
+What that gives without more code: no token is 401; a non-member, a malformed id or an event of another org is 404; a bad body is 400 (unknown field, wrong type, too long, a NUL character, invalid UTF-8, not an object, wrong content type); a body over 1 MB is 413; the 409 comes last.
+
+### Errors
+
+Throw from anywhere in a request. `src/http/errors.ts`:
+
+```ts
+validationError(message?)            // 400 validation_error
+badRequest(code, message)            // 400 invalid_local_time | invalid_card | max_per_order_exceeded | unsupported_media_type
+unauthenticated(message?)            // 401
+paymentDeclined(message?)            // 402
+forbidden(message?)                  // 403
+notFound(message?)                   // 404
+conflict(code, message)              // 409 with one of the spec's codes
+payloadTooLarge(message?)            // 413
+rateLimited(retryAfterSeconds)       // 429 with Retry-After
+```
+
+The codes are a TypeScript union, so a misspelled code does not compile. Anything else that is thrown is logged (without messages that could quote data) and answered as `500 internal_error`. Two safety nets in `app.ts`: a PostgreSQL "data exception" (class 22) is answered as 400, and a violation of the stock CHECK as 409 `sold_out`. Do not rely on them; validate first.
+
+Never put a rejected value into an error message.
+
+### Validation
+
+`src/http/validate.ts`:
+
+```ts
+v.object({ ... })                    // strict: an unknown key is a 400 (D2)
+v.query({ ... })                     // for query strings: unknown keys are ignored
+v.string({ min?, max, pattern?, patternHint? })   // length in code points; rejects NUL and broken Unicode
+v.email()                            // lower-cased, at most 254 characters, not trimmed (D4, D11)
+v.int({ min, max })                  // a JSON whole number; strings are rejected
+v.boolean()
+v.oneOf(['owner', 'staff'])
+v.uuid()                             // an id named in a body; a bad one is a 400
+v.timestamp()                        // needs Z or an offset; returns a Date (D3)
+v.array(item, { min?, max })
+v.optional(schema)                   // key may be absent: undefined
+v.optional(schema, defaultValue)
+v.nullable(schema)                   // JSON null allowed
+v.custom((value, reject) => ...)     // anything else; call reject('must be ...') for a 400
+```
+
+For a PATCH field that can be cleared, use `v.optional(v.nullable(...))`: `undefined` means not sent, `null` means clear.
+
+### Pagination
+
+Every listable table has a `seq` column (an identity, so creation order). A list reads `WHERE seq > ctx.page.after ORDER BY seq LIMIT ctx.page.limit + 1`, and `ctx.paginate(rows, serialize)` returns `{items, next_cursor}`. The rows must have a numeric `seq` property; when the order comes from a joined table, select that table's seq `AS seq`. To add fields beside the list (the ledger summary), spread it: `ok({ ...ctx.paginate(rows, serializeLedgerEntry), summary })`.
+
+`limit` follows D8 (default 50, above 100 treated as 100, anything else a 400). The cursor is the last seq plus an HMAC that binds it to the method and the exact path, so a cursor from another list, or one the server did not issue, is a 400.
+
+### Database access
+
+```ts
+db.query / db.rows / db.maybeOne / db.one          // one statement on the pool
+withTransaction(async (tx) => { ... }, options?)    // BEGIN ... COMMIT; a throw rolls back
+isUniqueViolation(err, 'orgs_slug_key')             // to turn a unique index into a 409
+```
+
+`withTransaction` runs the callback again from the start after a deadlock (40P01) or a serialization failure (40001), up to 6 tries. The callback must therefore only touch the database. `bigint` columns arrive as JavaScript numbers and timestamps as `Date`.
+
+### Logging
+
+One line per request: method, route pattern, status, milliseconds. Never the URL, headers or body. Do not log request data yourself. A token, password, card number, webhook secret or ticket code must never reach a log line. To log a caught error use `describeError(err)` from `src/shared/safe-error.ts` under a key other than `err`.
+
+## Seams
+
+### Serializers (`src/shared/serializers.ts`)
+
+```ts
+serializeUser(row)                    serializeOrg(row)
+serializeOrgWithRole(row)             serializeMember(userRow, role)      // {user, role}
+serializeEvent(row)                   serializeTicketType(row)            // remaining = quantity - held - sold
+serializeOrder(row, now?)             // row read with ORDER_SELECT (adds items)
+serializeTicket(row)                  serializeTicketWithoutCode(row)     // the second for webhooks
+serializeAttendee(row)                // ticket plus ticket_type_name
+serializeRefund(row)                  serializeLedgerEntry(row)
+serializeWebhook(row)                 serializeDeliveryAttempt(row)
+remainingStock(row)                   effectiveOrderStatus(row, now?)     coverUrl(eventId)
+```
+
+Read orders with `` `${ORDER_SELECT} WHERE o.id = $1` `` (rows are `OrderWithItemsRow`). `serializeOrder` shows a pending order whose `expires_at` has passed as `expired`, even before the sweeper has changed the row.
+
+### Stock (`src/shared/stock.ts`)
+
+Stock is two counters on the `ticket_types` row: `held` (pending orders) and `sold` (live tickets, comps included). `remaining = quantity - held - sold`, and the CHECK `ticket_types_stock_check` refuses `held + sold > quantity`.
+
+```ts
+reserveStock(tx: Tx, ticketTypeId: string, units: number, into: 'held' | 'sold'): Promise<boolean>
+commitHeldStock(tx: Tx, ticketTypeId: string, units: number): Promise<void>          // held -> sold when an order is paid
+releaseStock(tx: Tx, release: { ticketTypeId: string; units: number; from: 'held' | 'sold'; promote?: boolean }): Promise<void>
+stockIncreased(tx: Tx, ticketTypeId: string): Promise<void>                          // after a quantity increase
+setWaitlistPromoter(fn: (tx: Tx, ticketTypeId: string) => Promise<void>): void
+```
+
+- `reserveStock` returns `false` and changes nothing when fewer than `units` remain (answer 409 `sold_out`).
+- `releaseStock` is the only way stock is given back: order cancel, order expiry, refunds and event cancellation all call it. It lowers the counter and then calls the waitlist promoter in the same transaction. Event cancellation passes `promote: false`.
+- The promoter does nothing until the orders module calls `setWaitlistPromoter` in its `register`. It must promote as many waiting users as units remain, and nobody when the waitlist is empty or sales are closed.
+- Each call locks the ticket type row until the transaction ends. A transaction that touches several ticket types must take them in ascending id order.
+- The counters change only when a hold is released, and the expiry sweeper does that up to a second after `expires_at`. D29 wants `remaining`, new orders and the waitlist to be right at request time, so the orders module should release the lapsed holds of the ticket types it is about to touch (inside the same transaction, before `reserveStock`) instead of waiting for the sweeper.
+
+### Webhook outbox (`src/shared/webhook-events.ts`)
+
+```ts
+enqueueWebhookEvent(
+  tx: Tx,
+  event: { orgId: string; type: WebhookEventType; data: Record<string, unknown> },
+): Promise<{ eventId: string; deliveries: number }>
+```
+
+Call it inside the transaction of the triggering action. It writes one `webhook_events` row and one `webhook_deliveries` row per webhook of that org subscribed to the type, so the event commits or rolls back with the action. `data` is built with the serializers (D41). Every key named `code` is removed from it, at any depth. When at least one delivery was queued it also sends `pg_notify('gatehouse_webhook_deliveries', eventId)` (constant `WEBHOOK_NOTIFY_CHANNEL`), which listeners receive at commit.
+
+The webhooks module owns the rest: the worker claims due `webhook_deliveries` rows with `FOR UPDATE SKIP LOCKED` (`status = 'pending' AND next_attempt_at <= now()`, with `locked_until` as the claim), sends, writes one `webhook_delivery_attempts` row per try, and sets `attempts`, `next_attempt_at`, `status` and `completed_at`. The delivery body is `{id: event.id, type, created_at, data: payload}`.
+
+### Background loops (`src/shared/loops.ts`)
+
+```ts
+registerLoop(spec: { name: string; intervalMs: number; run: () => Promise<void> }): { wake(): void }
+```
+
+Call it in your `register(app)`. `server.ts` starts every loop after the server listens and stops them on shutdown, waiting for a run in progress. `run` is one pass; a throw is logged and the loop carries on. `wake()` ends the current pause.
+
+### Auth helpers (`src/http/auth.ts`)
+
+```ts
+authenticate(req): Promise<AuthUser>                                   // used by the pipeline
+loadMembership(orgId, userId): Promise<{ org: OrgRow; role: Role }>    // throws notFound()
+findMembership(orgId, userId): Promise<{ org: OrgRow; role: Role } | null>
+```
+
+`findMembership` is for user routes whose access depends on org membership, for example `GET /api/orders/{orderId}` (the buyer, or a member of the event's org).
+
+## Tables
+
+All in `migrations/0001_initial_schema.sql`. Each column has a matching field in `src/shared/rows.ts`.
+
+| Table | Holds | Notes |
+|---|---|---|
+| `users` | accounts | `email` stored lower-cased, unique index `users_email_key` |
+| `sessions` | bearer tokens | only `token_hash` (SHA-256); `expires_at` |
+| `login_attempts` | failed logins | `(email, attempted_at)` for the 60 second window |
+| `orgs` | organizations | unique index `orgs_slug_key` |
+| `memberships` | org, user, role | primary key `(org_id, user_id)` |
+| `events` | events | `starts_at_local` and `ends_at_local` are text `YYYY-MM-DDTHH:mm:ss`; `status`; `has_cover` |
+| `event_covers` | cover image bytes | one row per event; set `events.has_cover` in the same transaction |
+| `ticket_types` | ticket types and stock | `held`, `sold`, CHECK `ticket_types_stock_check` |
+| `orders` | orders | `org_id` copied from the event; `expires_at`; `source` (`checkout` or `waitlist`) |
+| `order_items` | one row per ticket type on an order | `unit_price_cents` at order time |
+| `tickets` | tickets | `order_id` null for an import; unique `code`; `price_cents`; `refund_id` |
+| `idempotency_keys` | stored responses | primary key `(user_id, operation, key)`; `fingerprint`, `response_status`, `response_body` |
+| `refunds` | refunds | `ticket_ids uuid[]`; `reason` (`refund` or `event_cancelled`) |
+| `ledger_entries` | payments and refunds | append-only by trigger; at most one `payment` per order and one entry per refund, by unique index |
+| `waitlist_entries` | waitlist | a row is deleted on leave or promotion; unique `(ticket_type_id, user_id)` |
+| `webhooks` | registrations | `events text[]`, `secret` |
+| `webhook_events` | the outbox | one row per triggering action; `payload` is the `data` object |
+| `webhook_deliveries` | one per event and webhook | `status`, `attempts`, `next_attempt_at`, `locked_until` |
+| `webhook_delivery_attempts` | one per HTTP attempt | `attempt`, `status_code` (null without a response) |
+
+Things to know:
+
+- `id` is a random UUID with a database default. `seq` is the hidden creation order. Never return `seq`.
+- Columns typed `timestamptz(0)` (`starts_at`, `ends_at`, `sales_start`, `sales_end`, `orders.expires_at`) store whole seconds, rounded on write, so the stored value is the value shown.
+- A `refund` ledger entry needs a `refunds` row (`refund_id`); a `payment` entry must be above zero, so a free order writes none.
+- Deleting a webhook cascades to its deliveries and attempts.
+- Indexes for the list routes: `events (org_id, seq)`, `events (seq) WHERE status = 'published'`, `ticket_types (event_id, seq)`, `orders (user_id, seq)`, `orders (org_id, seq)`, `orders (expires_at) WHERE status = 'pending'`, `tickets (event_id, seq)`, `tickets (order_id, seq)`, `tickets (holder_email, seq)`, `ledger_entries (org_id, seq)`, `ledger_entries (org_id, type) INCLUDE (amount_cents)`, `waitlist_entries (ticket_type_id, seq)`, `webhooks (org_id, seq)`, `webhook_delivery_attempts (webhook_id, seq)`.
+
+## Migrations
+
+Files are `migrations/NNNN_lower_case_name.sql`. Each runs once, in its own transaction, in number order, and is recorded in `schema_migrations`. A file whose number is lower than one already applied still runs, so the ranges below can land in any order. Never edit a migration that is on `main`; add a new one.
+
+| Range | Owner |
+|---|---|
+| 0001 to 0099 | foundation |
+| 0100 to 0199 | events |
+| 0200 to 0299 | orders |
+| 0300 to 0399 | refunds |
+| 0400 to 0499 | door |
+| 0500 to 0599 | webhooks |
+
+## Running it
+
+```sh
+docker compose up -d --wait --build      # API on http://localhost:8080
+GATEHOUSE_PORT=8081 docker compose -p gatehouse-events up -d --wait --build   # a second copy beside it
+docker compose down -v                   # removes the data and the generated secrets
+npm run typecheck
+npm test                                 # black-box tests against BASE_URL (default http://localhost:8080)
+```
