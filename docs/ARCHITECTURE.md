@@ -1117,7 +1117,7 @@ Reserved seats (Addendum B, part 3): `src/modules/seats/`, migration `0720_reser
 |---|---|
 | `labels.ts` | The label rule (1 to 10 ASCII letters, digits and hyphens; the key is the label in lower case), the body schemas for `seats`, and `readSeatRequest`, which turns order items into quantities plus the seats asked for |
 | `store.ts` | The seat rows: `createSeats`, `seatsOfLine` (labels to rows, the 400s), `claimSeats` (lock and check), `holdSeats`, `seatsOfOrder`, `sellSeatsOfOrder`, `freeSeats`, `nextFreeSeat` |
-| `index.ts` | `GET /api/events/{eventId}/ticket-types/{ttId}/seats`, and the registration of `freeSeats` with the stock seam |
+| `index.ts` | `GET /api/events/{eventId}/ticket-types/{ttId}/seats` (one statement a page; the event's lapsed holds are released first only when a seat on the page has one), and the registration of `freeSeats` with the stock seam |
 
 Tables: `seats` (one row per seat: `position`, `label`, `label_key`, `status`, `order_id`, `ticket_id`), `order_seats` (the seats an order line asked for), and the columns `ticket_types.seated`, `tickets.seat_id` and `tickets.seat`.
 
