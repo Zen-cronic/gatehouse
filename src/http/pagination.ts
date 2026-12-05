@@ -54,7 +54,8 @@ function decodeCursor(binding: string, cursor: unknown): number {
 
 function parseLimit(raw: unknown): number {
   if (raw === undefined) return DEFAULT_LIMIT;
-  if (typeof raw !== 'string' || !/^[0-9]{1,30}$/.test(raw)) {
+  // Any run of digits is a number, however long (the URL length is already capped).
+  if (typeof raw !== 'string' || !/^[0-9]+$/.test(raw)) {
     throw validationError('limit must be a whole number from 1 up');
   }
   const digits = raw.replace(/^0+/, '');
