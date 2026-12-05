@@ -4,6 +4,8 @@ Spec: `SPEC.md` ("API: refunds, ledger and waitlist", "Cancelling an event", the
 
 Origin: SPEC (written in the spec), DECISION (pinned by a `DECISIONS.md` id), DERIVED (a usual hidden check), ASSUMED (spec and decisions both silent; nothing is asserted).
 
+Updated 2026-12-05: D31 narrowed. An empty or repeating `ticket_ids` is now a body fault and returns 400 before the order's state, so R-RS1 and R-RS5 no longer send an empty list expecting 409. R-RS2 now covers both states, and R-RS3a, R-RS6 and R-RS7 are new.
+
 Updated 2026-12-05: R-WP8 frees the unit with a refund (a free order is created `paid`, so it cannot be cancelled); R-WP8a added. A run against the app on main passed 160 of 164, with the 4 expiry tests skipped.
 
 Updated 2026-12-05: D31 now checks the order's state before the tickets (R-RE1 replaced by R-RS1 to R-RS5), and D32 covers API refund calls only (R-EC15 added).
@@ -24,11 +26,14 @@ Status is `failing` until the routes land: the tests were written before the app
 | R-RF8 | Released stock can be bought again | DERIVED | full-and-partial: R-RF8 | failing |
 | R-RF9 | One `refund` entry per refund call | SPEC, D32 | full-and-partial: R-RF9 | failing |
 | R-RF10 | A 0-amount refund still writes one entry of 0 | D32 | full-and-partial: R-RF10 | failing |
-| R-RS1 | A pending or cancelled order is 409 `invalid_order_state` whether `ticket_ids` is empty, unknown, or a ticket of another paid order | SPEC, D31 | tests/refunds/order-state.test.mjs: R-RS1 | failing |
-| R-RS2 | A malformed body (missing, not a list, numbers) on a pending order is still 400 | D31 | order-state: R-RS2 | failing |
+| R-RS1 | A pending or cancelled order is 409 `invalid_order_state` when `ticket_ids` holds an unknown id or a ticket of another paid order | SPEC, D31 | tests/refunds/order-state.test.mjs: R-RS1 | passing |
+| R-RS2 | A faulty body (missing, empty, repeated id, not a list, numbers) on a pending or cancelled order is 400 before the state | D31 | order-state: R-RS2 | failing until the D31 change lands |
 | R-RS3 | An empty list on a paid order is 400 | D31 | order-state: R-RS3 | failing |
+| R-RS3a | A repeated id on a paid order is 400 | D31 | order-state: R-RS3a | passing |
 | R-RS4 | The failed calls change no order, ticket or ledger entry | SPEC | order-state: R-RS4 | failing |
-| R-RS5 | An expired order is 409 `invalid_order_state` for the same three lists | SPEC, D31 | tests/refunds/order-state.expiry.test.mjs (gated on `ORDER_HOLD_SECONDS` 1 to 5) | skipped unless gated on |
+| R-RS6 | A second refund of an order whose only ticket is void, with a new key, is 409 `invalid_order_state` | D31 | order-state: R-RS6 | passing |
+| R-RS7 | A void ticket of a partially refunded order is 409 `already_refunded` | SPEC, D31 | order-state: R-RS7 (also errors: R-RE4) | passing |
+| R-RS5 | An expired order: an empty list is 400; an unknown id or another order's ticket is 409 `invalid_order_state` | SPEC, D31 | tests/refunds/order-state.expiry.test.mjs (gated on `ORDER_HOLD_SECONDS` 1 to 5) | skipped unless gated on |
 | R-RE2 | An unknown ticket id on a paid order is a 400 | D31 | errors: R-RE2 | failing |
 | R-RE3 | A `refunded` order is 409 `invalid_order_state`, checked before the tickets | SPEC, D31 | errors: R-RE3 | failing |
 | R-RE4 | A void ticket is 409 `already_refunded` | SPEC | errors: R-RE4 | failing |
