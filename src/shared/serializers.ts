@@ -7,6 +7,8 @@ import type {
   OrgRow,
   RefundRow,
   Role,
+  TeamRole,
+  TeamRow,
   TicketRow,
   TicketTypeRow,
   UserRow,
@@ -44,6 +46,21 @@ export function serializeOrgWithRole(row: Pick<OrgRow, 'id' | 'name' | 'slug' | 
 
 /** A member item: `{user, role}`. */
 export function serializeMember(user: Pick<UserRow, 'id' | 'email' | 'name' | 'created_at'>, role: Role) {
+  return { user: serializeUser(user), role };
+}
+
+/** A team (A15): `{id, name, parent_team_id, created_at}`. */
+export function serializeTeam(row: TeamRow) {
+  return {
+    id: row.id,
+    name: row.name,
+    parent_team_id: row.parent_team_id,
+    created_at: toIsoRequired(row.created_at),
+  };
+}
+
+/** A team member item (A15): `{user, role}`, with the same user object as an org member item. */
+export function serializeTeamMember(user: Pick<UserRow, 'id' | 'email' | 'name' | 'created_at'>, role: TeamRole) {
   return { user: serializeUser(user), role };
 }
 

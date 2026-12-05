@@ -561,6 +561,23 @@ Each route's `load` needs a published event and a ticket type of that event (404
 
 It uses only `tx`, so a retry after a deadlock repeats nothing outside the database.
 
+## Teams module
+
+`src/modules/teams/` holds the seven team routes of Addendum A. It manages the tree and the memberships; who may see and lead what is decided in `src/shared/access.ts`, which every other module uses. Judgment calls are in `docs/decisions/teams.md`.
+
+| File | Routes | Notes |
+|---|---|---|
+| `index.ts` | `POST`, `GET .../teams`; `PATCH`, `DELETE .../teams/:teamId`; `GET`, `POST .../teams/:teamId/members`; `DELETE .../teams/:teamId/members/:userId` | `load` scopes the team to the path's org (404) and, on removal, finds the team membership (404 before 403). `authorize` refuses a caller who could not do this at all. Every write checks the caller again with `lockAccess`. |
+| `tree.ts` | | `findTeam`, `lineOf` (a team and the teams above it; its length is the level), `heightOf` (levels in a subtree), `isInCallersSubtree` (A17), `teamCountOf`. |
+
+Locks, in the order they are taken:
+
+1. Create, move and delete: the org's team tree lock, exclusive (`lockTeamTree`), so depth, cycle and "no children" checks see a settled tree.
+2. Add and remove a member: the target user's org membership row (`FOR NO KEY UPDATE`), so all changes to one user's teams run one after another and the first-team and last-team rules count exactly.
+3. `lockAccess` for the caller: the tree lock shared, and the caller's own membership row shared.
+
+Two requests that lock each other's rows in opposite order (two leads removing each other) are a deadlock for the database; `withTransaction` runs the loser again.
+
 ## Migrations
 
 Files are `migrations/NNNN_lower_case_name.sql`. The `migrate` service applies them as the owner of the schema before the API starts. Each runs once, in its own transaction, in number order, and is recorded in `schema_migrations`. A file whose number is lower than one already applied still runs, so the ranges below can land in any order. Never edit a migration that is on `main`; add a new one.

@@ -8,6 +8,8 @@ export type ErrorCode =
   | 'invalid_local_time'
   | 'invalid_card'
   | 'max_per_order_exceeded'
+  | 'team_too_deep'
+  | 'team_cycle'
   | 'unsupported_media_type'
   // 401
   | 'unauthenticated'
@@ -21,6 +23,7 @@ export type ErrorCode =
   | 'email_taken'
   | 'slug_taken'
   | 'already_member'
+  | 'team_not_empty'
   | 'last_owner'
   | 'no_ticket_types'
   | 'event_cancelled'
@@ -47,12 +50,15 @@ export type BadRequestCode =
   | 'invalid_local_time'
   | 'invalid_card'
   | 'max_per_order_exceeded'
+  | 'team_too_deep'
+  | 'team_cycle'
   | 'unsupported_media_type';
 
 export type ConflictCode =
   | 'email_taken'
   | 'slug_taken'
   | 'already_member'
+  | 'team_not_empty'
   | 'last_owner'
   | 'no_ticket_types'
   | 'event_cancelled'
