@@ -112,7 +112,11 @@ export async function claimIdempotencyKey(
   throw new Error('Could not claim an idempotency key');
 }
 
-/** Stores the response of the request that claimed the key, in the same transaction. */
+/**
+ * Stores the response of the request that claimed the key, in the same
+ * transaction. The body is kept as the JSON text it is sent as (a `json`
+ * column, not `jsonb`), so a replay has the same bytes, key order included.
+ */
 export async function storeIdempotentResponse(
   tx: Tx,
   scope: IdempotencyScope,
@@ -122,7 +126,7 @@ export async function storeIdempotentResponse(
 ): Promise<void> {
   const result = await tx.query(
     `UPDATE idempotency_keys
-        SET response_status = $4, response_body = $5::jsonb, resource_id = $6
+        SET response_status = $4, response_body = $5::json, resource_id = $6
       WHERE user_id = $1 AND operation = $2 AND key = $3`,
     [scope.userId, scope.operation, scope.key, status, JSON.stringify(body), resourceId],
   );
