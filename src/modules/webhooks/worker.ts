@@ -2,6 +2,7 @@ import { Client } from 'pg';
 import { getConfig } from '../../config';
 import { db } from '../../db/pool';
 import { withTransaction } from '../../db/tx';
+import type { Tx } from '../../db/pool';
 import { registerLoop } from '../../shared/loops';
 import type { LoopHandle } from '../../shared/loops';
 import { describeError } from '../../shared/safe-error';
@@ -132,7 +133,10 @@ async function ensureListener(): Promise<void> {
 async function runOnce(): Promise<void> {
   void ensureListener();
   passes += 1;
-  if (passes % 10 === 1) await closeLostLastAttempts();
+  if (passes % 10 === 1) {
+    await closeLostLastAttempts();
+    await finishLostAttempts();
+  }
   const free = MAX_IN_FLIGHT - inFlightTotal;
   if (free <= 0) return;
   const busyIds = [...inFlight.keys()];
@@ -161,6 +165,34 @@ async function closeLostLastAttempts(): Promise<void> {
       WHERE status = 'pending' AND attempts >= $1 AND locked_until <= now()`,
     [MAX_ATTEMPTS],
   );
+}
+
+/**
+ * Records an attempt's outcome and its place in the deliveries list. The lock
+ * on the webhook row makes these commits happen in listed_seq order for one
+ * webhook, so a reader always sees a prefix of the list (W13).
+ */
+async function finishAttemptRow(tx: Tx, webhookId: string, attemptId: string, statusCode: number | null, reason: string): Promise<void> {
+  await tx.query('SELECT 1 FROM webhooks WHERE id = $1 FOR NO KEY UPDATE', [webhookId]);
+  await tx.query(
+    `UPDATE webhook_delivery_attempts
+        SET status_code = $2, error = $3, finished_at = now(), listed_seq = nextval('webhook_attempt_listing_seq')
+      WHERE id = $1 AND listed_seq IS NULL`,
+    [attemptId, statusCode, reason],
+  );
+}
+
+/** Attempts whose worker died mid-attempt: list them as no response once their lease has lapsed. */
+async function finishLostAttempts(): Promise<void> {
+  const lost = await db.rows<{ id: string; webhook_id: string }>(
+    `SELECT id, webhook_id FROM webhook_delivery_attempts
+      WHERE error = 'sending' AND created_at < now() - make_interval(secs => $1)
+      LIMIT 100`,
+    [CLAIM_SECONDS + 5],
+  );
+  for (const row of lost) {
+    await withTransaction((tx) => finishAttemptRow(tx, row.webhook_id, row.id, null, 'lost'));
+  }
 }
 
 async function claim(limit: number, busyIds: string[], busyCounts: number[]): Promise<ClaimedDelivery[]> {
@@ -272,12 +304,9 @@ async function attempt(delivery: ClaimedDelivery): Promise<void> {
   const statusCode = outcome.kind === 'response' ? outcome.statusCode : null;
 
   await withTransaction(async (tx) => {
-    // The history row is this attempt's own: record what happened.
-    await tx.query('UPDATE webhook_delivery_attempts SET status_code = $2, error = $3 WHERE id = $1', [
-      delivery.attempt_id,
-      statusCode,
-      outcome.kind,
-    ]);
+    // The history row is this attempt's own: record what happened and give it
+    // its place in the list.
+    await finishAttemptRow(tx, delivery.webhook_id, delivery.attempt_id, statusCode, outcome.kind);
     // The delivery row only while this worker still holds its lease.
     await tx.query(
       `UPDATE webhook_deliveries

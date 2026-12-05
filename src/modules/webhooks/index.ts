@@ -11,7 +11,7 @@ import type { DeliveryAttemptRow, WebhookEventType, WebhookRow } from '../../sha
 import { serializeDeliveryAttempt, serializeWebhook } from '../../shared/serializers';
 import { checkUrlForRegistration, MAX_URL_LENGTH, UrlRejected } from './address-rules';
 import { sealSecret } from './secret-box';
-import { CLAIM_SECONDS, startDeliveryWorker } from './worker';
+import { startDeliveryWorker } from './worker';
 
 // The webhooks module: registration routes (owners only) and the delivery
 // worker. Address rules are in address-rules.ts, the pinned and signed HTTP
@@ -143,14 +143,17 @@ export function register(app: FastifyInstance): void {
     load: async (ctx) => ({ webhook: await loadWebhook(ctx.org.id, ctx.params.webhookId as string) }),
     paginated: true,
     handler: async (ctx) => {
+      // Finished attempts, in the order they finished (listed_seq, W13). An
+      // attempt still in flight is not listed yet and will be listed after
+      // every attempt visible now, so a cursor never skips it.
       const rows = await db.rows<DeliveryAttemptRow>(
-        `SELECT id, seq, delivery_id, webhook_id, event_id, event_type, attempt, status_code, error, created_at
+        `SELECT id, listed_seq AS seq, delivery_id, webhook_id, event_id, event_type, attempt, status_code, error,
+                finished_at AS created_at
            FROM webhook_delivery_attempts
-          WHERE webhook_id = $1 AND seq > $2
-            AND (error IS DISTINCT FROM 'sending' OR created_at < now() - make_interval(secs => $4))
-          ORDER BY seq
+          WHERE webhook_id = $1 AND listed_seq IS NOT NULL AND listed_seq > $2
+          ORDER BY listed_seq
           LIMIT $3`,
-        [ctx.res.webhook.id, ctx.page.after, ctx.page.limit + 1, CLAIM_SECONDS],
+        [ctx.res.webhook.id, ctx.page.after, ctx.page.limit + 1],
       );
       return ok(ctx.paginate(rows, serializeDeliveryAttempt));
     },
