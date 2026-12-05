@@ -1,0 +1,159 @@
+import Fastify from 'fastify';
+import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { Socket } from 'node:net';
+import { describeError } from '../shared/safe-error';
+import { AppError, errorBody } from './errors';
+import type { ErrorCode } from './errors';
+
+// The HTTP application: one Fastify instance with the body handling, the
+// error body, the 404 for unknown routes and the request log that every
+// route shares. Routes are added by the modules through src/http/route.ts.
+
+const JSON_TYPE = 'application/json; charset=utf-8';
+
+interface ErrorResponse {
+  status: number;
+  code: ErrorCode;
+  message: string;
+  headers?: Record<string, string>;
+}
+
+const INTERNAL_ERROR: ErrorResponse = { status: 500, code: 'internal_error', message: 'Something went wrong' };
+
+/** Maps anything thrown during a request to the response the client gets. */
+export function toErrorResponse(err: unknown): ErrorResponse {
+  if (err instanceof AppError) {
+    return { status: err.status, code: err.code, message: err.message, headers: err.headers };
+  }
+  if (typeof err !== 'object' || err === null) return INTERNAL_ERROR;
+  const fields = err as { code?: unknown; statusCode?: unknown; severity?: unknown; constraint?: unknown };
+
+  // Errors raised by PostgreSQL.
+  if (typeof fields.severity === 'string' && typeof fields.code === 'string') {
+    // Class 22 is "data exception": a value the database cannot store, such
+    // as a NUL character or a number out of range. Input validation should
+    // catch these first; this keeps a miss from becoming a 500.
+    if (fields.code.startsWith('22')) {
+      return { status: 400, code: 'validation_error', message: 'The request contains a value that is not valid' };
+    }
+    // The stock CHECK refused an oversell that application code let through.
+    if (fields.code === '23514' && fields.constraint === 'ticket_types_stock_check') {
+      return { status: 409, code: 'sold_out', message: 'Not enough tickets remain' };
+    }
+    return INTERNAL_ERROR;
+  }
+
+  // Errors raised by the framework while reading the request.
+  const status = typeof fields.statusCode === 'number' ? fields.statusCode : 500;
+  if (status === 413) return { status: 413, code: 'payload_too_large', message: 'The request body is too large' };
+  if (status === 404) return { status: 404, code: 'not_found', message: 'Not found' };
+  if (status >= 400 && status < 500) {
+    return { status: 400, code: 'validation_error', message: 'The request could not be read' };
+  }
+  return INTERNAL_ERROR;
+}
+
+function sendError(reply: FastifyReply, response: ErrorResponse): FastifyReply {
+  if (response.headers) reply.headers(response.headers);
+  return reply
+    .code(response.status)
+    .type(JSON_TYPE)
+    .send(JSON.stringify(errorBody(response.code, response.message)));
+}
+
+function routeLabel(req: FastifyRequest): string {
+  // The route pattern, never the raw URL: ids and query strings stay out of the log.
+  return req.is404 ? 'unmatched' : (req.routeOptions.url ?? 'unmatched');
+}
+
+/** Answers a request the HTTP parser rejected (bad syntax, oversized headers). */
+function clientErrorHandler(err: Error & { code?: string }, socket: Socket): void {
+  if (err.code === 'ECONNRESET' || !socket.writable) {
+    socket.destroy();
+    return;
+  }
+  const overflow = err.code === 'HPE_HEADER_OVERFLOW';
+  const body = JSON.stringify(
+    overflow
+      ? errorBody('payload_too_large', 'The request headers are too large')
+      : errorBody('validation_error', 'The request could not be read'),
+  );
+  socket.end(
+    `HTTP/1.1 ${overflow ? '413 Payload Too Large' : '400 Bad Request'}\r\n` +
+      `Content-Type: ${JSON_TYPE}\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`,
+  );
+}
+
+export function buildApp(): FastifyInstance {
+  const app = Fastify({
+    logger: {
+      level: process.env.LOG_LEVEL || 'info',
+      // Nothing below logs headers or bodies; this is a second line of defence.
+      redact: {
+        paths: [
+          'authorization',
+          'password',
+          'token',
+          'card_number',
+          'secret',
+          '*.authorization',
+          '*.password',
+          '*.token',
+          '*.card_number',
+          '*.secret',
+          'req.headers',
+        ],
+        censor: '[redacted]',
+      },
+    },
+    // Replaced by the single onResponse line below.
+    disableRequestLogging: true,
+    bodyLimit: 1_048_576,
+    requestTimeout: 30_000,
+    return503OnClosing: false,
+    clientErrorHandler,
+    // A URL that cannot be decoded names no route.
+    frameworkErrors: (_err, _req, reply) => {
+      void sendError(reply, { status: 404, code: 'not_found', message: 'Not found' });
+    },
+  });
+
+  // Bodies are kept as raw bytes and decoded by the route helper only after
+  // the caller has passed authentication and authorization (see route.ts).
+  app.removeAllContentTypeParsers();
+  app.addContentTypeParser('*', { parseAs: 'buffer' }, (_req, body, done) => {
+    done(null, body);
+  });
+
+  app.addHook('onRequest', async (_req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    reply.header('X-Content-Type-Options', 'nosniff');
+  });
+
+  app.addHook('onResponse', async (req, reply) => {
+    req.log.info(
+      {
+        method: req.method,
+        route: routeLabel(req),
+        status: reply.statusCode,
+        ms: Math.round(reply.elapsedTime),
+      },
+      'request',
+    );
+  });
+
+  // Unknown path or wrong method (D5).
+  app.setNotFoundHandler((_req, reply) => {
+    void sendError(reply, { status: 404, code: 'not_found', message: 'Not found' });
+  });
+
+  app.setErrorHandler((err: FastifyError, req, reply) => {
+    const response = toErrorResponse(err);
+    if (response.status >= 500) {
+      req.log.error({ method: req.method, route: routeLabel(req), err: describeError(err) }, 'unhandled error');
+    }
+    void sendError(reply, response);
+  });
+
+  return app;
+}
