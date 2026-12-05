@@ -4,10 +4,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { createOrder, registerUser, setupPublishedEvent } from '../helpers/fixtures.mjs';
+import { randomUUID } from 'node:crypto';
+import { createOrder, payOrder, registerUser, setupPublishedEvent } from '../helpers/fixtures.mjs';
 import { api, expectError } from '../helpers/api.mjs';
 
-test('after sales reopen, a checkout serves the waitlist before it takes a released unit', async (t) => {
+test('after sales reopen, a checkout serves the waitlist before it takes a released unit', async () => {
   const w = await setupPublishedEvent({ quantity: 1 });
   const typePath = `/api/orgs/${w.org.id}/events/${w.event.id}/ticket-types/${w.ticketType.id}`;
   const items = [{ ticket_type_id: w.ticketType.id, quantity: 1 }];
@@ -20,10 +21,6 @@ test('after sales reopen, a checkout serves the waitlist before it takes a relea
   const joined = await api('POST', `/api/events/${w.event.id}/ticket-types/${w.ticketType.id}/waitlist`, {
     token: waiting.token,
   });
-  if (joined.status === 404) {
-    t.skip('the waitlist routes are not part of this build yet');
-    return;
-  }
   assert.equal(joined.status, 201, joined.text);
 
   // Sales close, the held unit is released, sales open again.
@@ -47,4 +44,51 @@ test('after sales reopen, a checkout serves the waitlist before it takes a relea
   assert.equal(promoted.body.items.length, 1, 'the person waiting has the order');
   assert.equal(promoted.body.items[0].status, 'pending');
   assert.deepEqual(promoted.body.items[0].items.map((i) => i.quantity), [1]);
+});
+
+test('a ticket refunded while sales were closed goes to the waitlist, not to the next buyer, once sales reopen', async () => {
+  const w = await setupPublishedEvent({ quantity: 1 });
+  const typePath = `/api/orgs/${w.org.id}/events/${w.event.id}/ticket-types/${w.ticketType.id}`;
+  const items = [{ ticket_type_id: w.ticketType.id, quantity: 1 }];
+  const first = await registerUser();
+  const second = await registerUser();
+  const third = await registerUser();
+
+  // The only ticket is sold and someone joins the waitlist.
+  const order = await createOrder(first.token, w.event.id, items);
+  assert.equal(order.status, 201, order.text);
+  const paid = await payOrder(first.token, order.body.order.id);
+  assert.equal(paid.status, 200, paid.text);
+  const joined = await api('POST', `/api/events/${w.event.id}/ticket-types/${w.ticketType.id}/waitlist`, {
+    token: second.token,
+  });
+  assert.equal(joined.status, 201, joined.text);
+
+  // The sales window closes, the ticket is refunded, the window reopens. The quantity never changes.
+  const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
+  const closed = await api('PATCH', typePath, { token: w.owner.token, body: { sales_start: tomorrow } });
+  assert.equal(closed.status, 200, closed.text);
+  const refunded = await api('POST', `/api/orgs/${w.org.id}/orders/${order.body.order.id}/refunds`, {
+    token: w.owner.token,
+    headers: { 'Idempotency-Key': randomUUID() },
+    body: { ticket_ids: paid.body.tickets.map((ticket) => ticket.id) },
+  });
+  assert.equal(refunded.status, 201, refunded.text);
+  const none = await api('GET', '/api/me/orders', { token: second.token });
+  assert.equal(none.body.items.length, 0, 'nobody is promoted while sales are closed (D34)');
+  const reopened = await api('PATCH', typePath, { token: w.owner.token, body: { sales_start: null } });
+  assert.equal(reopened.status, 200, reopened.text);
+
+  expectError(await createOrder(third.token, w.event.id, items), 409, 'sold_out');
+  let promoted;
+  for (let tries = 0; tries < 40; tries += 1) {
+    promoted = await api('GET', '/api/me/orders', { token: second.token });
+    assert.equal(promoted.status, 200, promoted.text);
+    if (promoted.body.items.length > 0) break;
+    await sleep(100);
+  }
+  assert.equal(promoted.body.items.length, 1, 'the person waiting has the order');
+  assert.equal(promoted.body.items[0].status, 'pending');
+  const still = await api('GET', '/api/me/orders', { token: third.token });
+  assert.equal(still.body.items.length, 0, 'the later buyer has no order');
 });
