@@ -119,10 +119,43 @@ Each runs 10 rounds; one bad round fails it.
 | S17 | Cost of bad input: a chain of moves at the depth limit, a 40-team tree walked by every request, names of 1 MB, ids that are not ids | A 4xx in under 100 ms; never a 5xx |
 | S18 | A lead's webhooks: events of events they do not lead, of other leads and of other orgs; another lead's webhook id on delete and on the deliveries list; the secret shown once | Nothing received or shown that is not theirs |
 
+## Addendum B
+
+Each of the four parts of Addendum B has its own scenarios, written before its landing, and its own verifiers: a security run and a load run by a Claude model that did not write the code, and a contract and concurrency run by the Codex CLI from the spec text alone. Ids carry the part: FT is fees and tax.
+
+### Fees and tax
+
+Seed for these runs: an org with events that have a tax rate (0, 500, 1,300 and 2,500 bps) and ticket types with a fee (0, 1, 250 and the highest fee), next to events with neither; teams with a lead on some of the events.
+
+Performance:
+
+| Id | Scenario | Load | Pass |
+|---|---|---|---|
+| FT-P1 | Order creation on events with a fee and a tax rate (fresh keys, large stock), then payment | 50 clients, 60 s | p95 under 500 ms, only 2xx, and no more than 25% slower than the same run on an event with no fee and no tax |
+| FT-P2 | Ledger with summary (`fees_cents` and `tax_cents` included), as the owner and as a lead, on an org with 5,000 entries that carry fees and tax | same | p95 under 500 ms, and no more than 25% slower than the figure recorded before this change (P6, P12) |
+
+Correctness under load. Each runs 10 rounds; one bad round fails it.
+
+| Id | Scenario | Pass |
+|---|---|---|
+| FT-C1 | Ledger balance with fees and tax: 60 s of buying, paying and refunding from 30 clients on events with fees and tax, with one event cancelled during the run | At the end, and at every ledger read during the run: `gross_cents` is the total of every order ever paid; `refunded_cents` is the sum of `refunded_cents` over every void ticket; `net_cents = gross_cents - refunded_cents`; `fees_cents` is the fees of paid orders minus the fees paid back by the cancellation; `tax_cents` is the tax of paid orders minus the tax of every void ticket. No value is negative |
+| FT-C2 | Amounts are fixed at order time: an owner changes a ticket type's price and fee and the event's tax rate while 30 clients create and pay orders | Every order's five amounts match one single set of values (the old or the new, never a mix), its tickets add up to it, and its payment entry is its total |
+
+Security:
+
+| Id | Check | Pass |
+|---|---|---|
+| FT-S1 | A buyer sets an amount: `subtotal_cents`, `discount_cents`, `fees_cents`, `tax_cents`, `total_cents`, `unit_price_cents`, `fee_cents`, `tax_rate_bps`, `price_paid_cents`, `refunded_cents` in the order body, in an order line, and in the pay, cancel and refund bodies | 400, or the field has no effect; the stored amounts are the ones the server worked out |
+| FT-S2 | Who may set the fee and the tax rate: a buyer, a member of another org, staff in a team that does not cover the event | 401, 403 or 404 as for any other field of the event; nothing changes |
+| FT-S3 | Limits: `fee_cents` and `tax_rate_bps` below 0, above the limit, as a decimal, a string, null, a number of 400 digits; an order of the most tickets at the highest price, fee and rate | 400 for a value out of range; no amount is negative, rounded wrongly or loses digits; never a 5xx |
+| FT-S4 | A team lead's ledger: fees and tax of events the lead does not lead, of other teams and of other orgs | `summary.fees_cents` and `summary.tax_cents` cover exactly the entries the lead may list |
+| FT-S5 | Refunds: a refund never pays back more than was paid for a ticket, never pays a ticket back twice, and never returns the fee; a cancellation returns each amount once | `refunded_cents` per ticket is `price_paid + tax` (refund) or `price_paid + fee + tax` (cancellation); the ledger never goes negative |
+
 ## Hand-in criteria
 
 - P1 to P8 pass on the seeded org; P9 and P10 pass or are listed in the README's known limitations with numbers.
 - C1 to C13 pass 10 rounds in a row.
 - S1 to S12 pass, with no confirmed critical or high finding open, and every medium fixed or listed.
 - P11 to P14 pass; C14 to C20 pass 10 rounds in a row; S13 to S18 pass.
+- FT-P1 and FT-P2 pass; FT-C1 and FT-C2 pass 10 rounds in a row; FT-S1 to FT-S5 pass.
 - Both black-box runs (Claude and Codex) and both code reviewers have run on the final commit's code.
