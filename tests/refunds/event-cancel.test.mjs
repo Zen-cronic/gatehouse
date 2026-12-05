@@ -154,3 +154,17 @@ test('R-EC14: a draft event can be cancelled and writes no ledger entry', async 
   assert.equal(items.length, 0);
   assert.deepEqual(summary, { gross_cents: 0, refunded_cents: 0, net_cents: 0 });
 });
+
+test('R-EC15 D32 D33: cancelling an event with a free order adds nothing to refunded_cents', async () => {
+  const t = await setupPublishedEvent({ quantity: 5, price_cents: 0 });
+  const guest = await registerUser();
+  const free = await buyTickets(guest.token, t.event.id, t.ticketType.id, 2);
+  assert.equal(free.order.status, 'paid');
+  const res = await cancelEvent(t.owner.token, t.org.id, t.event.id);
+  assert.equal(res.status, 200, res.text);
+  const o = await getOrder(t.owner.token, free.order.id);
+  for (const tk of o.body.tickets) assert.equal(tk.status, 'void');
+  const { items, summary } = await ledgerAll(t.owner.token, t.org.id);
+  assert.equal(sum(items.filter((e) => e.type === 'refund').map((e) => e.amount_cents)), 0);
+  assert.deepEqual(summary, { gross_cents: 0, refunded_cents: 0, net_cents: 0 });
+});

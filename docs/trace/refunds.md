@@ -4,6 +4,8 @@ Spec: `SPEC.md` ("API: refunds, ledger and waitlist", "Cancelling an event", the
 
 Origin: SPEC (written in the spec), DECISION (pinned by a `DECISIONS.md` id), DERIVED (a usual hidden check), ASSUMED (spec and decisions both silent; nothing is asserted).
 
+Updated 2026-12-05: D31 now checks the order's state before the tickets (R-RE1 replaced by R-RS1 to R-RS5), and D32 covers API refund calls only (R-EC15 added).
+
 Status is `failing` until the routes land: the tests were written before the app and only checked with `node --check`.
 
 ## Refunds
@@ -20,15 +22,19 @@ Status is `failing` until the routes land: the tests were written before the app
 | R-RF8 | Released stock can be bought again | DERIVED | full-and-partial: R-RF8 | failing |
 | R-RF9 | One `refund` entry per refund call | SPEC, D32 | full-and-partial: R-RF9 | failing |
 | R-RF10 | A 0-amount refund still writes one entry of 0 | D32 | full-and-partial: R-RF10 | failing |
-| R-RE1 | A pending order has no tickets (D24), so any ticket id is a 400 before `invalid_order_state` | D1, D31 | tests/refunds/errors.test.mjs: R-RE1 | failing |
-| R-RE2 | An unknown ticket id is a 400 | D31 | errors: R-RE2 | failing |
+| R-RS1 | A pending or cancelled order is 409 `invalid_order_state` whether `ticket_ids` is empty, unknown, or a ticket of another paid order | SPEC, D31 | tests/refunds/order-state.test.mjs: R-RS1 | failing |
+| R-RS2 | A malformed body (missing, not a list, numbers) on a pending order is still 400 | D31 | order-state: R-RS2 | failing |
+| R-RS3 | An empty list on a paid order is 400 | D31 | order-state: R-RS3 | failing |
+| R-RS4 | The failed calls change no order, ticket or ledger entry | SPEC | order-state: R-RS4 | failing |
+| R-RS5 | An expired order is 409 `invalid_order_state` for the same three lists | SPEC, D31 | tests/refunds/order-state.expiry.test.mjs (gated on `ORDER_HOLD_SECONDS` 1 to 5) | skipped unless gated on |
+| R-RE2 | An unknown ticket id on a paid order is a 400 | D31 | errors: R-RE2 | failing |
 | R-RE3 | A `refunded` order is 409 `invalid_order_state`, checked before the tickets | SPEC, D31 | errors: R-RE3 | failing |
 | R-RE4 | A void ticket is 409 `already_refunded` | SPEC | errors: R-RE4 | failing |
 | R-RE5 | A checked-in ticket is 409 `ticket_checked_in` | SPEC | errors: R-RE5 | failing |
 | R-RE6 | If any ticket fails, nothing is refunded and nothing is written | SPEC | errors: R-RE6 | failing |
 | R-RE7, R-RE8 | The first failing ticket in the list decides the code | D31 | errors: R-RE7, R-RE8 | failing |
 | R-RE9 | A ticket from another order is a 400 and refunds nothing | SPEC | errors: R-RE9 | failing |
-| R-RE10 | A foreign ticket (400) wins over a void ticket (409) | D1 | errors: R-RE10 | failing |
+| R-RE10 | A foreign ticket (400) wins over a void ticket (409) | D1, D31 | errors: R-RE10 | failing |
 | R-RE11 | Missing, empty, duplicate, wrong-type `ticket_ids` and unknown fields are 400 | D31, D2 | errors: R-RE11 | failing |
 | R-RE12 | Missing, empty or over-255 `Idempotency-Key` is 400 | SPEC ("in the same way as orders"), D26 | errors: R-RE12 | failing |
 | R-RE13 | A missing key (400) wins over a void ticket (409) | D1 | errors: R-RE13 | failing |
@@ -67,6 +73,7 @@ Status is `failing` until the routes land: the tests were written before the app
 | R-EC12 | The public route returns 404 | SPEC | event-cancel: R-EC12 | failing |
 | R-EC13 | Cancel permissions: 401, 404 non-member, 404 other tenant, 403 staff | SPEC | event-cancel: R-EC13 | failing |
 | R-EC14 | A draft can be cancelled and writes no ledger entry | SPEC | event-cancel: R-EC14 | failing |
+| R-EC15 | A free order on a cancelled event: tickets void, nothing added to `refunded_cents` | D32, D33 | event-cancel: R-EC15 | failing |
 
 ## Ledger
 
@@ -132,7 +139,7 @@ Status is `failing` until the routes land: the tests were written before the app
 | Whether the losing requests among identical concurrent refunds with one key get the replayed 201 or a 409 | Spec says only "the same key never refunds twice". R-RI7 accepts 201 or 409 and checks that one refund and one entry exist. |
 | Joining a waitlist when the ticket type's own sales window (`sales_start`, `sales_end`) is closed but the event has not started | Spec names only "published event that hasn't started"; D34 does not say whether the ticket type window counts for joining. |
 | What happens to the waitlist entries and the released unit when stock is released after sales close | D34 says no promotion; whether the unit goes back to `remaining` or the entries remain is not stated. R-WP10 checks only that no order is created. |
-| Whether a free order (price 0) gets a 0-amount refund entry when its event is cancelled | D32 says each refund call writes one entry even at 0, but D33 gives entries only to orders "that have paid-for tickets". R-EC4 uses priced tickets only. |
+| The status of a free order (price 0) after its event is cancelled, and whether it gets a 0-amount refund entry | D32 now covers API refund calls only and D33 gives entries to orders with paid-for tickets, but neither names the free order's status. R-EC15 asserts only that its tickets are void and `refunded_cents` does not move. |
 | What `GET .../waitlist/me` returns on a cancelled event | Both "the list was cleared" and "the event is no longer public" give 404, so R-EC8 asserts 404 without telling them apart. |
 | Whether promotion happens inside the releasing request or a moment later through the sweeper | Spec says "automatically". The promotion tests poll for up to 3 seconds instead of asserting it is synchronous. |
 | Order of the losing codes when a refund races an event cancel (`already_refunded` or `invalid_order_state`) | Depends on which lands first; R-LC2 accepts either. |

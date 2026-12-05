@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { expectError } from '../helpers/api.mjs';
-import { registerUser, createOrder, buyTickets } from '../helpers/fixtures.mjs';
+import { registerUser, buyTickets } from '../helpers/fixtures.mjs';
 import {
   refund,
   getOrder,
@@ -17,16 +17,7 @@ async function ticketStatuses(token, orderId) {
   return { order: o.body.order, byId: new Map(o.body.tickets.map((t) => [t.id, t.status])) };
 }
 
-test('R-RE1 D1 D31: a pending order has no tickets, so any ticket id is a 400 before invalid_order_state', async () => {
-  const s = await paidOrderSetup({ quantity: 1 });
-  const buyer = await registerUser();
-  const pending = await createOrder(buyer.token, s.event.id, [{ ticket_type_id: s.ticketType.id, quantity: 1 }]);
-  assert.equal(pending.status, 201, pending.text);
-  const res = await refund(s.owner.token, s.org.id, pending.body.order.id, [s.tickets[0].id]);
-  expectError(res, 400, 'validation_error');
-});
-
-test('R-RE2 D31: an unknown ticket id returns 400', async () => {
+test('R-RE2 D31: an unknown ticket id on a paid order returns 400', async () => {
   const s = await paidOrderSetup({ quantity: 1 });
   const res = await refund(s.owner.token, s.org.id, s.order.id, ['00000000-0000-4000-8000-000000000000']);
   expectError(res, 400, 'validation_error');
