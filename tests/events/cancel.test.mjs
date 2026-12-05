@@ -100,6 +100,31 @@ test('editing a cancelled event returns 409 event_cancelled', async () => {
   assert.equal(read.event.title, gone.title);
 });
 
+test('D22: PATCH {} on a cancelled event returns 409 event_cancelled', async () => {
+  expectError(
+    await api('PATCH', eventPath(team.org.id, gone.id), { token: team.owner.token, body: {} }),
+    409, 'event_cancelled',
+  );
+  expectError(
+    await api('PATCH', eventPath(team.org.id, gone.id), { token: team.staff.token, body: {} }),
+    409, 'event_cancelled',
+  );
+});
+
+test('D22: PATCH {} on a ticket type of a cancelled event returns 409 event_cancelled', async () => {
+  expectError(
+    await api('PATCH', ticketTypePath(team.org.id, gone.id, goneTicketType.id), { token: team.owner.token, body: {} }),
+    409, 'event_cancelled',
+  );
+});
+
+test('D22: a PATCH that repeats the stored values of a cancelled event returns 409 event_cancelled', async () => {
+  expectError(
+    await api('PATCH', eventPath(team.org.id, gone.id), { token: team.owner.token, body: { title: gone.title } }),
+    409, 'event_cancelled',
+  );
+});
+
 test('publishing a cancelled event returns 409 event_cancelled and it stays cancelled', async () => {
   expectError(
     await api('POST', `${eventPath(team.org.id, gone.id)}/publish`, { token: team.staff.token }),

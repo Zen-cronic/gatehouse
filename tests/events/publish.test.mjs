@@ -120,14 +120,12 @@ test('publishing a cancelled event returns 409 event_cancelled', async () => {
   expectError(await publish(event.id), 409, 'event_cancelled');
 });
 
-test('publishing a cancelled event with no ticket types returns 409 event_cancelled', async () => {
+test('D23: publishing a cancelled event with no ticket types returns 409 event_cancelled, not no_ticket_types', async () => {
   const event = await draft();
   const cancelled = await cancelEvent(team.owner.token, team.org.id, event.id);
   assert.equal(cancelled.status, 200);
-  const res = await publish(event.id);
-  assert.equal(res.status, 409);
-  // Both 409s apply; the spec does not order them, so only the status is checked.
-  assert.ok(['event_cancelled', 'no_ticket_types'].includes(res.body.error.code));
+  expectError(await publish(event.id), 409, 'event_cancelled');
+  expectError(await publish(event.id, team.staff.token), 409, 'event_cancelled');
 });
 
 test('publishing an unknown event returns 404 not_found', async () => {

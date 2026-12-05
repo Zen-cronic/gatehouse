@@ -12,6 +12,7 @@ const PUBLISHED = 5;
 let owner;
 let org;
 let other;
+let otherOrg;
 // Ids in creation order.
 let ids;
 let publishedIds;
@@ -21,7 +22,10 @@ before(async () => {
     registerUser({ name: 'Florentina Okonkwo' }),
     registerUser({ name: 'Bartholomew Sandhu' }),
   ]);
-  org = await createOrg(owner.token, { name: 'Hundred Nights Repertory' });
+  [org, otherOrg] = await Promise.all([
+    createOrg(owner.token, { name: 'Hundred Nights Repertory' }),
+    createOrg(other.token, { name: 'Three Nights Repertory' }),
+  ]);
   ids = [];
   // One at a time, so that the creation order is known.
   for (let n = 1; n <= TOTAL; n += 1) {
@@ -32,6 +36,12 @@ before(async () => {
   for (const id of publishedIds) {
     await createTicketType(owner.token, org.id, id);
     await publishEvent(owner.token, org.id, id);
+  }
+  // A second org with its own published events, for cursors used on the wrong list.
+  for (let n = 1; n <= 3; n += 1) {
+    const event = await createEvent(other.token, otherOrg.id, { title: `Short Run Night ${n}` });
+    await createTicketType(other.token, otherOrg.id, event.id);
+    await publishEvent(other.token, otherOrg.id, event.id);
   }
 });
 
@@ -147,6 +157,49 @@ test('D7: a cursor from the public list is refused by the org list, and the othe
   const mine = await orgList('?limit=2');
   expectError(await orgList(`?cursor=${encodeURIComponent(pub.body.next_cursor)}`), 400, 'validation_error');
   expectError(await publicList(`&cursor=${encodeURIComponent(mine.body.next_cursor)}`), 400, 'validation_error');
+});
+
+test('D7: a cursor from one org\'s event list is refused by another org\'s event list', async () => {
+  const mine = await orgList('?limit=2');
+  expectError(
+    await api('GET', `${eventsPath(otherOrg.id)}?cursor=${encodeURIComponent(mine.body.next_cursor)}`, { token: other.token }),
+    400, 'validation_error',
+  );
+  const theirs = await api('GET', `${eventsPath(otherOrg.id)}?limit=1`, { token: other.token });
+  assert.equal(theirs.status, 200);
+  expectError(await orgList(`?cursor=${encodeURIComponent(theirs.body.next_cursor)}`), 400, 'validation_error');
+});
+
+test('D7: a public-list cursor is refused with a different ?org= filter, or with none', async () => {
+  const filtered = await publicList('&limit=2');
+  const cursor = encodeURIComponent(filtered.body.next_cursor);
+  expectError(await api('GET', `/api/events?org=${otherOrg.slug}&cursor=${cursor}`), 400, 'validation_error');
+  expectError(await api('GET', `/api/events?cursor=${cursor}`), 400, 'validation_error');
+});
+
+test('D7: a cursor from the unfiltered public list is refused once a ?org= filter is added', async () => {
+  const open = await api('GET', '/api/events?limit=1');
+  assert.equal(open.status, 200);
+  assert.equal(typeof open.body.next_cursor, 'string');
+  expectError(
+    await publicList(`&cursor=${encodeURIComponent(open.body.next_cursor)}`),
+    400, 'validation_error',
+  );
+});
+
+test('D7: a cursor can be used with a different limit', async () => {
+  const head = await orgList('?limit=3');
+  const cursor = encodeURIComponent(head.body.next_cursor);
+  const wider = await orgList(`?limit=5&cursor=${cursor}`);
+  assert.equal(wider.status, 200);
+  assert.deepEqual(wider.body.items.map((e) => e.id), ids.slice(3, 8));
+  const byDefault = await orgList(`?cursor=${cursor}`);
+  assert.equal(byDefault.status, 200);
+  assert.deepEqual(byDefault.body.items.map((e) => e.id), ids.slice(3, 53));
+  const pub = await publicList('&limit=1');
+  const pubWider = await publicList(`&limit=3&cursor=${encodeURIComponent(pub.body.next_cursor)}`);
+  assert.equal(pubWider.status, 200);
+  assert.deepEqual(pubWider.body.items.map((e) => e.id), publishedIds.slice(1, 4));
 });
 
 test('D1: a bad limit from a user who is not a member is a 404, not a 400', async () => {

@@ -56,12 +56,28 @@ test('an unknown zone on PATCH returns 400 validation_error and keeps the old zo
   assert.equal(after.body.event.timezone, 'Europe/London');
 });
 
-test('D18: a local time with seconds is accepted; zero seconds are not shown', async () => {
+test('D18: a local time with seconds is returned exactly as sent', async () => {
   const res = await create({ starts_at_local: '2027-05-04T18:00:00', ends_at_local: '2027-05-04T20:30:00' });
+  assert.equal(res.status, 201);
+  assert.equal(res.body.event.starts_at_local, '2027-05-04T18:00:00');
+  assert.equal(res.body.event.ends_at_local, '2027-05-04T20:30:00');
+  assert.equal(res.body.event.starts_at, '2027-05-04T22:00:00Z');
+  assert.equal(res.body.event.ends_at, '2027-05-05T00:30:00Z');
+});
+
+test('D18: a local time without seconds is returned without seconds', async () => {
+  const res = await create({ starts_at_local: '2027-05-04T18:00', ends_at_local: '2027-05-04T20:30' });
   assert.equal(res.status, 201);
   assert.equal(res.body.event.starts_at_local, '2027-05-04T18:00');
   assert.equal(res.body.event.ends_at_local, '2027-05-04T20:30');
   assert.equal(res.body.event.starts_at, '2027-05-04T22:00:00Z');
+});
+
+test('D18: each local time keeps its own form when the two differ', async () => {
+  const res = await create({ starts_at_local: '2027-05-04T18:00:00', ends_at_local: '2027-05-04T20:30' });
+  assert.equal(res.status, 201);
+  assert.equal(res.body.event.starts_at_local, '2027-05-04T18:00:00');
+  assert.equal(res.body.event.ends_at_local, '2027-05-04T20:30');
 });
 
 test('D18: seconds that are not zero are kept in the local and the UTC time', async () => {
@@ -71,6 +87,18 @@ test('D18: seconds that are not zero are kept in the local and the UTC time', as
   assert.equal(res.body.event.ends_at_local, '2027-05-04T20:30:45');
   assert.equal(res.body.event.starts_at, '2027-05-04T22:00:30Z');
   assert.equal(res.body.event.ends_at, '2027-05-05T00:30:45Z');
+});
+
+test('D18: a PATCH with seconds is returned as sent and leaves the other local time as it was', async () => {
+  const created = await create({ starts_at_local: '2027-05-04T18:00', ends_at_local: '2027-05-04T20:30' });
+  assert.equal(created.status, 201);
+  const res = await api('PATCH', eventPath(org.id, created.body.event.id), {
+    token: owner.token, body: { ends_at_local: '2027-05-04T21:00:00' },
+  });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.event.starts_at_local, '2027-05-04T18:00');
+  assert.equal(res.body.event.ends_at_local, '2027-05-04T21:00:00');
+  assert.equal(res.body.event.ends_at, '2027-05-05T01:00:00Z');
 });
 
 const badLocalTimes = [

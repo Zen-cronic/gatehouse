@@ -4,6 +4,8 @@ Spec: `SPEC.md` ("API: events and ticket types", the runtime contract, the permi
 
 Origin: SPEC (written in the spec), DECISION (pinned by a `DECISIONS.md` id, which the test title carries), DERIVED (a usual hidden check), ASSUMED (spec and decisions both silent; nothing is asserted).
 
+Updated 2026-12-05: local times are echoed exactly as sent (D18, TZ8), every PATCH on a cancelled event is 409 (D22, CA8), `event_cancelled` comes before every other 409 (D23, CA9), and cursors are bound to the list that issued them (D7, PG5, PG6). The former ASSUMED rows A3, A4 and A11 are now tested.
+
 Status is `failing` until the routes land: the tests were written before the app and only checked with `node --check`. Test files are under `tests/events/`; the Test column gives the file and the start of the test title.
 
 ## Events: create, read, edit
@@ -25,7 +27,7 @@ Status is `failing` until the routes land: the tests were written before the app
 | EV13 | Drafts are invisible outside the org: 404 on the org route for outsiders and on the public routes for everyone, the owner included | SPEC | events-read: "a draft is 404 ..." (3), "drafts and cancelled events are not in the public list" | failing |
 | EV14 | Unknown or malformed ids are 404, never 400 or 500 | SPEC | events-read: "an unknown event id", "an event id that is not an id", "an unknown org id" | failing |
 | EV15 | `PATCH` changes only the fields sent and returns `200 {event}` | SPEC | events-update: "PATCH with a new title", "... description", "... starts_at_local", "... ends_at_local", "... every create field", "a PATCH is saved" | failing |
-| EV16 | `PATCH {}` is 200 and changes nothing | D22 | events-update: "D22: PATCH {}" | failing |
+| EV16 | `PATCH {}` on an event that is not cancelled is 200 and changes nothing | D22 | events-update: "D22: PATCH {}" | failing |
 | EV17 | `PATCH` validates the merged result | D22 | events-update: "D22: PATCH validates the merged result" (2), "D22: a new start and end sent together"; timezones: "D22: ..." (2) | failing |
 | EV18 | A published event can be edited and stays published | DERIVED | events-update: "a published event can be edited" | failing |
 | EV19 | There is no route to delete an event | SPEC, D5 | events-update: "D5: there is no route to delete an event" | failing |
@@ -41,7 +43,7 @@ Status is `failing` until the routes land: the tests were written before the app
 | TZ5 | Unknown zones are 400 `validation_error`, on create and on PATCH | SPEC | timezone-input: "an unknown zone ..." (6) | failing |
 | TZ6 | Raw offsets are rejected as zones | D19 | timezone-input: "D19: the raw offset ..." (6) | failing |
 | TZ7 | Alias zone names are accepted and returned as sent | D19 | timezone-input: "D19: an alias zone name" | failing |
-| TZ8 | Local times: `HH:mm` or `HH:mm:ss` in, `HH:mm` out unless seconds are not zero | D18 | timezone-input: "D18: a local time with seconds", "D18: seconds that are not zero" | failing |
+| TZ8 | Local times: `HH:mm` or `HH:mm:ss` in, returned exactly as sent, each field in its own form, also on PATCH | D18 | timezone-input: "D18: a local time with seconds is returned exactly as sent", "D18: a local time without seconds", "D18: each local time keeps its own form", "D18: seconds that are not zero", "D18: a PATCH with seconds" | failing |
 | TZ9 | A local time with an offset, an impossible date or another format is 400 `validation_error` | D18 | timezone-input: "starts_at_local that ..." (17), "D18: ends_at_local ..." (2) | failing |
 | TZ10 | A PATCH of the zone alone keeps the local times and recomputes UTC; a gap that results is `invalid_local_time` | D22 | timezones: "D22: a PATCH of the zone alone", "D22: a PATCH of the zone that puts" | failing |
 
@@ -83,6 +85,8 @@ Status is `failing` until the routes land: the tests were written before the app
 | CA5 | Members can still read a cancelled event and its ticket types | D23 | cancel: "cancelling is saved", "D23: a cancelled event still shows its ticket types" | failing |
 | CA6 | A cancelled event is 404 on the public routes | SPEC | cancel: "an owner cancels a published event"; public: "a cancelled event returns 404" | failing |
 | CA7 | Two cancels at once: one 200, one 409 | DERIVED | cancel: "two cancels at the same moment" | failing |
+| CA8 | Every PATCH on a cancelled event or on its ticket types is 409 `event_cancelled`, `{}` and unchanged values included | SPEC, D22 | cancel: "D22: PATCH {} on a cancelled event", "D22: PATCH {} on a ticket type of a cancelled event", "D22: a PATCH that repeats the stored values" | failing |
+| CA9 | `event_cancelled` comes before every other 409: a cancelled event with no ticket types is `event_cancelled` on publish | D23 | publish: "D23: publishing a cancelled event with no ticket types" | failing |
 
 ## Public routes and pagination
 
@@ -97,7 +101,9 @@ Status is `failing` until the routes land: the tests were written before the app
 | PG1 | Default limit 50, max 100, a limit over 100 is treated as 100 | SPEC | pagination: "the default limit is 50", "limit=100", "a limit of 101/1000/1000000 is treated as 100", "the unfiltered public list" | failing |
 | PG2 | Items come back oldest first, and the cursors walk every item once | SPEC, D7 | pagination: "limit=1", "following next_cursor", "the page after the first 100", "the public list pages the same way" | failing |
 | PG3 | A limit under 1, a decimal or a non-number is 400 | SPEC, D8 | pagination: "a limit of ... returns 400" (10, both lists) | failing |
-| PG4 | A cursor the server did not issue, a changed cursor, or a cursor from another route is 400 | SPEC, D7 | pagination: "a cursor the server did not issue", "D7: ..." (2) | failing |
+| PG4 | A cursor the server did not issue, a changed cursor, or a cursor from another route is 400 | SPEC, D7 | pagination: "a cursor the server did not issue", "D7: a cursor that was changed", "D7: a cursor from the public list is refused by the org list" | failing |
+| PG5 | A cursor is bound to its list: another org's event list, a different `?org=` filter, or a filter added or dropped, is 400 | D7 | pagination: "D7: a cursor from one org's event list", "D7: a public-list cursor is refused with a different ?org= filter", "D7: a cursor from the unfiltered public list" | failing |
+| PG6 | The same cursor works with a different `limit` | D7 | pagination: "D7: a cursor can be used with a different limit" | failing |
 
 ## Tenancy and precedence
 
@@ -133,15 +139,12 @@ Status is `failing` until the routes land: the tests were written before the app
 |---|---|---|
 | A1 | A title or ticket type name made only of spaces | No test |
 | A2 | `description: null` on create or PATCH; `max_per_order: null` or a `null` sales time on create | No test |
-| A3 | `PATCH {}` on a cancelled event: D22 says 200, the spec's rule for cancelled events says 409 | No test |
-| A4 | Publishing a cancelled event that also has no ticket types: `event_cancelled` or `no_ticket_types` | publish: the status is checked as 409 and either code is accepted |
 | A5 | Which 400 code wins when a body has a gap time and another invalid field | No test; each gap test sends an otherwise valid body |
 | A6 | Zone names in the wrong case (`america/toronto`) and abbreviations such as `EST` | No test |
 | A7 | The order of `ticket_types` in an event detail | Compared as sets, or with a single ticket type |
 | A8 | Whether items of the event lists carry their ticket types | Only the event shape fields are checked |
 | A9 | A `sales_end` after the event start, or a window that is already over when it is set | No test on acceptance; ordering then returns `sales_closed` |
 | A10 | Fractions of a second in a sales time: cut or rounded | Only the output format is checked |
-| A11 | A cursor from one org's list, or one `?org=` filter, used on another; a cursor used with a different `limit` | No test |
 | A12 | `?limit=` or `?org=` with an empty value; the case of the slug in `?org=` | No test |
 | A13 | An invalid token on a public route: 401 or ignored | No test; public routes are called with no token or a valid one |
 | A14 | A body sent to publish or cancel | No test |
