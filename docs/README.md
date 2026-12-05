@@ -59,4 +59,129 @@ Load, stress, contract and security results live outside `docs/`, one file per r
 | [`../reports/security/`](../reports/security/) | 5 security passes (`1240-40b1549.md`: S1 to S4 and S11; `1300-a721e52.md`: pass 2; `1420-0a6c509.md`: teams, S13 to S18; `ft-fees-tax.md`: fees and tax, scripts `security/ft-*.mjs`; `transfers-1406.md`: transfers, scripts `security/transfers-*.mjs`), with the raw scanner output beside them (`*.sarif`, `npm-audit.json`, the `schemathesis` folder) |
 | [`../reports/contract/`](../reports/contract/) | Outside contract and concurrency runs, written by another model from the spec alone: `1420-1fdac72-fees-tax-codex.md` (fees and tax), its scripts in the `codex-fees-tax` folder beside it |
 
+## Latest results by report
+
+From the report files themselves, for the runs up to 14:34. Later runs (`reports/load/1443-40b1549.md` onward, `reports/security/promo-codes.md`, `reports/conformance/`) are not summarised here; the first lines of each report give its result.
+
+- `reports/load/1240-c79d393.md`: P2 to P8 pass at 50 clients; P8 (mixed traffic) p95 59 ms. P1 passed in `reports/load/1235-40b1549.md` (p95 28 ms), P10 in `reports/load/1216-e7e1b2f.md` (p95 27 ms).
+- `reports/load/1321-6efa193.md`: P9 (stress at 200 clients) p95 219 ms with no 5xx, and p95 50 ms once back at 50 clients; P10 reads p95 25 ms during a login burst; C8 (ledger balance under mixed traffic) 10 rounds, 0 bad.
+- C1 to C7, C9 to C11 and C13 pass with no bad round (10 rounds each; C11 20, C13 3) across `reports/load/1216-e7e1b2f.md` to `reports/load/1250-10bd96c.md`. C12 (restart during mixed traffic) keeps every paid order and a balanced ledger in 10 of 10 rounds, but is marked fail for 500 answers during the outage: `reports/load/1304-c135190.md`.
+- `reports/security/1300-a721e52.md`: 650 of 650 two-tenant checks pass; Schemathesis 4.35.0 on all 43 operations finds no 5xx and no cross-tenant read; S5 to S10 and S12 pass; no open finding on the API.
+- Addendum A under load, on the team code (`reports/load/1402-2ec47d9.md` to `reports/load/1434-2ec47d9.md`): C14 to C20 pass with 0 bad rounds; P11 to P13 pass; P1 to P8 pass again; P14 fails its target (p95 984 ms in `reports/load/1421-2ec47d9.md`, with no 5xx); after the lock fixes its team writes have a p95 of 548 to 761 ms (`reports/load/1455-7882441.md`, `reports/load/1501-7882441.md`).
+- `reports/security/1420-0a6c509.md`: S13 to S18 (teams) find no security finding.
+- `reports/security/ft-fees-tax.md`: fees and tax, 331 checks, no finding. `reports/contract/1420-1fdac72-fees-tax-codex.md`: an outside contract run on fees and tax, 1,568 checks, no difference from the spec.
+- `reports/security/transfers-1406.md`: transfers, one medium finding (a passed-on ticket's code shown to staff outside its team) and two low ones (the holder name after a transfer, recipient addresses that cannot receive mail). All three were fixed, each with a regression test; the rulings are in `decisions/transfers.md`.
+
+## Running the tests in full
+
+**Functional tests** are black-box HTTP tests run with `node:test` against a running stack (`BASE_URL`, default `http://localhost:8080`). This is the command in `package.json` and `.agent-harness.json`:
+
+```sh
+docker compose up -d --wait --build
+npm test        # node --test --test-force-exit --test-timeout=60000 "tests/**/*.test.mjs"
+```
+
+The landing gate, `harness/scripts/land.sh`, runs every test file on its own against a rebuilt stack. It then restarts the stack with a 3 second hold and an allowed webhook host and runs the 20 timing files (`*.expiry.test.mjs`, `*.delivery.test.mjs`) again, because hold expiry and webhook delivery cannot be tested in reasonable time with a 600 second hold and every private address blocked. On the default settings those files skip themselves. To run that second pass by hand:
+
+```sh
+ORDER_HOLD_SECONDS=3 WEBHOOK_RETRY_BASE_SECONDS=1 WEBHOOK_ALLOWED_HOSTS=host.docker.internal \
+  docker compose up -d --wait --build
+ORDER_HOLD_SECONDS=3 WEBHOOK_RETRY_BASE_SECONDS=1 WEBHOOK_TEST_HOST=host.docker.internal \
+  node --test --test-force-exit --test-timeout=60000 tests/**/*.expiry.test.mjs tests/**/*.delivery.test.mjs
+```
+
+**Load and correctness under load** (`load/`). `load/run.sh` takes scenario ids (`P1` to `P14`, `C1` to `C20`; none means `P1` to `P10` and `C1` to `C13`) and runs them against a separate probe stack (`BASE_URL`, default `http://localhost:8186`). `RESEED=1` resets that stack and seeds it with `load/seed.mjs`. The P scenarios run in k6 (`grafana/k6` image), the C scenarios as Node scripts. Each run writes `reports/load/<HHMM>-<commit>.md`.
+
+```sh
+RESEED=1 load/run.sh            # every scenario
+load/run.sh P1 P8 C1 C8         # only these
+```
+
+**Security** (`security/`). The commands from `reports/security/1300-a721e52.md`:
+
+```sh
+node security/setup-tenants.mjs           # two peer tenants, tokens for the fuzzer
+node security/tenant-matrix.mjs           # S1 to S4: every route as every kind of caller
+uvx schemathesis --config-file security/schemathesis.toml run docs/openapi.yaml --url http://localhost:8187
+node security/s5-auth.mjs
+node security/s6-webhook-addresses.mjs    # needs WEBHOOK_ALLOWED_HOSTS=host.docker.internal
+node security/s7-s8-files.mjs
+node security/s9-s10-secrets.mjs          # needs WEBHOOK_ALLOWED_HOSTS=host.docker.internal
+node security/s12-bad-input-cost.mjs
+```
+
+The static scanners (Semgrep CE, Gitleaks, Trivy 0.77.0 pinned by digest, `npm audit --omit=dev`) and how each was run are listed in `reports/security/1240-40b1549.md`, section "S11 static layer, triaged".
+
+**Who ran what.** See [`HARNESS.md`](../HARNESS.md). Tests are written from the spec by a different model from the one that builds the module. Every landing is reviewed by another model, and each finding is reproduced before it is fixed.
+
+## Tests by folder
+
+Counted at commit `dadad10`. The current state of every test is the gate's result (`harness/scripts/land.sh`).
+
+| Kind | What it checks | Path | Files | Results |
+|---|---|---|---|---|
+| Functional, by area | The spec, area by area: `door` 12, `events` 15, `identity` 7, `ledger` 5, `orders` 12, `platform` 4, `refunds` 7, `waitlist` 6, `webhooks` 10 | `tests/<area>/` | 78 | gate output |
+| Regression | One file per bug found in review, failing without its fix | `tests/regression/` | 81 | gate output |
+| Teams | Addendum A: the team routes | `tests/teams/` | 8 | gate output |
+| Team access | Addendum A: team rules on events, door, money and webhooks | `tests/team-access/` | 23 | gate output |
+| Addendum B | On `main`: promo codes `promo` 8, fees and tax `pricing` 5, transfers `transfers` 11. Not on `main` yet: reserved seats `seats` 9. Written from the spec before the code; the gate shows which pass | `tests/promo/`, `tests/pricing/`, `tests/seats/`, `tests/transfers/` | 33 | gate output |
+| Trace | Each spec sentence mapped to the test that checks it; index above | `docs/trace/` | 11 | |
+| Load and stress | P1 to P14 (performance), C1 to C20 (correctness under load) | `load/`, plan in `TEST-PLAN.md` | | `reports/load/` |
+| Security | S1 to S18: two-tenant matrix, fuzzing, attack scripts, static scans | `security/`, plan in `TEST-PLAN.md` | | `reports/security/` |
+
+Shared test helpers are in `tests/helpers/`. 223 test files in all.
+
+## Architecture by topic
+
+Nine diagrams beyond the one in [`README.md`](../README.md) (start-up, the API process, the pipeline, buying a ticket, order states, stock and the waitlist, webhooks, team access and the data model) are in [The system in diagrams](ARCHITECTURE.md#the-system-in-diagrams).
+
+| Topic | Where to read it | Code |
+|---|---|---|
+| Request pipeline and its fixed check order (401, 404, 403, 400, then the handler) | [The request pipeline](ARCHITECTURE.md#the-request-pipeline) | `src/http/route.ts` |
+| Identity: auth, orgs, members | [Identity](ARCHITECTURE.md#identity-auth-and-orgs-modules) | `src/modules/auth/`, `src/modules/orgs/` |
+| Events and ticket types | [Events module](ARCHITECTURE.md#events-module) | `src/modules/events/` |
+| Orders, payments, idempotency, expiry | [Orders module](ARCHITECTURE.md#orders-module) | `src/modules/orders/` |
+| Refunds, ledger, waitlist, event cancellation | [Refunds module](ARCHITECTURE.md#refunds-module) | `src/modules/refunds/` |
+| Check-in, attendees, CSV, covers | [Door module](ARCHITECTURE.md#door-module) | `src/modules/door/` |
+| Webhook routes and the delivery worker | [Webhooks module](ARCHITECTURE.md#webhooks-module) | `src/modules/webhooks/` |
+| Teams and team members | [Teams module](ARCHITECTURE.md#teams-module) | `src/modules/teams/` |
+| Fees and tax: amounts fixed per ticket at order time | [Fees and tax](ARCHITECTURE.md#fees-and-tax) | `src/modules/orders/pricing.ts`, `src/modules/refunds/amounts.ts` |
+| Reading and passing on a ticket | [Transfers module](ARCHITECTURE.md#transfers-module) | `src/modules/transfers/` |
+| Promo codes | [Promo module](ARCHITECTURE.md#promo-module) | `src/modules/promo/` |
+| Stock: counters, CHECK constraint, release to the waitlist | [Stock](ARCHITECTURE.md#stock-srcsharedstockts) | `src/shared/stock.ts` |
+| Money: integer cents, row locks in a fixed order, the append-only ledger | [Lock order](ARCHITECTURE.md#lock-order), [Paying a ticket back exactly once](ARCHITECTURE.md#paying-a-ticket-back-exactly-once) | `src/modules/orders/locks.ts`, `migrations/` |
+| Webhook outbox (events written in the action's transaction) | [Webhook outbox](ARCHITECTURE.md#webhook-outbox-srcsharedwebhook-eventsts) | `src/shared/webhook-events.ts` |
+| Team access: the one place team rules live | [Team access](ARCHITECTURE.md#team-access-srcsharedaccessts) | `src/shared/access.ts` |
+| Background loops (expiry, waitlist catch-up, cleanup, delivery) | [Background loops](ARCHITECTURE.md#background-loops-srcsharedloopsts) | `src/shared/loops.ts` |
+
+## Settings
+
+The compose file passes three settings through to the API. The full list, with the database settings, is in the "Configuration" section of `ARCHITECTURE.md`.
+
+| Setting | Default in `docker-compose.yml` | Meaning |
+|---|---|---|
+| `ORDER_HOLD_SECONDS` | `600` | How long a pending order holds stock |
+| `WEBHOOK_RETRY_BASE_SECONDS` | `2` | Base delay of the webhook retry backoff |
+| `WEBHOOK_ALLOWED_HOSTS` | empty | Host names exempt from the private-address block |
+
+## Repository map
+
+Reading order for the whole repository: [`README.md`](../README.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), [`DECISIONS.md`](../DECISIONS.md), [`HARNESS.md`](../HARNESS.md), [`TEST-PLAN.md`](TEST-PLAN.md).
+
+`DECISIONS.md` has four parts: A, behaviour the spec leaves open (ids such as D12, which tests carry in their titles); B, engineering choices; C, the addenda, with Addendum A's open points A1 to A20 and Addendum B's B1 to B14; D, answers from the organizer. `HARNESS.md` holds the rules every agent follows, which agent did what, the commands that gate the work and the review log. `TIMELINE.md` is the lead's steering log.
+
+| Path | What it is |
+|---|---|
+| `src/` | The API: `src/server.ts`, `src/config.ts`, `src/db/`, `src/http/`, `src/shared/`, `src/modules/` |
+| `migrations/` | SQL migrations, applied by the one-shot `migrate` service |
+| `tests/` | Functional, regression, team and Addendum B tests; helpers in `tests/helpers/` |
+| `load/` | Load and correctness-under-load scripts, seed, runner |
+| `security/` | Attack scripts and fuzzer settings |
+| `reports/` | Load, security and contract results, one file per run |
+| `docs/` | Architecture, test plan, OpenAPI, walkthrough, observability, trace, module decisions; this file is its index |
+| `harness/`, `.claude/` | Agent rules, hooks, scripts, skills and agent definitions |
+| `SPEC.md` | The spec, with Addenda A and B appended |
+| `DECISIONS.md`, `HARNESS.md`, `TIMELINE.md`, `AGENTS.md` | Decisions, how it was built, the steering log, agent rules |
+| `Dockerfile`, `docker-compose.yml`, `package.json` | Build and run |
+
 Pointers in every document are checked by `node harness/scripts/check-doc-links.mjs`.
