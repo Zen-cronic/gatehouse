@@ -89,10 +89,14 @@ export async function releaseLapsedHolds(tx: Tx, lockedTicketTypeIds: readonly s
          FROM orders
         WHERE status = 'pending' AND expires_at <= statement_timestamp()
      )
-     SELECT l.id,
-            ARRAY(SELECT i.ticket_type_id FROM order_items i WHERE i.order_id = l.id ORDER BY i.ticket_type_id) AS ticket_type_ids
+     SELECT l.id, t.ticket_type_ids
        FROM lapsed l
-      WHERE EXISTS (SELECT 1 FROM order_items i WHERE i.order_id = l.id AND i.ticket_type_id = ANY ($1::uuid[]))
+      CROSS JOIN LATERAL (
+              SELECT array_agg(i.ticket_type_id ORDER BY i.ticket_type_id) AS ticket_type_ids
+                FROM order_items i
+               WHERE i.order_id = l.id
+            ) t
+      WHERE t.ticket_type_ids && $1::uuid[]
       ORDER BY l.seq`,
     [lockedTicketTypeIds],
   );

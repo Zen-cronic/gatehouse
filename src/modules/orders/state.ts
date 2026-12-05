@@ -35,11 +35,13 @@ export interface OrderTransition {
   from: OrderStatus;
   to: OrderStatus;
   /**
-   * Only for changes from `pending`. 'live' requires the hold not to have
-   * lapsed (paying, cancelling); 'lapsed' requires that it has (expiring).
-   * The comparison is made by the database clock at the moment of the change.
+   * Required for a change from `pending`, and only allowed there. 'live'
+   * requires the hold not to have lapsed (paying, cancelling by the buyer);
+   * 'lapsed' requires that it has (expiring); 'any' takes the order either
+   * way (an event cancellation cancels every pending order). The comparison
+   * is made by the database clock at the moment of the change.
    */
-  hold?: 'live' | 'lapsed';
+  hold?: 'live' | 'lapsed' | 'any';
   /** Set when the order is paid by card. */
   cardLast4?: string;
 }
@@ -61,7 +63,7 @@ export async function transitionOrder(tx: Tx, change: OrderTransition): Promise<
     throw new Error('Only a pending order has a hold');
   }
   if (change.from === 'pending' && change.hold === undefined) {
-    throw new Error('A change from pending must say whether the hold is live or lapsed');
+    throw new Error('A change from pending must say which hold state it accepts');
   }
   const holdCheck =
     change.hold === 'live'
