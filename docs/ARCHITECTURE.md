@@ -329,7 +329,7 @@ Things to know:
 - `id` is a random UUID with a database default. `seq` is the hidden creation order. Never return `seq`.
 - Columns typed `timestamptz(0)` (`starts_at`, `ends_at`, `orders.expires_at`) store whole seconds. `sales_start` and `sales_end` are `timestamptz(3)`: `v.timestamp()` keeps an input's fraction to the millisecond, so compare the parsed `Date` values as they are and store them as they are; the serializers cut to whole seconds.
 - A `refund` ledger entry needs a `refunds` row (`refund_id`); a `payment` entry must be above zero, so a free order writes none.
-- Deleting a webhook cascades to its deliveries and attempts.
+- Deleting a webhook marks it (`deleted_at`) and deletes its deliveries, which takes their attempts with them.
 - Indexes for the list routes: `events (org_id, seq)`, `events (seq) WHERE status = 'published'`, `ticket_types (event_id, seq)`, `orders (user_id, seq)`, `orders (org_id, seq)`, `orders (expires_at) WHERE status = 'pending'`, `tickets (event_id, seq)`, `tickets (order_id, seq)`, `tickets (holder_email, seq)`, `ledger_entries (org_id, seq)`, `ledger_entries (org_id, type) INCLUDE (amount_cents)`, `waitlist_entries (ticket_type_id, seq)`, `webhooks (org_id, seq)`, `webhook_delivery_attempts (webhook_id, seq)`.
 
 ## Events module
@@ -338,7 +338,7 @@ Things to know:
 
 | File | Routes | How |
 |---|---|---|
-| `index.ts` | `POST`, `GET .../events`; `GET`, `PATCH .../events/:eventId`; `POST .../publish`, `POST .../cancel`; `POST .../ticket-types`, `PATCH .../ticket-types/:ttId`; `GET /api/events`, `GET /api/events/:eventId` | `loadEvent` scopes the event to the path's org at stage 2 (and `loadTicketType` the ticket type to that event). Public routes read published events only, so a draft or cancelled event is a 404. Lists read `events (org_id, seq)` or `events (seq) WHERE status = 'published'`; `?org=` is a declared filter, so it binds the cursor. An event detail is two queries, whatever the number of ticket types |
+| `index.ts` | `POST`, `GET .../webhooks`, `DELETE .../webhooks/:webhookId`, `GET .../webhooks/:webhookId/deliveries` | `loadWebhook` scopes the webhook to the path's org at stage 2. Create checks the URL, then in one transaction re-checks that the caller is still an owner (`FOR SHARE`) and inserts; the secret is stored sealed and returned once. Delete marks the row (`deleted_at`, migration 0500) and drops its pending deliveries. Starts the worker |
 | `inputs.ts` | | Body schemas, `resolveEventTimes` (local times to UTC, `invalid_local_time`, end after start) and `checkSalesWindow` |
 | `timezone.ts` | | `isValidTimeZone` (IANA names only, in their own casing) and `localToUtc`: candidate offsets from `Intl` a day either side, kept when they agree; none is a gap, two is an overlap resolved to the earlier instant |
 | `cancellation.ts` | | The event-cancellation seam, below |
@@ -382,7 +382,7 @@ setEventCancelHandler(async (tx: Tx, event: EventRow) => { ... });
 | `index.ts` | `POST`, `GET .../webhooks`, `DELETE .../webhooks/:webhookId`, `GET .../webhooks/:webhookId/deliveries` | `loadWebhook` scopes the webhook to the path's org at stage 2. Create checks the URL, makes the secret, stores it sealed and returns it once. Delete cascades to pending deliveries. Starts the worker |
 | `address-rules.ts` | | `parseWebhookUrl`: WHATWG parse plus the shape rules (scheme, no credentials, no odd spellings, blocked names, IP literals). `isBlockedAddress`: the IPv4 and IPv6 ranges, including the forms that embed an IPv4 address. `resolveTarget`: one lookup, every answer checked. `checkUrlForRegistration` accepts a name that does not resolve |
 | `sender.ts` | | `sendAttempt`: checks the URL again, resolves once, connects to the checked IP with the original Host header and TLS server name, signs `timestamp + "." + body` at send time, no redirects, 5 seconds for the whole attempt, at most 64 KB of the answer read |
-| `worker.ts` | | The `webhook-delivery` loop: woken by `LISTEN` on `WEBHOOK_NOTIFY_CHANNEL`, by a timer for the next retry and by a 1 second poll. Claims due rows in one `FOR UPDATE SKIP LOCKED` statement that sets `locked_until`, sends outside any transaction (32 in flight, 4 per webhook), then records the attempt and the next state in one transaction guarded by the attempt count |
+| `worker.ts` | | The `webhook-delivery` loop: woken by `LISTEN` on `WEBHOOK_NOTIFY_CHANNEL`, by a timer for the next retry and by a 1 second poll. One `FOR UPDATE SKIP LOCKED` statement claims due rows round-robin across webhooks (4 in flight per webhook, 32 per process), counts the attempt, writes its history row and a lease token. The HTTP call runs outside any transaction; the outcome is recorded only under the lease token. At most 5 HTTP attempts per delivery, even across a crash |
 | `secret-box.ts` | | AES-256-GCM for the stored secret, keyed by `deriveKey('webhook-secret-encryption')`, the webhook id as associated data |
 
 ## Orders module
