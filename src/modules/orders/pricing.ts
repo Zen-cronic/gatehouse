@@ -72,8 +72,8 @@ export interface PricedOrder extends OrderTotals {
   discountApplied: boolean;
 }
 
-/** The highest tax rate, in basis points (25%). */
-export const MAX_TAX_RATE_BPS = 2_500;
+/** The highest tax rate, in basis points (25%): the same bound as MAX_TAX_RATE_BPS in src/shared/limits.ts. */
+const HIGHEST_TAX_RATE_BPS = 2_500;
 
 function assertCents(value: number, what: string): void {
   if (!Number.isSafeInteger(value) || value < 0) throw new Error(`${what} is not a whole number of cents`);
@@ -86,7 +86,7 @@ function assertCents(value: number, what: string): void {
 export function taxForTicket(pricePaidCents: number, feeCents: number, taxRateBps: number): number {
   assertCents(pricePaidCents, 'A price paid');
   assertCents(feeCents, 'A fee');
-  if (!Number.isSafeInteger(taxRateBps) || taxRateBps < 0 || taxRateBps > MAX_TAX_RATE_BPS) {
+  if (!Number.isSafeInteger(taxRateBps) || taxRateBps < 0 || taxRateBps > HIGHEST_TAX_RATE_BPS) {
     throw new Error('A tax rate is not valid');
   }
   const scaled = (pricePaidCents + feeCents) * taxRateBps + 5_000;

@@ -169,8 +169,8 @@ export function register(app: FastifyInstance): void {
           if (!canSee(access, body.team_id)) throw forbidden();
         }
         return tx.one<EventRow>(
-          `INSERT INTO events (org_id, title, description, timezone, starts_at_local, ends_at_local, starts_at, ends_at, team_id)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+          `INSERT INTO events (org_id, title, description, timezone, starts_at_local, ends_at_local, starts_at, ends_at, team_id, tax_rate_bps)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
            RETURNING *`,
           [
             ctx.org.id,
@@ -182,6 +182,7 @@ export function register(app: FastifyInstance): void {
             startsAt,
             endsAt,
             body.team_id,
+            body.tax_rate_bps,
           ],
         );
       });
@@ -252,7 +253,7 @@ export function register(app: FastifyInstance): void {
         return tx.one<EventRow>(
           `UPDATE events
               SET title = $2, description = $3, timezone = $4, starts_at_local = $5, ends_at_local = $6,
-                  starts_at = $7, ends_at = $8, team_id = $9
+                  starts_at = $7, ends_at = $8, team_id = $9, tax_rate_bps = $10
             WHERE id = $1
             RETURNING *`,
           [
@@ -265,6 +266,8 @@ export function register(app: FastifyInstance): void {
             times.startsAt,
             times.endsAt,
             teamId,
+            // A new rate prices orders created from now on. Orders that exist keep their amounts (B1).
+            body.tax_rate_bps ?? event.tax_rate_bps,
           ],
         );
       });
@@ -345,10 +348,19 @@ export function register(app: FastifyInstance): void {
         requireEventAccess(access, event, ANY_MEMBER);
         refuseIfCancelled(event);
         return tx.one<TicketTypeRow>(
-          `INSERT INTO ticket_types (event_id, name, price_cents, quantity, max_per_order, sales_start, sales_end)
-           VALUES ($1, $2, $3, $4, $5, $6, $7)
+          `INSERT INTO ticket_types (event_id, name, price_cents, quantity, max_per_order, sales_start, sales_end, fee_cents)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
            RETURNING *`,
-          [event.id, body.name, body.price_cents, body.quantity, body.max_per_order, body.sales_start, body.sales_end],
+          [
+            event.id,
+            body.name,
+            body.price_cents,
+            body.quantity,
+            body.max_per_order,
+            body.sales_start,
+            body.sales_end,
+            body.fee_cents,
+          ],
         );
       });
       return created({ ticket_type: serializeTicketType(ticketType) });
@@ -391,7 +403,8 @@ export function register(app: FastifyInstance): void {
         }
         const row = await tx.one<TicketTypeRow>(
           `UPDATE ticket_types
-              SET name = $2, price_cents = $3, quantity = $4, max_per_order = $5, sales_start = $6, sales_end = $7
+              SET name = $2, price_cents = $3, quantity = $4, max_per_order = $5, sales_start = $6, sales_end = $7,
+                  fee_cents = $8
             WHERE id = $1
             RETURNING *`,
           [
@@ -402,6 +415,8 @@ export function register(app: FastifyInstance): void {
             body.max_per_order ?? current.max_per_order,
             salesStart,
             salesEnd,
+            // Like the price, a new fee applies to orders created from now on (B1).
+            body.fee_cents ?? current.fee_cents,
           ],
         );
         if (quantity <= current.quantity) return row;

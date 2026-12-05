@@ -5,7 +5,7 @@ import type { OrderRow } from '../../shared/rows';
 import { releaseStock } from '../../shared/stock';
 import { lockEvent, lockEventTicketTypes, lockTicketTypes, readOrderLines } from './locks';
 import type { OrderLine } from './locks';
-import { transitionOrder } from './state';
+import { ORDER_COLUMNS, transitionOrder } from './state';
 
 // Holds and their release. A pending order holds its units until
 // `expires_at`. Past that moment the order is expired for every request
@@ -23,8 +23,7 @@ import { transitionOrder } from './state';
 /** Locks an order row. Take the event and ticket type locks first (see locks.ts). */
 export async function lockOrder(tx: Tx, orderId: string): Promise<OrderRow | null> {
   return tx.maybeOne<OrderRow>(
-    `SELECT id, seq, user_id, event_id, org_id, status, total_cents,
-            expires_at, card_last4, source, paid_at, created_at
+    `SELECT ${ORDER_COLUMNS}
        FROM orders
       WHERE id = $1
         FOR UPDATE`,

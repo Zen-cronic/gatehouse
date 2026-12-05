@@ -6,7 +6,9 @@ import { releaseStock } from '../../shared/stock';
 import { enqueueWebhookEvent } from '../../shared/webhook-events';
 import { lockTicketTypes, transitionOrder } from '../orders';
 import type { NewRefund, TicketToVoid } from './void-tickets';
-import { insertRefunds, sumCents, unitsByTicketType, voidTickets, writeRefundEntries } from './void-tickets';
+import { refundForTickets } from './amounts';
+import type { TicketAmounts } from './amounts';
+import { insertRefunds, unitsByTicketType, voidTickets, writeRefundEntries } from './void-tickets';
 
 // What cancelling an event does to its orders, tickets, stock, ledger and
 // waitlist (D33). The events module calls this inside the transaction that
@@ -29,11 +31,10 @@ interface LockedOrder {
   lapsed: boolean;
 }
 
-interface LiveTicket {
+interface LiveTicket extends TicketAmounts {
   id: string;
   order_id: string | null;
   ticket_type_id: string;
-  price_cents: number;
 }
 
 /** The event-cancellation handler, registered with `setEventCancelHandler`. */
@@ -99,13 +100,14 @@ async function closePendingOrders(tx: Tx, pending: readonly LockedOrder[]): Prom
 /**
  * Voids every ticket of the event that is not void yet, checked-in ones
  * included, and gives their units back without a promotion. Each order with
- * tickets that were paid for gets one refund for the prices of its tickets
- * voided here. Tickets nobody paid for (a free order, an imported ticket)
- * are voided with no refund. Returns the ids of the refunds, oldest first.
+ * tickets that were paid for gets one refund for everything paid for its
+ * tickets voided here: price paid, fee and tax. Tickets that cost nothing
+ * (a free order, an imported ticket) are voided with no refund and
+ * `refunded_cents` 0. Returns the ids of the refunds, oldest first.
  */
 async function voidAndRefundTickets(tx: Tx, event: EventRow): Promise<string[]> {
   const live = await tx.rows<LiveTicket>(
-    `SELECT id, order_id, ticket_type_id, price_cents
+    `SELECT id, order_id, ticket_type_id, price_cents, discount_cents, fee_cents, tax_cents
        FROM tickets
       WHERE event_id = $1 AND status <> 'void'
       ORDER BY seq
@@ -124,9 +126,10 @@ async function voidAndRefundTickets(tx: Tx, event: EventRow): Promise<string[]> 
   const refunds: NewRefund[] = [];
   const refundOfOrder = new Map<string, string>();
   for (const [orderId, tickets] of byOrder) {
-    const amountCents = sumCents(tickets.map((ticket) => ticket.price_cents));
-    if (amountCents === 0) continue;
-    const refund = { id: newId(), orderId, ticketIds: tickets.map((ticket) => ticket.id), amountCents };
+    // A cancellation pays back everything paid for a ticket: price paid, fee and tax (Addendum B).
+    const amounts = refundForTickets(tickets, 'event_cancelled');
+    if (amounts.amountCents === 0) continue;
+    const refund = { id: newId(), orderId, ticketIds: tickets.map((ticket) => ticket.id), ...amounts };
     refunds.push(refund);
     refundOfOrder.set(orderId, refund.id);
   }
@@ -136,7 +139,7 @@ async function voidAndRefundTickets(tx: Tx, event: EventRow): Promise<string[]> 
     ticketId: ticket.id,
     refundId: ticket.order_id === null ? null : (refundOfOrder.get(ticket.order_id) ?? null),
   }));
-  await voidTickets(tx, toVoid, refunds);
+  await voidTickets(tx, 'event_cancelled', toVoid, refunds);
 
   for (const release of unitsByTicketType(live.map((ticket) => ticket.ticket_type_id))) {
     await releaseStock(tx, { ticketTypeId: release.ticketTypeId, units: release.units, from: 'sold', promote: false });

@@ -1,7 +1,7 @@
 import type { Tx } from '../../db/pool';
 import { newTicketCode } from '../../shared/ids';
 import type { OrderWithItemsRow, TicketRow } from '../../shared/rows';
-import { priceOrder } from './pricing';
+import { totalsOfLines } from './pricing';
 
 export interface TicketHolder {
   email: string;
@@ -10,43 +10,62 @@ export interface TicketHolder {
 
 /**
  * Issues one ticket per unit of a paid order, in one statement. Each ticket
- * takes its price from the pricing function's per-unit output for the
- * order's stored lines (D27), and its code is 192 random bits (D30).
+ * copies the amounts its order line has kept since the order was created:
+ * the price, the discount, the fee and the tax (B1, D27). Nothing is priced
+ * again here, so a price, fee or tax rate edited since does not reach the
+ * ticket. Its code is 192 random bits (D30).
  *
  * The caller has already moved the order to `paid` under its row lock, which
  * is what makes this run once per order.
  */
 export async function issueTickets(tx: Tx, order: OrderWithItemsRow, holder: TicketHolder): Promise<TicketRow[]> {
-  const priced = priceOrder(
-    (order.items ?? []).map((item) => ({
-      ticketTypeId: item.ticket_type_id,
+  const items = order.items ?? [];
+  // The tickets about to be written must add up to what the order shows and
+  // what the ledger is about to record.
+  const totals = totalsOfLines(
+    items.map((item) => ({
       quantity: item.quantity,
       unitPriceCents: item.unit_price_cents,
-      unitFeeCents: 0,
+      unitDiscountCents: item.unit_discount_cents,
+      unitFeeCents: item.unit_fee_cents,
+      unitTaxCents: item.unit_tax_cents,
     })),
-    0,
   );
-  if (priced.totalCents !== order.total_cents) {
-    throw new Error('The ticket prices of an order do not add up to its total');
+  if (
+    totals.totalCents !== order.total_cents ||
+    totals.subtotalCents !== order.subtotal_cents ||
+    totals.discountCents !== order.discount_cents ||
+    totals.feesCents !== order.fees_cents ||
+    totals.taxCents !== order.tax_cents
+  ) {
+    throw new Error('The ticket amounts of an order do not add up to its totals');
   }
   const ticketTypeIds: string[] = [];
   const codes: string[] = [];
   const prices: number[] = [];
-  for (const line of priced.lines) {
-    for (let unit = 0; unit < line.quantity; unit += 1) {
-      ticketTypeIds.push(line.ticketTypeId);
+  const discounts: number[] = [];
+  const fees: number[] = [];
+  const taxes: number[] = [];
+  for (const item of items) {
+    for (let unit = 0; unit < item.quantity; unit += 1) {
+      ticketTypeIds.push(item.ticket_type_id);
       codes.push(newTicketCode());
-      prices.push(line.unitPriceCents);
+      prices.push(item.unit_price_cents);
+      discounts.push(item.unit_discount_cents);
+      fees.push(item.unit_fee_cents);
+      taxes.push(item.unit_tax_cents);
     }
   }
   if (codes.length === 0) return [];
   const rows = await tx.rows<TicketRow>(
-    `INSERT INTO tickets (order_id, event_id, ticket_type_id, holder_email, holder_name, code, price_cents)
-     SELECT $1, $2, t.ticket_type_id, $3, $4, t.code, t.price_cents
-       FROM unnest($5::uuid[], $6::text[], $7::int[]) WITH ORDINALITY AS t (ticket_type_id, code, price_cents, n)
+    `INSERT INTO tickets (order_id, event_id, ticket_type_id, holder_email, holder_name, code,
+                          price_cents, discount_cents, fee_cents, tax_cents)
+     SELECT $1, $2, t.ticket_type_id, $3, $4, t.code, t.price_cents, t.discount_cents, t.fee_cents, t.tax_cents
+       FROM unnest($5::uuid[], $6::text[], $7::int[], $8::int[], $9::int[], $10::int[])
+            WITH ORDINALITY AS t (ticket_type_id, code, price_cents, discount_cents, fee_cents, tax_cents, n)
       ORDER BY t.n
      RETURNING *`,
-    [order.id, order.event_id, holder.email, holder.name, ticketTypeIds, codes, prices],
+    [order.id, order.event_id, holder.email, holder.name, ticketTypeIds, codes, prices, discounts, fees, taxes],
   );
   return rows.sort((a, b) => a.seq - b.seq);
 }

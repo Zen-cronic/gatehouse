@@ -59,6 +59,8 @@ export interface EventRow {
   has_cover: boolean;
   /** The team the event belongs to, or null for none (Addendum A). */
   team_id: string | null;
+  /** The tax rate in basis points, 0 to 2,500 (Addendum B). */
+  tax_rate_bps: number;
   published_at: Date | null;
   cancelled_at: Date | null;
   created_at: Date;
@@ -70,6 +72,8 @@ export interface TicketTypeRow {
   event_id: string;
   name: string;
   price_cents: number;
+  /** The service fee per ticket (Addendum B). Never discounted. */
+  fee_cents: number;
   quantity: number;
   max_per_order: number;
   sales_start: Date | null;
@@ -79,10 +83,19 @@ export interface TicketTypeRow {
   created_at: Date;
 }
 
+/**
+ * One line of an order. The four amounts are per ticket and fixed when the
+ * order is created (B1): the price before any discount, the discount, the
+ * fee and the tax. The price paid for one ticket is
+ * `unit_price_cents - unit_discount_cents`.
+ */
 export interface OrderItemRow {
   ticket_type_id: string;
   quantity: number;
   unit_price_cents: number;
+  unit_discount_cents: number;
+  unit_fee_cents: number;
+  unit_tax_cents: number;
 }
 
 export interface OrderRow {
@@ -92,6 +105,12 @@ export interface OrderRow {
   event_id: string;
   org_id: string;
   status: OrderStatus;
+  /** Ticket prices before the discount. */
+  subtotal_cents: number;
+  discount_cents: number;
+  fees_cents: number;
+  tax_cents: number;
+  /** subtotal_cents - discount_cents + fees_cents + tax_cents. */
   total_cents: number;
   expires_at: Date | null;
   card_last4: string | null;
@@ -115,7 +134,14 @@ export interface TicketRow {
   holder_name: string;
   code: string;
   status: TicketStatus;
+  /** The ticket type's price at order time, before any discount. */
   price_cents: number;
+  /** The promo discount on this ticket. The price paid is `price_cents - discount_cents`. */
+  discount_cents: number;
+  fee_cents: number;
+  tax_cents: number;
+  /** What was paid back for the ticket. Set when it becomes void, null until then. */
+  refunded_cents: number | null;
   checked_in_at: Date | null;
   voided_at: Date | null;
   refund_id: string | null;
@@ -128,6 +154,10 @@ export interface RefundRow {
   org_id: string;
   order_id: string;
   amount_cents: number;
+  /** The part of `amount_cents` that is fees paid back (only an event cancellation pays fees back). */
+  fees_cents: number;
+  /** The part of `amount_cents` that is tax paid back. */
+  tax_cents: number;
   ticket_ids: string[];
   reason: 'refund' | 'event_cancelled';
   created_at: Date;

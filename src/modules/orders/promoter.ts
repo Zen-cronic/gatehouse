@@ -19,6 +19,7 @@ interface PromotionEvent {
   org_id: string;
   status: EventStatus;
   starts_at: Date;
+  tax_rate_bps: number;
   now: Date;
 }
 
@@ -29,8 +30,9 @@ interface PromotionEvent {
  * so the caller already holds that ticket type's row lock.
  *
  * While units remain and people are waiting, the first in line gets an
- * order for one ticket at the current price: `pending` with a normal hold,
- * or `paid` with its ticket when the price is 0. They leave the waitlist and
+ * order for one ticket at the ticket type's current price and fee and the
+ * event's current tax rate, never with a promo code (B3): `pending` with a
+ * normal hold, or `paid` with its ticket when the total is 0. They leave the waitlist and
  * `waitlist.promoted` is queued, all in the caller's transaction. Nothing
  * happens when the waitlist is empty, the event is not published or the
  * event has started (D34); the ticket type's own sales window does not
@@ -48,7 +50,7 @@ export async function promoteWaitlist(tx: Tx, ticketTypeId: string): Promise<voi
   ]);
   if (!ticketType) return;
   const event = await tx.maybeOne<PromotionEvent>(
-    'SELECT id, org_id, status, starts_at, statement_timestamp() AS now FROM events WHERE id = $1',
+    'SELECT id, org_id, status, starts_at, tax_rate_bps, statement_timestamp() AS now FROM events WHERE id = $1',
     [ticketType.event_id],
   );
   // D34: a free unit goes to the first in line at any time before the event

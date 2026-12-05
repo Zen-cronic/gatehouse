@@ -17,7 +17,9 @@ import {
   storeIdempotentResponse,
   transitionOrderOrConflict,
 } from '../orders';
-import { insertRefunds, sumCents, unitsByTicketType, voidTickets, writeRefundEntries } from './void-tickets';
+import { refundForTickets } from './amounts';
+import type { TicketAmounts } from './amounts';
+import { insertRefunds, unitsByTicketType, voidTickets, writeRefundEntries } from './void-tickets';
 
 // The refund route: POST /api/orgs/{orgId}/orders/{orderId}/refunds.
 
@@ -56,11 +58,10 @@ export interface RefundResult {
   body: unknown;
 }
 
-interface LockedTicket {
+interface LockedTicket extends TicketAmounts {
   id: string;
   status: TicketStatus;
   ticket_type_id: string;
-  price_cents: number;
 }
 
 /**
@@ -85,7 +86,8 @@ interface LockedTicket {
  *   6. the order must be `paid` or `partially_refunded`: 409 `invalid_order_state`
  *   7. the tickets in the order given; the first one that is void decides
  *      409 `already_refunded`, the first checked in 409 `ticket_checked_in`
- *   8. the work: one refund row, the tickets made void, the order's new
+ *   8. the work: one refund row for the tickets' price paid and tax (fees
+ *      are kept), the tickets made void with what each was paid back, the order's new
  *      status, the stock given back (to the waitlist first), one `refund`
  *      ledger entry, `order.refunded`, and the stored response
  *
@@ -128,7 +130,7 @@ export async function refundTickets(request: RefundRequest): Promise<RefundResul
     // The rows are locked, so a check-in running now is either seen here or
     // waits and then finds the ticket void.
     const found = await tx.rows<LockedTicket>(
-      `SELECT id, status, ticket_type_id, price_cents
+      `SELECT id, status, ticket_type_id, price_cents, discount_cents, fee_cents, tax_cents
          FROM tickets
         WHERE order_id = $1 AND id = ANY ($2::uuid[])
         ORDER BY id
@@ -153,12 +155,14 @@ export async function refundTickets(request: RefundRequest): Promise<RefundResul
       id: newId(),
       orderId: order.id,
       ticketIds,
-      amountCents: sumCents(tickets.map((ticket) => ticket.price_cents)),
+      // A refund returns each ticket's price paid and tax; the fees are kept (Addendum B).
+      ...refundForTickets(tickets, 'refund'),
     };
     const [refund] = await insertRefunds(tx, { orgId: order.org_id, reason: 'refund' }, [newRefund]);
     if (!refund) throw new Error('The refund row was not written');
     await voidTickets(
       tx,
+      'refund',
       ticketIds.map((ticketId) => ({ ticketId, refundId: newRefund.id })),
       [newRefund],
     );

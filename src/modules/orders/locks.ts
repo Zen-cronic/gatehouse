@@ -30,6 +30,8 @@ export interface LockedEvent {
   org_id: string;
   status: EventStatus;
   starts_at: Date;
+  /** The event's tax rate in basis points. It cannot change while the lock is held. */
+  tax_rate_bps: number;
   /** The database clock when the lock statement started, before any wait. */
   now: Date;
 }
@@ -55,7 +57,7 @@ export async function queueOnEvent(tx: Tx, eventId: string, mode: 'shared' | 'ex
 export async function lockEvent(tx: Tx, eventId: string): Promise<LockedEvent | null> {
   await queueOnEvent(tx, eventId, 'shared');
   return tx.maybeOne<LockedEvent>(
-    `SELECT id, org_id, status, starts_at, statement_timestamp() AS now
+    `SELECT id, org_id, status, starts_at, tax_rate_bps, statement_timestamp() AS now
        FROM events
       WHERE id = $1
         FOR SHARE`,

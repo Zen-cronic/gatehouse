@@ -1,6 +1,6 @@
 import { badRequest, validationError } from '../../http/errors';
 import { v } from '../../http/validate';
-import { MAX_PER_ORDER, MAX_PRICE_CENTS, MAX_TICKET_QUANTITY } from '../../shared/limits';
+import { MAX_FEE_CENTS, MAX_PER_ORDER, MAX_PRICE_CENTS, MAX_TAX_RATE_BPS, MAX_TICKET_QUANTITY } from '../../shared/limits';
 import { isValidTimeZone, localToUtc, parseLocalTime } from './timezone';
 
 // Input schemas for events and ticket types, and the checks that need more
@@ -21,6 +21,8 @@ const timeZone = v.custom<string>((value, reject) => {
 });
 
 const title = v.string({ min: 1, max: 200 });
+/** The event's tax rate in basis points: 1,300 is 13% (Addendum B). */
+const taxRateBps = v.int({ min: 0, max: MAX_TAX_RATE_BPS });
 const description = v.string({ max: 10_000 });
 
 export const createEventBody = v.object({
@@ -30,6 +32,7 @@ export const createEventBody = v.object({
   starts_at_local: localTime,
   ends_at_local: localTime,
   team_id: v.optional(v.nullable(v.uuid()), null),
+  tax_rate_bps: v.optional(taxRateBps, 0),
 });
 
 export const updateEventBody = v.object({
@@ -39,10 +42,13 @@ export const updateEventBody = v.object({
   starts_at_local: v.optional(localTime),
   ends_at_local: v.optional(localTime),
   team_id: v.optional(v.nullable(v.uuid())),
+  tax_rate_bps: v.optional(taxRateBps),
 });
 
 const name = v.string({ min: 1, max: 200 });
 const priceCents = v.int({ min: 0, max: MAX_PRICE_CENTS });
+/** The service fee per ticket (Addendum B). */
+const feeCents = v.int({ min: 0, max: MAX_FEE_CENTS });
 const quantity = v.int({ min: 1, max: MAX_TICKET_QUANTITY });
 const maxPerOrder = v.int({ min: 1, max: MAX_PER_ORDER });
 const salesTime = v.nullable(v.timestamp());
@@ -50,6 +56,7 @@ const salesTime = v.nullable(v.timestamp());
 export const createTicketTypeBody = v.object({
   name,
   price_cents: priceCents,
+  fee_cents: v.optional(feeCents, 0),
   quantity,
   max_per_order: v.optional(maxPerOrder, 10),
   sales_start: v.optional(salesTime, null),
@@ -59,6 +66,7 @@ export const createTicketTypeBody = v.object({
 export const updateTicketTypeBody = v.object({
   name: v.optional(name),
   price_cents: v.optional(priceCents),
+  fee_cents: v.optional(feeCents),
   quantity: v.optional(quantity),
   max_per_order: v.optional(maxPerOrder),
   sales_start: v.optional(salesTime),

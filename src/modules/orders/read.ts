@@ -83,7 +83,8 @@ export async function readOrderWithTickets(
     `SELECT o.status AS order_status, o.card_last4 AS order_card_last4,
             o.expires_at AS order_expires_at, o.paid_at AS order_paid_at,
             t.id, t.seq, t.order_id, t.event_id, t.ticket_type_id, t.holder_email, t.holder_name,
-            t.code, t.status, t.price_cents, t.checked_in_at, t.voided_at, t.refund_id, t.created_at
+            t.code, t.status, t.price_cents, t.discount_cents, t.fee_cents, t.tax_cents, t.refunded_cents,
+            t.checked_in_at, t.voided_at, t.refund_id, t.created_at
        FROM orders o
        JOIN events e ON e.id = o.event_id
        LEFT JOIN tickets t ON t.order_id = o.id

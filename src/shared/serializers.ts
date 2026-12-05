@@ -84,6 +84,8 @@ export function serializeEvent(row: EventRow) {
     cover_url: row.has_cover ? coverUrl(row.id) : null,
     // The team the event belongs to, or null (Addendum A). On every event object.
     team_id: row.team_id ?? null,
+    // The tax rate in basis points (Addendum B). On every event object, public ones included.
+    tax_rate_bps: row.tax_rate_bps ?? 0,
     created_at: toIsoRequired(row.created_at),
   };
 }
@@ -99,6 +101,8 @@ export function serializeTicketType(row: TicketTypeRow) {
     event_id: row.event_id,
     name: row.name,
     price_cents: row.price_cents,
+    // The service fee per ticket (Addendum B). On every ticket type object, public ones included.
+    fee_cents: row.fee_cents ?? 0,
     quantity: row.quantity,
     max_per_order: row.max_per_order,
     sales_start: toIso(row.sales_start),
@@ -128,12 +132,16 @@ export function effectiveOrderStatus(
  * `${ORDER_SELECT} WHERE o.id = $1`; rows are `OrderWithItemsRow`.
  */
 export const ORDER_SELECT = `
-  SELECT o.id, o.seq, o.user_id, o.event_id, o.org_id, o.status, o.total_cents,
+  SELECT o.id, o.seq, o.user_id, o.event_id, o.org_id, o.status,
+         o.subtotal_cents, o.discount_cents, o.fees_cents, o.tax_cents, o.total_cents,
          o.expires_at, o.card_last4, o.source, o.paid_at, o.created_at,
          (SELECT json_agg(json_build_object(
                     'ticket_type_id', i.ticket_type_id,
                     'quantity', i.quantity,
-                    'unit_price_cents', i.unit_price_cents)
+                    'unit_price_cents', i.unit_price_cents,
+                    'unit_discount_cents', i.unit_discount_cents,
+                    'unit_fee_cents', i.unit_fee_cents,
+                    'unit_tax_cents', i.unit_tax_cents)
                   ORDER BY i.ticket_type_id)
             FROM order_items i
            WHERE i.order_id = o.id) AS items
@@ -150,6 +158,12 @@ export function serializeOrder(row: OrderWithItemsRow, now: Date = new Date()) {
       quantity: item.quantity,
       unit_price_cents: item.unit_price_cents,
     })),
+    // Addendum B: each is the sum over the order's tickets, fixed when the
+    // order was created. total = subtotal - discount + fees + tax.
+    subtotal_cents: row.subtotal_cents,
+    discount_cents: row.discount_cents,
+    fees_cents: row.fees_cents,
+    tax_cents: row.tax_cents,
     total_cents: row.total_cents,
     expires_at: toIso(row.expires_at),
     card_last4: row.card_last4,
@@ -158,6 +172,22 @@ export function serializeOrder(row: OrderWithItemsRow, now: Date = new Date()) {
 }
 
 export type SerializedTicket = ReturnType<typeof serializeTicket>;
+
+/**
+ * What a ticket cost (Addendum B), fixed when its order was created:
+ * `price_paid_cents` is the price after any promo discount, and
+ * `refunded_cents` is what was paid back for a void ticket (null until it is
+ * void). `price_cents` stays the ticket type's price at order time.
+ */
+function ticketAmounts(row: Pick<TicketRow, 'price_cents' | 'discount_cents' | 'fee_cents' | 'tax_cents' | 'refunded_cents'>) {
+  return {
+    price_cents: row.price_cents,
+    price_paid_cents: row.price_cents - (row.discount_cents ?? 0),
+    fee_cents: row.fee_cents ?? 0,
+    tax_cents: row.tax_cents ?? 0,
+    refunded_cents: row.refunded_cents ?? null,
+  };
+}
 
 /**
  * A ticket as its buyer, its holder and the org's owner and staff see it,
@@ -173,7 +203,7 @@ export function serializeTicket(row: TicketRow) {
     holder_name: row.holder_name,
     code: row.code,
     status: row.status,
-    price_cents: row.price_cents,
+    ...ticketAmounts(row),
     checked_in_at: toIso(row.checked_in_at),
     created_at: toIsoRequired(row.created_at),
   };
@@ -189,7 +219,7 @@ export function serializeTicketWithoutCode(row: Omit<TicketRow, 'code'>): Omit<S
     holder_email: row.holder_email,
     holder_name: row.holder_name,
     status: row.status,
-    price_cents: row.price_cents,
+    ...ticketAmounts(row),
     checked_in_at: toIso(row.checked_in_at),
     created_at: toIsoRequired(row.created_at),
   };
