@@ -72,6 +72,45 @@ function sendError(reply: FastifyReply, response: ErrorResponse): FastifyReply {
     .send(JSON.stringify(errorBody(response.code, response.message)));
 }
 
+/** How much of a refused body is still read and thrown away, and for how long. */
+const REFUSED_BODY_DRAIN_BYTES = 16 * 1024 * 1024;
+const REFUSED_BODY_DRAIN_MS = 10_000;
+
+/**
+ * A body over the route's limit is refused with 413 before it has all
+ * arrived. Fastify then marks the answer `Connection: close`, and Node closes
+ * the socket as soon as the answer is written, while the client may still be
+ * sending: the client's next write meets a reset and it never reads the 413.
+ * Instead the connection stays open and the rest of the body is read and
+ * discarded (never kept), up to 16 MiB more or for 10 seconds, whichever comes
+ * first; past that the socket is closed.
+ */
+function drainRefusedBody(req: FastifyRequest, reply: FastifyReply): void {
+  const incoming = req.raw;
+  if (incoming.complete) return;
+  const socket = incoming.socket;
+  reply.removeHeader('connection');
+  let left = REFUSED_BODY_DRAIN_BYTES;
+  const stop = (): void => {
+    clearTimeout(deadline);
+    incoming.removeListener('data', count);
+  };
+  const cut = (): void => {
+    stop();
+    socket.destroy();
+  };
+  const count = (chunk: Buffer): void => {
+    left -= chunk.length;
+    if (left < 0) cut();
+  };
+  const deadline = setTimeout(cut, REFUSED_BODY_DRAIN_MS);
+  deadline.unref();
+  incoming.on('data', count);
+  incoming.once('end', stop);
+  socket.once('close', stop);
+  incoming.resume();
+}
+
 function routeLabel(req: FastifyRequest): string {
   // The route pattern, never the raw URL: ids and query strings stay out of the log.
   return req.is404 ? 'unmatched' : (req.routeOptions.url ?? 'unmatched');
@@ -179,6 +218,7 @@ export function buildApp(): FastifyInstance {
     if (response.status >= 500) {
       req.log.error({ method: req.method, route: routeLabel(req), error: describeError(err) }, 'unhandled error');
     }
+    if (err.code === 'FST_ERR_CTP_BODY_TOO_LARGE') drainRefusedBody(req, reply);
     void sendError(reply, response);
   });
 
