@@ -17,7 +17,7 @@ import {
 } from '../promo/redeem';
 import { orderSeatLabels, readSeatRequest } from '../seats/labels';
 import { seatsOfLine } from '../seats/store';
-import { ORDER_CREATION_COMMIT } from './commit';
+import { orderCreationCommit } from './commit';
 import { releaseLapsedHolds } from './holds';
 import { claimIdempotencyKey, requestFingerprint, storeIdempotentResponse } from './idempotency';
 import { clockAfterLocks, lockEvent, lockEventTicketTypes, lockTicketTypes, salesOpen } from './locks';
@@ -271,12 +271,14 @@ export async function createOrder(
         };
         await storeIdempotentResponse(tx, scope, 201, body, placed.order.id);
         return { status: 201, body };
-      }, ORDER_CREATION_COMMIT);
+      }, orderCreationCommit(scope));
     } catch (err) {
-      // The order is committed with its key, but the database could not
-      // confirm it is on disk after several tries. Not a failure and not yet
-      // a success: 503, and the same request with the same key returns the
-      // stored 201 (E11).
+      // The order was committed with its key, but the database could not
+      // confirm it is on disk after several tries, or it came back from a
+      // crash without the order. Not a failure and not a success: 503. If
+      // the order is there, the same request with the same key returns the
+      // stored 201; if it was lost, the key was lost with it and the same
+      // request creates the order (E11).
       if (err instanceof DurabilityNotConfirmed) throw serviceUnavailable();
       if (!(err instanceof NeedsEveryLock || err instanceof PromoNeedsEveryLock) || lockAll) throw err;
       lockAll = true;

@@ -29,7 +29,7 @@ import {
   runTransaction,
   transactionRunner,
 } from '../../src/db/transaction.ts';
-import { ORDER_CREATION_COMMIT } from '../../src/modules/orders/commit.ts';
+import { ORDER_CREATION_COMMIT, ORDER_SURVIVED_SQL, orderCreationCommit, orderSurvived } from '../../src/modules/orders/commit.ts';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -41,10 +41,14 @@ function recordingClient(on = {}) {
   const client = {
     statements: [],
     released: [],
-    async query(text) {
+    params: [],
+    async query(text, params) {
       client.statements.push(text);
+      client.params.push(params);
       const behaviour = on[text];
       if (behaviour instanceof Error) throw behaviour;
+      // A function answers the statement itself (the rows a read returns).
+      if (typeof behaviour === 'function') return behaviour(params);
       if (behaviour) await behaviour;
       return { rows: [] };
     },
@@ -208,6 +212,84 @@ test('commit: when the disk cannot be confirmed at all the caller is told so, an
   assert.match(source('src/modules/orders/checkout.ts'), /if \(err instanceof DurabilityNotConfirmed\) throw serviceUnavailable\(\);/);
 });
 
+const KEY = { userId: 'user-1', key: 'key-1' };
+const CREATED = { status: 201, body: { order: { id: 'order-1', status: 'pending' }, tickets: [] } };
+
+test('commit: after a recovery that lost the order, a wait that succeeds on a fresh connection must not answer 201', async () => {
+  // The database crashes after the asynchronous COMMIT and before the wait:
+  // the wait on the transaction's connection fails. After recovery a fresh
+  // connection's wait succeeds, but recovery discarded the order and its
+  // key, so the read-back finds nothing.
+  const first = recordingClient({ [FLUSH_SQL]: new Error('Connection terminated unexpectedly') });
+  const recovered = recordingClient({ [ORDER_SURVIVED_SQL]: () => ({ rows: [] }) });
+  const connect = connections(first, recovered);
+  let runs = 0;
+  let answered;
+  await assert.rejects(
+    runTransaction(
+      connect,
+      async () => {
+        runs += 1;
+        return CREATED;
+      },
+      orderCreationCommit(KEY),
+      noPause,
+    ).then((value) => {
+      answered = value;
+      return value;
+    }),
+    (err) => err instanceof DurabilityNotConfirmed,
+  );
+  assert.equal(answered, undefined, 'the 201 was returned for an order that does not exist');
+  assert.equal(runs, 1, 'the work is not run again');
+  assert.deepEqual(recovered.statements, [FLUSH_SQL, ORDER_SURVIVED_SQL], 'the wait, then the read-back, on the same fresh connection');
+  assert.deepEqual(recovered.params[1], ['user-1', 'key-1', 'order-1'], 'the exact order and key');
+  assert.equal(connect.asked(), 2, 'a lost order is final: no further try');
+});
+
+test('commit: after a failed wait with no crash, the order and its key are read back and the 201 is answered', async () => {
+  const first = recordingClient({ [FLUSH_SQL]: pgError('57014') });
+  const fresh = recordingClient({ [ORDER_SURVIVED_SQL]: () => ({ rows: [{ '?column?': 1 }] }) });
+  const result = await runTransaction(connections(first, fresh), async () => CREATED, orderCreationCommit(KEY), noPause);
+  assert.deepEqual(result, CREATED);
+  assert.deepEqual(fresh.statements, [FLUSH_SQL, ORDER_SURVIVED_SQL]);
+  assert.deepEqual(fresh.released, [false]);
+});
+
+test('commit: a read-back that fails is one failed try, and the next fresh connection decides', async () => {
+  const first = recordingClient({ [FLUSH_SQL]: pgError('57014') });
+  const broken = recordingClient({ [ORDER_SURVIVED_SQL]: new Error('Connection terminated unexpectedly') });
+  const fresh = recordingClient({ [ORDER_SURVIVED_SQL]: () => ({ rows: [{}] }) });
+  const result = await runTransaction(connections(first, broken, fresh), async () => CREATED, orderCreationCommit(KEY), noPause);
+  assert.deepEqual(result, CREATED);
+  assert.deepEqual(broken.released, [true]);
+});
+
+test('commit: the read-back asks for the exact order and its stored answer, and trusts nothing else', async () => {
+  const asked = [];
+  const query = (rows) => async (text, params) => {
+    asked.push([text, params]);
+    return { rows };
+  };
+  assert.equal(await orderSurvived(query([{}]), KEY, CREATED), true);
+  assert.deepEqual(asked, [[ORDER_SURVIVED_SQL, ['user-1', 'key-1', 'order-1']]]);
+  assert.equal(await orderSurvived(query([]), KEY, CREATED), false, 'no row: the order or its key is gone');
+  // A result that names no order cannot be confirmed, and nothing is asked.
+  asked.length = 0;
+  for (const result of [undefined, null, {}, { status: 201, body: {} }, { status: 201, body: { order: {} } }]) {
+    assert.equal(await orderSurvived(query([{}]), KEY, result), false);
+  }
+  assert.deepEqual(asked, []);
+  // The key with a stored answer, joined to the order row it is for.
+  assert.match(ORDER_SURVIVED_SQL, /FROM idempotency_keys k\s+JOIN orders o ON o\.id = k\.resource_id/);
+  assert.match(ORDER_SURVIVED_SQL, /k\.user_id = \$1 AND k\.operation = 'order' AND k\.key = \$2/);
+  assert.match(ORDER_SURVIVED_SQL, /k\.response_status IS NOT NULL AND k\.resource_id = \$3/);
+  // On the ordinary path, where the wait succeeds on the transaction's own connection, nothing is read back.
+  const client = recordingClient();
+  await runTransaction(async () => client, async () => CREATED, orderCreationCommit(KEY));
+  assert.deepEqual(client.statements, ['BEGIN; SET LOCAL synchronous_commit = off', 'COMMIT', FLUSH_SQL]);
+});
+
 test('commit: a default transaction never waits again and never reports DurabilityNotConfirmed', async () => {
   // Payments and refunds commit this way: COMMIT itself is the wait.
   const failure = new Error('Connection terminated unexpectedly');
@@ -306,7 +388,7 @@ async function sendsTheWaitAfterCommit(withTransaction, client) {
   const result = await withTransaction(async (handle) => {
     await handle.query('the order');
     return 'created';
-  }, ORDER_CREATION_COMMIT);
+  }, orderCreationCommit(KEY));
   assert.equal(result, 'created');
   assert.deepEqual(client.statements, ['BEGIN; SET LOCAL synchronous_commit = off', 'the order', 'COMMIT', FLUSH_SQL]);
 }
@@ -342,9 +424,11 @@ test('commit: the options checkout passes reach the steps through the real trans
   assert.match(tx, /export const withTransaction = transactionRunner\(/);
   assert.doesNotMatch(tx, /runTransaction/, 'tx.ts has no second way into the steps');
   const checkout = source('src/modules/orders/checkout.ts');
-  assert.match(checkout, /import \{ ORDER_CREATION_COMMIT \} from '\.\/commit';/);
+  assert.match(checkout, /import \{ orderCreationCommit \} from '\.\/commit';/);
   assert.match(checkout, /import \{ withTransaction \} from '\.\.\/\.\.\/db\/tx';/);
-  assert.match(checkout, /return await withTransaction\(async \(tx\): Promise<CreateOrderResult> => \{[\s\S]*?\n {6}\}, ORDER_CREATION_COMMIT\);/);
+  assert.match(checkout, /return await withTransaction\(async \(tx\): Promise<CreateOrderResult> => \{[\s\S]*?\n {6}\}, orderCreationCommit\(scope\)\);/);
+  assert.equal(orderCreationCommit(KEY).flush, ORDER_CREATION_COMMIT.flush);
+  assert.equal(typeof orderCreationCommit(KEY).survived, 'function');
 });
 
 test('commit: steps registered for the end of a transaction run after the work and before COMMIT', async () => {
@@ -365,11 +449,11 @@ test('commit: steps registered for the end of a transaction run after the work a
 test('commit: only order creation asks to wait for the disk after the commit', () => {
   const asking = sources.filter((file) => /after-commit/.test(file.text) && file.path !== 'src/db/transaction.ts').map((file) => file.path);
   assert.deepEqual(asking, ['src/modules/orders/commit.ts']);
-  const users = sources.filter((file) => /ORDER_CREATION_COMMIT/.test(file.text)).map((file) => file.path).sort();
+  const users = sources.filter((file) => /ORDER_CREATION_COMMIT|orderCreationCommit/.test(file.text)).map((file) => file.path).sort();
   assert.deepEqual(users, ['src/modules/orders/checkout.ts', 'src/modules/orders/commit.ts']);
   const checkout = source('src/modules/orders/checkout.ts');
   assert.equal(checkout.match(/withTransaction\(/g).length, 1, 'checkout has one transaction: the order creation');
-  assert.match(checkout, /\}, ORDER_CREATION_COMMIT\);/);
+  assert.match(checkout, /\}, orderCreationCommit\(scope\)\);/);
 });
 
 test('commit: payments, cancels, expiry, refunds and the rest still wait for the disk inside COMMIT', () => {

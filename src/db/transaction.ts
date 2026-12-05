@@ -32,7 +32,23 @@ export interface TransactionOptions {
    * the default way.
    */
   flush?: FlushMode;
+  /**
+   * Only with 'after-commit', and only asked when the wait for the disk had
+   * to be repeated on a fresh connection. A wait that succeeds there does
+   * not prove the transaction is on disk: if the database crashed after the
+   * COMMIT and before the first wait, recovery has discarded the
+   * transaction, and the wait on the new connection succeeds all the same.
+   * So after that wait, on the same connection, this is called with the
+   * transaction's result and must return true only if what the transaction
+   * wrote is still there. False means it was lost: the caller is told the
+   * outcome is not confirmed (`DurabilityNotConfirmed`) and never gets the
+   * result.
+   */
+  survived?: (query: SqlQuery, result: unknown) => Promise<boolean>;
 }
+
+/** Runs one statement on the connection a check was handed. */
+export type SqlQuery = (text: string, params?: unknown[]) => Promise<unknown>;
 
 /** Lets the current transaction, and only it, commit without waiting for the disk. `SET LOCAL` ends with the transaction. */
 export const RELAX_COMMIT_SQL = 'SET LOCAL synchronous_commit = off';
@@ -69,7 +85,7 @@ export function pgErrorCode(err: unknown): string | undefined {
 
 /** What the steps need from a connection taken from the pool. */
 export interface TransactionClient {
-  query(text: string): Promise<unknown>;
+  query(text: string, params?: unknown[]): Promise<unknown>;
   /** Gives the connection back; `true` discards it instead of reusing it. */
   release(discard?: boolean): void;
 }
@@ -111,6 +127,8 @@ async function confirmOnDisk<C extends TransactionClient>(
   connect: () => Promise<C>,
   firstFailure: unknown,
   pause: (ms: number) => Promise<void>,
+  survived: TransactionOptions['survived'],
+  result: unknown,
 ): Promise<void> {
   const giveUpAt = Date.now() + FLUSH_RETRY_WINDOW_MS;
   let last = firstFailure;
@@ -123,14 +141,22 @@ async function confirmOnDisk<C extends TransactionClient>(
       last = err;
       continue;
     }
+    let stillThere: boolean;
     try {
       await fresh.query(FLUSH_SQL);
+      // The wait succeeded, which says the log is on disk now. It does not
+      // say the transaction is in it: a crash and recovery in between would
+      // have discarded it. Read back, here, what the transaction wrote.
+      stillThere = survived ? await survived((text, params) => fresh.query(text, params), result) : true;
       fresh.release(false);
-      return;
     } catch (err) {
       last = err;
       fresh.release(true);
+      continue;
     }
+    if (stillThere) return;
+    // Lost in a recovery. No further try can bring it back.
+    throw new DurabilityNotConfirmed(new Error('The committed transaction is not in the database any more'));
   }
   throw new DurabilityNotConfirmed(last);
 }
@@ -146,8 +172,9 @@ async function confirmOnDisk<C extends TransactionClient>(
  * returned only when it is over. If that wait fails (the statement is
  * cancelled, the connection is lost), the connection is discarded and the
  * wait is tried again on fresh connections (`confirmOnDisk`); when one
- * succeeds the result is returned as if nothing had happened. Only when
- * none does, this throws `DurabilityNotConfirmed`: the caller must not
+ * succeeds, and `options.survived` confirms on that connection that what
+ * the transaction wrote is still there, the result is returned as if
+ * nothing had happened. Otherwise this throws `DurabilityNotConfirmed`: the caller must not
  * report success for something that may not be on disk, and must not
  * report failure for work that is done. `run` is never run again after its
  * COMMIT succeeded, so the work cannot be done twice.
@@ -197,7 +224,7 @@ export async function runTransaction<C extends TransactionClient, T>(
     if (committed) {
       // Nothing after a COMMIT that succeeded may fail the caller for the
       // wait alone: the work is done and must not be answered as an error.
-      if (waitFailure) await confirmOnDisk(connect, waitFailure.error, pause);
+      if (waitFailure) await confirmOnDisk(connect, waitFailure.error, pause, options.survived, result);
       return result as T;
     }
     const code = pgErrorCode(failure);
