@@ -94,6 +94,10 @@ function clientErrorHandler(err: Error & { code?: string }, socket: Socket): voi
   );
 }
 
+// Longer than any URL the server reads: Node caps the request line and the
+// headers together at 16 KB.
+const MAX_PARAM_LENGTH = 65_536;
+
 export function buildApp(): FastifyInstance {
   const app = Fastify({
     logger: {
@@ -121,6 +125,9 @@ export function buildApp(): FastifyInstance {
     // The built-in request log is replaced by the single onResponse line below.
     logController: new LogController({ disableRequestLogging: true }),
     bodyLimit: 1_048_576,
+    // A path id of any length reaches the route, so a protected route still
+    // answers 401 before the id is judged (D1). The id check is the route's.
+    routerOptions: { maxParamLength: MAX_PARAM_LENGTH },
     requestTimeout: 30_000,
     return503OnClosing: false,
     clientErrorHandler,
