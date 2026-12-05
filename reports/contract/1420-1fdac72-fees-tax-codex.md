@@ -1,6 +1,6 @@
 # Contract and concurrency run: fees and tax (Codex)
 
-- When: 2026-12-05 14:25 EST, on commit `1fdac72` (fees and tax as landed), stack on port 8189 with default settings.
+- When: 2026-12-05 14:20 EST, on commit `1fdac72` (fees and tax as landed), stack on port 8189 with default settings.
 - Who wrote the checks: Codex CLI, `gpt-6.2-astra` at `xhigh` effort, in a scratch folder that held only a copy of `SPEC.md` and a brief. It did not see the code or the tests in `tests/`.
 - Who ran them: the fees and tax owner (Claude Fable 5.2). Codex's sandbox refused its connection to the local stack (`EPERM`), so Codex wrote the scripts and its report without running them, and the scripts were then run unchanged from outside the sandbox. The scripts are in `reports/contract/codex-fees-tax/` as they were run (base URL fixed to port 8189; `node fees-test.mjs <scenario>`).
 
