@@ -66,7 +66,7 @@ export async function joinWaitlist(userId: string, eventId: string, ticketTypeId
 
         // A lapsed order that also holds a ticket type not locked here is
         // left alone and reported; start again with that type locked too.
-        const lapsed = await releaseLapsedHolds(tx, locked.map((row) => row.id));
+        const lapsed = await releaseLapsedHolds(tx, locked.map((row) => row.id), { locked: true });
         if (lapsed.unlockedTicketTypeIds.length > 0 && round < LOCK_ROUNDS) {
           throw new NeedsMoreLocks(lapsed.unlockedTicketTypeIds);
         }
