@@ -41,10 +41,10 @@ Judgment calls made while building check-in, the attendee list, CSV import and e
 
 | Id | Open point | Our call | Why |
 |---|---|---|---|
-| G15 | Detection | From the contents only. A PNG needs the signature, an IHDR chunk first, and chunks that fit in the file up to IEND. A JPEG needs `FF D8 FF`, header segments that fit, a frame header before the start of scan, and an end marker after it. Anything else, an empty or truncated file included, is 400 `unsupported_media_type` and the old cover stays. Pixel data is not decoded: a file with valid magic bytes, the required structure and an end marker but no image data (no IDAT, an empty scan) is accepted, because D38 decides type by the file's bytes, not by rendering it, and such a file can do no harm when served as an image with `nosniff` and a sandboxing CSP. | A file that only starts like an image is not one |
-| G16 | Size | The upload route accepts a file of up to 5,242,880 bytes (413 above). The request limit is that plus 64 KB for the multipart framing, so a file of exactly the limit is accepted. | D38 |
+| G15 | Detection | From the first bytes only (D38): a file that starts with the 8-byte PNG signature is a PNG, one that starts with `FF D8 FF` is a JPEG, whatever follows. Anything else, an empty file or one shorter than a signature included, is 400 `unsupported_media_type` and the old cover stays; the file name and declared type are ignored. The rest of the file is not parsed. (Updated: an earlier version also required a complete chunk or segment structure; that refused a signature followed by padding, which the spec and D38 accept, and was removed.) | The spec says "detected from the file contents" and D38 "the type is read from the first bytes only"; what follows the signature is harmless because the bytes are only ever served as an image under G18 |
+| G16 | Size | The upload route accepts a file of up to 5,242,880 bytes (413 `payload_too_large` above, checked before the type, whatever the first bytes are). The request limit is that plus 64 KB for the multipart framing, so a file of exactly the limit is accepted. | D38 |
 | G17 | Order of checks | The type (400) before the event's state (409 `event_cancelled`). Drafts accept a cover. | D1, D23 |
-| G18 | Serving | `Content-Type` from the stored type, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox` and `Content-Disposition: inline`. | The bytes are only ever an image |
+| G18 | Serving | `Content-Type` from the type detected at upload (never the declared one), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox` and `Content-Disposition: inline`. | The bytes are only ever an image |
 
 ## Export limits
 
