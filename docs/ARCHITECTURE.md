@@ -798,8 +798,8 @@ Created in `migrations/0001_initial_schema.sql`. Later migrations: `0002` accept
 | `event_covers` | cover image bytes | one row per event; set `events.has_cover` in the same transaction |
 | `ticket_types` | ticket types and stock | `held`, `sold`, CHECK `ticket_types_stock_check` |
 | `orders` | orders | `org_id` copied from the event; `expires_at`; `source` (`checkout` or `waitlist`) |
-| `order_items` | one row per ticket type on an order | `unit_price_cents` at order time |
-| `tickets` | tickets | `order_id` null for an import; unique `code`; `price_cents`; `refund_id` |
+| `order_items` | one row per ticket type on an order | per ticket, fixed at order time: `unit_price_cents`, `unit_discount_cents`, `unit_fee_cents`, `unit_tax_cents` |
+| `tickets` | tickets | `order_id` null for an import; unique `code`; `price_cents`, `discount_cents`, `fee_cents`, `tax_cents` copied from the order line; `refunded_cents` once void; `refund_id` |
 | `idempotency_keys` | stored responses | primary key `(user_id, operation, key)`; `fingerprint`, `response_status`, `response_body` |
 | `refunds` | refunds | `ticket_ids uuid[]`; `reason` (`refund` or `event_cancelled`) |
 | `ledger_entries` | payments and refunds | append-only by trigger; at most one `payment` per order and one entry per refund, by unique index |
@@ -894,7 +894,7 @@ Other modules import these from `src/modules/orders` (the folder's `index.ts` re
 
 ### One place each
 
-1. **Prices: `priceOrder(lines)` in `pricing.ts`.** Takes the order lines (`{ticketTypeId, quantity, unitPriceCents}`, one per ticket type) and returns `{lines, totalCents}`; each priced line has `unitPriceCents`, `lineTotalCents` and `unitPricesCents` (one entry per unit). At checkout the unit price is the ticket type's current price, and the result fills `order_items.unit_price_cents` and `orders.total_cents`. When tickets are issued it is run again over the stored lines and each ticket takes its `price_cents` from `unitPricesCents`; `issueTickets` refuses to continue if the result does not add up to the stored total. Nothing else computes a price, so the ticket prices of an order always add up to its payment entry. A refund amount is a sum of `tickets.price_cents`.
+1. **Prices: `priceOrder(lines, taxRateBps, discount?)` in `pricing.ts`.** See "Fees and tax" below. It runs once per order, at creation. Nothing else computes a price, so the ticket amounts of an order always add up to its payment entry.
 2. **Idempotency: `requestFingerprint(route, normalisedBody)` in `idempotency.ts`.** A SHA-256 over the route (method and exact path with its ids) and the whole validated body after normalising (for orders: lines merged by ticket type and sorted; for refunds: ticket ids sorted). Object keys are sorted inside the function. The key itself is handled by two more functions, used as the first and last statements of the transaction that does the work:
 
    ```ts
@@ -910,6 +910,16 @@ Other modules import these from `src/modules/orders` (the folder's `index.ts` re
 3. **Order status: `transitionOrder(tx, {orderId, from, to, hold?, cardLast4?})` in `state.ts`.** The only statement that changes `orders.status`. Allowed: `pending` to `paid`, `cancelled` or `expired`; `paid` to `partially_refunded` or `refunded`; `partially_refunded` to `refunded`. Anything else throws. It returns the updated row, or `null` when the order is no longer in `from` (`transitionOrderOrConflict` turns that into 409 `invalid_order_state`). A change from `pending` must pass `hold: 'live'` (pay, cancel: refused once `expires_at` has passed), `hold: 'lapsed'` (expiry) or `hold: 'any'` (an event cancellation, which cancels every pending order). Orders are created only by `insertOrder`, as `pending` or, when free, `paid`.
 
 `src/shared/stock.ts` stays the only writer of `ticket_types.held` and `sold`.
+
+### Fees and tax
+
+Addendum B, part 2 (decisions in `docs/decisions/pricing.md`). A ticket type has `fee_cents` and an event `tax_rate_bps`; both default to 0, and with both at 0 and no promo code every amount is what it was before.
+
+- **One function.** `priceOrder(lines, taxRateBps, discount?)` in `src/modules/orders/pricing.ts` has no imports and no I/O. A line is `{ticketTypeId, quantity, unitPriceCents, unitFeeCents}`. It returns, per line, what one ticket costs (`unitPriceCents`, `unitDiscountCents`, `unitPricePaidCents`, `unitFeeCents`, `unitTaxCents`) and the order's five totals, each a sum over the tickets. Tax per ticket is `floor(((price paid + fee) × rate + 5,000) / 10,000)`. The optional `discount` (`{type, value, ticketTypeIds}`) is how a promo code lowers the price; `discountApplied` is false when it covers no line.
+- **Fixed at order time.** `placeOrder` prices from the ticket type rows and the event row it holds locked, and stores the result: the totals on `orders` (`subtotal_cents`, `discount_cents`, `fees_cents`, `tax_cents`, `total_cents`, with a CHECK that they add up) and the per-ticket amounts on `order_items`. `issueTickets` copies the line amounts to the tickets and refuses to continue if they do not add up to the stored totals. No later edit reaches an existing order.
+- **Free means a total of 0.** `placeOrder` creates the order `paid` only then. A waitlist promotion goes through the same function with the current price, fee and rate and never a discount.
+- **Paying back.** `src/modules/refunds/amounts.ts` holds the two rules: a refund returns the price paid and the tax, an event cancellation the fee too. `voidTickets` writes `refunded_cents` in the statement that makes the ticket void; a refund row's amount is the sum of its tickets' `refunded_cents`, and it keeps how much of that is fees and tax.
+- **The ledger.** A payment entry is the order's total. Each entry keeps the fee part and the tax part of its amount, and the summary's `fees_cents` and `tax_cents` are payments minus refunds of those parts, read in the same statement as the page for owners and for leads.
 
 ### Lock order
 
@@ -992,7 +1002,7 @@ A failure anywhere rolls all of it back, the key included.
 
 ### Paying a ticket back exactly once
 
-`voidTickets` is the only statement that pays a ticket back. It is one `UPDATE ... WHERE status <> 'void' RETURNING`, grouped by refund, and its result is checked before anything is written to the ledger: every ticket the caller locked must have changed, and the prices returned for each refund must add up to that refund's amount. The ledger entry then copies the refund row's amount. Behind it are three constraints in the database: the trigger of migration 0300 (a void ticket refuses every later update), the unique index that allows one ledger entry per refund, and the append-only triggers on `ledger_entries`.
+`voidTickets` is the only statement that pays a ticket back. It is one `UPDATE ... WHERE status <> 'void' RETURNING`, grouped by refund, and it writes each ticket's `refunded_cents` (see "Fees and tax"). Its result is checked before anything is written to the ledger: every ticket the caller locked must have changed, and what was paid back for each refund, in total and in fees and tax, must be exactly that refund's amounts. The ledger entry then copies the refund row's amount. Behind it are three constraints in the database: the trigger of migration 0300 (a void ticket refuses every later update), the unique index that allows one ledger entry per refund, and the append-only triggers on `ledger_entries`.
 
 Money is whole cents throughout: `sumCents` adds safe integers and throws on anything else, and SQL sums are `SUM(...)::bigint`.
 
@@ -1058,6 +1068,7 @@ Files are `migrations/NNNN_lower_case_name.sql`. The `migrate` service applies t
 | 0400 to 0499 | door |
 | 0500 to 0599 | webhooks |
 | 0600 to 0699 | teams (foundation) |
+| 0700 to 0709 | fees and tax (Addendum B) |
 
 ## Running it
 
