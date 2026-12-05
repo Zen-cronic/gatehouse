@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
-import { db } from '../../db/pool';
-import { withTransaction } from '../../db/tx';
+import { Readable } from 'node:stream';
+import type { PoolClient } from 'pg';
+import { db, getPool } from '../../db/pool';
 import { ANY_MEMBER, ok, orgRoute, raw } from '../../http/route';
 import { v } from '../../http/validate';
 import type { TicketRow } from '../../shared/rows';
@@ -22,6 +23,88 @@ function likePattern(q: string): string {
 
 const EXPORT_COLUMNS = ['ticket_id', 'email', 'name', 'ticket_type', 'status', 'checked_in_at'];
 const EXPORT_PAGE = 1000;
+
+interface ExportRow {
+  seq: number;
+  id: string;
+  holder_email: string;
+  holder_name: string;
+  ticket_type_name: string;
+  status: string;
+  checked_in_at: Date | null;
+}
+
+// Codes are never selected (D30).
+const EXPORT_PAGE_SQL = `
+  SELECT t.seq, t.id, t.holder_email, t.holder_name, tt.name AS ticket_type_name,
+         t.status, t.checked_in_at
+    FROM tickets t
+    JOIN ticket_types tt ON tt.id = t.ticket_type_id
+   WHERE t.event_id = $1 AND t.seq > $2
+   ORDER BY t.seq
+   LIMIT $3`;
+
+function exportPage(rows: ExportRow[]): string {
+  let text = '';
+  for (const r of rows) {
+    text += csvLine([r.id, r.holder_email, r.holder_name, r.ticket_type_name, r.status, toIso(r.checked_in_at)]);
+  }
+  return text;
+}
+
+/**
+ * Starts the export's snapshot and reads its first page. The stream yields
+ * the header and the first page, then reads and yields the rest; it ends the
+ * transaction and returns the connection when it finishes, fails or is
+ * abandoned because the client went away.
+ */
+async function openExportSnapshot(eventId: string): Promise<Readable> {
+  const client: PoolClient = await getPool().connect();
+  let first: ExportRow[];
+  try {
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    first = (await client.query<ExportRow>(EXPORT_PAGE_SQL, [eventId, 0, EXPORT_PAGE])).rows;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    client.release(true);
+    throw err;
+  }
+  let started = false;
+  async function* pages(): AsyncGenerator<string> {
+    started = true;
+    let broken = false;
+    try {
+      yield csvLine(EXPORT_COLUMNS);
+      let rows = first;
+      for (;;) {
+        if (rows.length > 0) yield exportPage(rows);
+        const last = rows[rows.length - 1];
+        if (rows.length < EXPORT_PAGE || !last) break;
+        rows = (await client.query<ExportRow>(EXPORT_PAGE_SQL, [eventId, last.seq, EXPORT_PAGE])).rows;
+      }
+    } catch (err) {
+      broken = true;
+      throw err;
+    } finally {
+      await client.query('COMMIT').catch(() => {
+        broken = true;
+      });
+      client.release(broken);
+    }
+  }
+  const stream = Readable.from(pages());
+  // A client that leaves before the first chunk is read: the generator never
+  // ran, so its cleanup did not either.
+  stream.once('close', () => {
+    if (started) return;
+    started = true;
+    client.query('ROLLBACK').then(
+      () => client.release(),
+      () => client.release(true),
+    );
+  });
+  return stream;
+}
 
 export function registerAttendeeRoutes(app: FastifyInstance): void {
   // GET /api/orgs/{orgId}/events/{eventId}/attendees
@@ -69,45 +152,13 @@ export function registerAttendeeRoutes(app: FastifyInstance): void {
     roles: ANY_MEMBER,
     load: loadOrgEvent,
     handler: async (ctx) => {
-      // Pages of rows from one snapshot, turned into text page by page, so the
-      // export is consistent and never holds every ticket as objects. Codes
-      // are never selected (D30).
-      const chunks = await withTransaction(
-        async (tx) => {
-          const out: string[] = [csvLine(EXPORT_COLUMNS)];
-          let after = 0;
-          for (;;) {
-            const rows = await tx.rows<{
-              seq: number;
-              id: string;
-              holder_email: string;
-              holder_name: string;
-              ticket_type_name: string;
-              status: string;
-              checked_in_at: Date | null;
-            }>(
-              `SELECT t.seq, t.id, t.holder_email, t.holder_name, tt.name AS ticket_type_name,
-                      t.status, t.checked_in_at
-                 FROM tickets t
-                 JOIN ticket_types tt ON tt.id = t.ticket_type_id
-                WHERE t.event_id = $1 AND t.seq > $2
-                ORDER BY t.seq
-                LIMIT $3`,
-              [ctx.res.event.id, after, EXPORT_PAGE],
-            );
-            let page = '';
-            for (const r of rows) {
-              page += csvLine([r.id, r.holder_email, r.holder_name, r.ticket_type_name, r.status, toIso(r.checked_in_at)]);
-            }
-            out.push(page);
-            const last = rows[rows.length - 1];
-            if (rows.length < EXPORT_PAGE || !last) return out;
-            after = last.seq;
-          }
-        },
-        { isolation: 'repeatable read' },
-      );
-      return raw(200, 'text/csv; charset=utf-8', chunks.join(''), {
+      // The export is streamed: one read-only repeatable-read snapshot on its
+      // own connection, read 1,000 rows at a time and written as each page is
+      // ready, so no size of event has to fit in memory or in one string.
+      // The first page is read before the answer starts, so a database
+      // failure is still a clean error response.
+      const stream = await openExportSnapshot(ctx.res.event.id);
+      return raw(200, 'text/csv; charset=utf-8', stream, {
         'Content-Disposition': 'attachment; filename="attendees.csv"',
       });
     },
