@@ -1,7 +1,7 @@
 import { db } from '../../db/pool';
 import type { AuthUser } from '../../http/auth';
 import { notFound } from '../../http/errors';
-import { coveredEventsSql, loadAccess } from '../../shared/access';
+import { canSee, coveredEventsSql, loadAccess } from '../../shared/access';
 import type { Access } from '../../shared/access';
 import type { OrderWithItemsRow, Role, TicketRow } from '../../shared/rows';
 import { ORDER_SELECT } from '../../shared/serializers';
@@ -144,25 +144,45 @@ export async function listTicketsOfHolder(email: string, after: number, limit: n
 }
 
 /**
- * The tickets of the given orders, oldest first, for their buyer's order
- * list (Addendum B). `show_code` is false for a ticket that was transferred
- * and is now held by someone else, unless the caller is a member of the
- * order's org: only the holder and the org's owners and staff see a code.
+ * Whether the caller may see the code of a ticket on an order they can read
+ * (Addendum B): a ticket never transferred is shown as before; after a
+ * transfer only its holder, and the org's owners and the staff who may see
+ * the event (Addendum A), see the code.
+ */
+export function mayShowCode(
+  ticket: Pick<TicketRow, 'transfer_count' | 'holder_email'>,
+  user: AuthUser,
+  access: Access | null,
+  eventTeamId: string | null,
+): boolean {
+  if (ticket.transfer_count === 0) return true;
+  if (ticket.holder_email === user.email.toLowerCase()) return true;
+  return access !== null && canSee(access, eventTeamId);
+}
+
+/** The team of an event, or null. */
+export async function eventTeamId(eventId: string): Promise<string | null> {
+  const row = await db.maybeOne<{ team_id: string | null }>('SELECT team_id FROM events WHERE id = $1', [eventId]);
+  return row?.team_id ?? null;
+}
+
+/**
+ * The tickets of the caller's own orders among the given ids, oldest first,
+ * with each one's org and event team, for the buyer's order list.
  */
 export async function listTicketsOfBuyerOrders(
   orderIds: readonly string[],
   user: AuthUser,
-): Promise<Array<TicketRow & { show_code: boolean }>> {
+): Promise<Array<TicketRow & { org_id: string; team_id: string | null; role: Role | null }>> {
   if (orderIds.length === 0) return [];
-  return db.rows<TicketRow & { show_code: boolean }>(
-    `SELECT t.*,
-            (t.transfer_count = 0
-             OR t.holder_email = lower($2)
-             OR EXISTS (SELECT 1 FROM memberships m WHERE m.org_id = o.org_id AND m.user_id = $3)) AS show_code
+  return db.rows<TicketRow & { org_id: string; team_id: string | null; role: Role | null }>(
+    `SELECT t.*, o.org_id, e.team_id, m.role
        FROM tickets t
        JOIN orders o ON o.id = t.order_id
-      WHERE t.order_id = ANY ($1::uuid[]) AND o.user_id = $3
+       JOIN events e ON e.id = t.event_id
+       LEFT JOIN memberships m ON m.org_id = o.org_id AND m.user_id = $2
+      WHERE t.order_id = ANY ($1::uuid[]) AND o.user_id = $2
       ORDER BY t.seq`,
-    [orderIds, user.email, user.id],
+    [orderIds, user.id],
   );
 }

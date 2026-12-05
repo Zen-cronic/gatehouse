@@ -2,6 +2,8 @@ import type { FastifyInstance } from 'fastify';
 import { db } from '../../db/pool';
 import { forbidden, notFound } from '../../http/errors';
 import { ANY_MEMBER, ok, orgRoute, replay, userRoute } from '../../http/route';
+import { loadAccess } from '../../shared/access';
+import type { Access } from '../../shared/access';
 import { registerLoop } from '../../shared/loops';
 import { serializeOrder, serializeTicket, serializeTicketWithoutCode } from '../../shared/serializers';
 import { setWaitlistPromoter } from '../../shared/stock';
@@ -10,7 +12,7 @@ import { sweepExpiredOrders } from './holds';
 import { purgeOldIdempotencyKeys } from './idempotency';
 import { cancelOrder, payBody, payOrder } from './payment';
 import { promoteWaitlist, serveWaitlists } from './promoter';
-import { listTicketsOfBuyerOrders, listOrdersOfOrg, listOrdersOfUser, listTicketsOfHolder, loadVisibleOrder, readOrderWithTickets } from './read';
+import { eventTeamId, listTicketsOfBuyerOrders, mayShowCode, listOrdersOfOrg, listOrdersOfUser, listTicketsOfHolder, loadVisibleOrder, readOrderWithTickets } from './read';
 
 // What other modules may use from this one (see docs/ARCHITECTURE.md):
 // the pricing function, the idempotency helpers, the order status
@@ -104,11 +106,11 @@ export function register(app: FastifyInstance): void {
     load: (ctx) => loadVisibleOrder(ctx.user, ctx.params.orderId as string),
     handler: async (ctx) => {
       const { order, tickets } = await readOrderWithTickets(ctx.res, ctx.user);
-      // Addendum B: after a transfer only the new holder and the org's owners
-      // and staff see the ticket's code. The buyer still sees the ticket and
-      // its holder_email. A ticket never transferred is shown as before.
-      const showCode = (ticket: (typeof tickets)[number]): boolean =>
-        ctx.res.access !== null || ticket.transfer_count === 0 || ticket.holder_email === ctx.user.email.toLowerCase();
+      // Addendum B: after a transfer only the new holder, and the org's owners
+      // and the staff who may see the event, see the ticket's code. The buyer
+      // still sees the ticket and its holder_email.
+      const teamId = ctx.res.access ? await eventTeamId(order.event_id) : null;
+      const showCode = (ticket: (typeof tickets)[number]): boolean => mayShowCode(ticket, ctx.user, ctx.res.access, teamId);
       return ok({
         order: serializeOrder(order),
         tickets: tickets.map((ticket) => (showCode(ticket) ? serializeTicket(ticket) : serializeTicketWithoutCode(ticket))),
@@ -130,10 +132,17 @@ export function register(app: FastifyInstance): void {
         rows.slice(0, ctx.page.limit).map((row) => row.id),
         ctx.user,
       );
+      const accessByOrg = new Map<string, Access>();
+      for (const ticket of tickets) {
+        if (ticket.role && !accessByOrg.has(ticket.org_id)) {
+          accessByOrg.set(ticket.org_id, await loadAccess(db, ticket.org_id, ctx.user.id, ticket.role));
+        }
+      }
       const byOrder = new Map<string, ReturnType<typeof serializeTicket>[]>();
-      for (const { show_code, ...ticket } of tickets) {
+      for (const { org_id, team_id, role, ...ticket } of tickets) {
+        const show = mayShowCode(ticket, ctx.user, role ? (accessByOrg.get(org_id) ?? null) : null, team_id);
         const list = byOrder.get(ticket.order_id as string) ?? [];
-        list.push(show_code ? serializeTicket(ticket) : (serializeTicketWithoutCode(ticket) as ReturnType<typeof serializeTicket>));
+        list.push(show ? serializeTicket(ticket) : (serializeTicketWithoutCode(ticket) as ReturnType<typeof serializeTicket>));
         byOrder.set(ticket.order_id as string, list);
       }
       return ok(ctx.paginate(rows, (row) => ({ ...serializeOrder(row, now), tickets: byOrder.get(row.id) ?? [] })));
