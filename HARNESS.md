@@ -157,8 +157,12 @@ Every significant change is reviewed by a model that did not write it: see `harn
 
 | Time | Range | Reviewer | Findings | Confirmed | Fixed in |
 |---|---|---|---|---|---|
-| 11:59 | `fb249c2..ed52a2f` (foundation: pipeline, schema, seams, gate scripts) | Codex `gpt-6.2-astra`, xhigh | 14 | 13 accepted (9 code, 2 tests, 1 decision changed: D28, 1 gate script); 1 rejected (D31 kept, reason in DECISIONS.md) | pending |
+| 11:59 | `fb249c2..ed52a2f` (foundation: pipeline, schema, seams, gate scripts) | Codex `gpt-6.2-astra`, xhigh | 14 | 13 accepted (9 code, 2 tests, 1 decision changed: D28, 1 gate script); 1 rejected (D31 kept, reason in DECISIONS.md) | `a16750c` to `c8a28da`, 9 fixes each with a regression test; the 2 test findings in `fa972db`; the gate script in `deb235f` |
 | 12:07 | `d8f29a0..22efc1f` (door: check-in, attendees, CSV, covers) | Codex `gpt-6.2-astra`, xhigh | 9 and 2 questions | 7 sent to the door builder with constraints; 2 were already open against shared code | pending |
+| 12:08 | `ed52a2f..d8f29a0` (auth, orgs, members) | Codex `gpt-6.2-astra`, xhigh | 9 | Its P0 (owners removing each other) was sent to a verifier: refuted for two owners, confirmed for three (a removed owner's write still went through). 2 were already fixed; 6 sent to the foundation builder | pending |
+| 12:09 | `2ac6fc2..0b933b1` (events, ticket types) | Codex `gpt-6.2-astra`, xhigh | 9 | 6 sent to the events builder; 3 depend on the orders and refunds seams and were routed there | pending |
+| 12:11 | `e333000..3ff323a`, `a16750c..f685216` (webhooks) | Codex `gpt-6.2-astra`, xhigh | 10 | Its P0 (a registration finishing after the caller's removal) confirmed by the verifier in 30 of 30 rounds; all sent to the webhooks builder | pending |
+| 12:20 | `fb249c2..d8f29a0` (pipeline, auth, orgs, schema, Docker) | Claude Fable 5.2, high effort, with live requests | 3 and 13 questions | All 3 shown live by the reviewer: a request authorized before its body arrives still runs after logout or removal; a cursor usable by another caller; the API connecting as a database superuser. Sent to the foundation builder; 3 questions about the stock seam sent to the orders builder | pending |
 
 ## What enforced what
 
