@@ -35,7 +35,7 @@ cfile() {
     C1) echo c01-oversell ;; C2) echo c02-oversell-mixed ;; C3) echo c03-double-pay ;; C4) echo c04-same-key ;;
     C5) echo c05-pay-races ;; C6) echo c06-double-checkin ;; C7) echo c07-refund-races ;; C8) echo c08-ledger-balance ;;
     C9) echo c09-waitlist ;; C10) echo c10-expiry ;; C11) echo c11-last-owner ;; C12) echo c12-restart ;; C13) echo c13-webhooks ;;
-    CANCEL) echo cancel-timing ;;
+    CANCEL) echo cancel-timing ;; DBRESTART) echo db-restart ;;
   esac
 }
 
