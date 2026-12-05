@@ -39,7 +39,9 @@ export async function placeOrder(tx: Tx, input: PlaceOrder): Promise<PlacedOrder
       ticketTypeId: line.ticketType.id,
       quantity: line.quantity,
       unitPriceCents: line.ticketType.price_cents,
+      unitFeeCents: 0,
     })),
+    0,
   );
   const free = priced.totalCents === 0;
   for (const line of priced.lines) {

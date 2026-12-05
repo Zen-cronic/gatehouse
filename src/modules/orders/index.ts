@@ -15,8 +15,8 @@ import { listOrdersOfOrg, listOrdersOfUser, listTicketsOfHolder, loadVisibleOrde
 // What other modules may use from this one (see docs/ARCHITECTURE.md):
 // the pricing function, the idempotency helpers, the order status
 // transitions, and the locks and hold release that keep stock right.
-export { priceOrder } from './pricing';
-export type { PricedLine, PricedOrder, PricingLine } from './pricing';
+export { priceOrder, totalsOfLines } from './pricing';
+export type { DiscountRule, OrderTotals, PricedLine, PricedOrder, PricingLine, UnitAmounts } from './pricing';
 export { claimIdempotencyKey, requestFingerprint, storeIdempotentResponse } from './idempotency';
 export type { IdempotencyClaim, IdempotencyScope, IdempotentOperation } from './idempotency';
 export { canTransition, ORDER_TRANSITIONS, transitionOrder, transitionOrderOrConflict } from './state';

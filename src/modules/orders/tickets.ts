@@ -22,7 +22,9 @@ export async function issueTickets(tx: Tx, order: OrderWithItemsRow, holder: Tic
       ticketTypeId: item.ticket_type_id,
       quantity: item.quantity,
       unitPriceCents: item.unit_price_cents,
+      unitFeeCents: 0,
     })),
+    0,
   );
   if (priced.totalCents !== order.total_cents) {
     throw new Error('The ticket prices of an order do not add up to its total');
@@ -31,10 +33,10 @@ export async function issueTickets(tx: Tx, order: OrderWithItemsRow, holder: Tic
   const codes: string[] = [];
   const prices: number[] = [];
   for (const line of priced.lines) {
-    for (const unitPrice of line.unitPricesCents) {
+    for (let unit = 0; unit < line.quantity; unit += 1) {
       ticketTypeIds.push(line.ticketTypeId);
       codes.push(newTicketCode());
-      prices.push(unitPrice);
+      prices.push(line.unitPriceCents);
     }
   }
   if (codes.length === 0) return [];
