@@ -1,6 +1,321 @@
 import type { FastifyInstance } from 'fastify';
+import { db } from '../../db/pool';
+import type { Tx } from '../../db/pool';
+import { withTransaction } from '../../db/tx';
+import { conflict, notFound } from '../../http/errors';
+import { ANY_MEMBER, OWNER_ONLY, created, ok, orgRoute, publicRoute } from '../../http/route';
+import type { EventRow, TicketTypeRow } from '../../shared/rows';
+import { serializeEvent, serializeTicketType } from '../../shared/serializers';
+import { stockIncreased } from '../../shared/stock';
+import { enqueueWebhookEvent } from '../../shared/webhook-events';
+import { runEventCancelHandler } from './cancellation';
+import {
+  checkSalesWindow,
+  createEventBody,
+  createTicketTypeBody,
+  publicListQuery,
+  resolveEventTimes,
+  updateEventBody,
+  updateTicketTypeBody,
+} from './inputs';
 
-/** The events module: events, ticket types and the public event routes. Its routes are added here. */
-export function register(_app: FastifyInstance): void {
-  // No routes yet.
+// The events module: events, ticket types and the public event routes.
+
+export { setEventCancelHandler } from './cancellation';
+export type { EventCancelHandler } from './cancellation';
+
+async function loadEvent(orgId: string, eventId: string): Promise<EventRow> {
+  const event = await db.maybeOne<EventRow>('SELECT * FROM events WHERE id = $1 AND org_id = $2', [eventId, orgId]);
+  if (!event) throw notFound();
+  return event;
+}
+
+async function loadTicketType(eventId: string, ticketTypeId: string): Promise<TicketTypeRow> {
+  const row = await db.maybeOne<TicketTypeRow>('SELECT * FROM ticket_types WHERE id = $1 AND event_id = $2', [
+    ticketTypeId,
+    eventId,
+  ]);
+  if (!row) throw notFound();
+  return row;
+}
+
+function ticketTypesOf(eventId: string): Promise<TicketTypeRow[]> {
+  return db.rows<TicketTypeRow>('SELECT * FROM ticket_types WHERE event_id = $1 ORDER BY seq', [eventId]);
+}
+
+function eventDetail(event: EventRow, ticketTypes: TicketTypeRow[]) {
+  return { event: serializeEvent(event), ticket_types: ticketTypes.map(serializeTicketType) };
+}
+
+/**
+ * Locks the event row for a change to the event itself. NO KEY UPDATE lets
+ * rows that reference the event (orders, tickets) still be inserted.
+ */
+function lockEventForUpdate(tx: Tx, eventId: string): Promise<EventRow> {
+  return tx.one<EventRow>('SELECT * FROM events WHERE id = $1 FOR NO KEY UPDATE', [eventId]);
+}
+
+/** Locks the event row against a status change while its ticket types are written. */
+function lockEventForShare(tx: Tx, eventId: string): Promise<EventRow> {
+  return tx.one<EventRow>('SELECT * FROM events WHERE id = $1 FOR SHARE', [eventId]);
+}
+
+function refuseIfCancelled(event: EventRow): void {
+  if (event.status === 'cancelled') throw conflict('event_cancelled', 'The event is cancelled');
+}
+
+export function register(app: FastifyInstance): void {
+  // POST /api/orgs/{orgId}/events
+  orgRoute(app, {
+    method: 'POST',
+    path: '/api/orgs/:orgId/events',
+    roles: ANY_MEMBER,
+    body: createEventBody,
+    handler: async (ctx) => {
+      const body = ctx.body;
+      const { startsAt, endsAt } = resolveEventTimes(body.timezone, body.starts_at_local, body.ends_at_local);
+      const event = await db.one<EventRow>(
+        `INSERT INTO events (org_id, title, description, timezone, starts_at_local, ends_at_local, starts_at, ends_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING *`,
+        [ctx.org.id, body.title, body.description, body.timezone, body.starts_at_local, body.ends_at_local, startsAt, endsAt],
+      );
+      return created({ event: serializeEvent(event) });
+    },
+  });
+
+  // GET /api/orgs/{orgId}/events
+  orgRoute(app, {
+    method: 'GET',
+    path: '/api/orgs/:orgId/events',
+    roles: ANY_MEMBER,
+    paginated: true,
+    handler: async (ctx) => {
+      const rows = await db.rows<EventRow>(
+        'SELECT * FROM events WHERE org_id = $1 AND seq > $2 ORDER BY seq LIMIT $3',
+        [ctx.org.id, ctx.page.after, ctx.page.limit + 1],
+      );
+      return ok(ctx.paginate(rows, serializeEvent));
+    },
+  });
+
+  // GET /api/orgs/{orgId}/events/{eventId}
+  orgRoute(app, {
+    method: 'GET',
+    path: '/api/orgs/:orgId/events/:eventId',
+    roles: ANY_MEMBER,
+    load: async (ctx) => ({ event: await loadEvent(ctx.org.id, ctx.params.eventId as string) }),
+    handler: async (ctx) => ok(eventDetail(ctx.res.event, await ticketTypesOf(ctx.res.event.id))),
+  });
+
+  // PATCH /api/orgs/{orgId}/events/{eventId}
+  orgRoute(app, {
+    method: 'PATCH',
+    path: '/api/orgs/:orgId/events/:eventId',
+    roles: ANY_MEMBER,
+    load: async (ctx) => ({ event: await loadEvent(ctx.org.id, ctx.params.eventId as string) }),
+    body: updateEventBody,
+    handler: async (ctx) => {
+      const body = ctx.body;
+      const updated = await withTransaction(async (tx) => {
+        const event = await lockEventForUpdate(tx, ctx.res.event.id);
+        // D22: the merged result is validated, so a new zone alone keeps the
+        // stored local times and moves the UTC times (and can land in a gap).
+        const timezone = body.timezone ?? event.timezone;
+        const startsLocal = body.starts_at_local ?? event.starts_at_local;
+        const endsLocal = body.ends_at_local ?? event.ends_at_local;
+        const timesChanged =
+          body.timezone !== undefined || body.starts_at_local !== undefined || body.ends_at_local !== undefined;
+        const times = timesChanged
+          ? resolveEventTimes(timezone, startsLocal, endsLocal)
+          : { startsAt: event.starts_at, endsAt: event.ends_at };
+        // D23: every 400 comes first, then event_cancelled before any other 409.
+        refuseIfCancelled(event);
+        return tx.one<EventRow>(
+          `UPDATE events
+              SET title = $2, description = $3, timezone = $4, starts_at_local = $5, ends_at_local = $6,
+                  starts_at = $7, ends_at = $8
+            WHERE id = $1
+            RETURNING *`,
+          [
+            event.id,
+            body.title ?? event.title,
+            body.description ?? event.description,
+            timezone,
+            startsLocal,
+            endsLocal,
+            times.startsAt,
+            times.endsAt,
+          ],
+        );
+      });
+      return ok({ event: serializeEvent(updated) });
+    },
+  });
+
+  // POST /api/orgs/{orgId}/events/{eventId}/publish
+  orgRoute(app, {
+    method: 'POST',
+    path: '/api/orgs/:orgId/events/:eventId/publish',
+    roles: ANY_MEMBER,
+    load: async (ctx) => ({ event: await loadEvent(ctx.org.id, ctx.params.eventId as string) }),
+    handler: async (ctx) => {
+      const published = await withTransaction(async (tx) => {
+        const event = await lockEventForUpdate(tx, ctx.res.event.id);
+        refuseIfCancelled(event);
+        if (event.status === 'published') return event;
+        const hasTicketType = await tx.maybeOne('SELECT 1 FROM ticket_types WHERE event_id = $1 LIMIT 1', [event.id]);
+        if (!hasTicketType) throw conflict('no_ticket_types', 'Add a ticket type before publishing the event');
+        return tx.one<EventRow>(
+          `UPDATE events SET status = 'published', published_at = now() WHERE id = $1 RETURNING *`,
+          [event.id],
+        );
+      });
+      return ok({ event: serializeEvent(published) });
+    },
+  });
+
+  // POST /api/orgs/{orgId}/events/{eventId}/cancel
+  orgRoute(app, {
+    method: 'POST',
+    path: '/api/orgs/:orgId/events/:eventId/cancel',
+    roles: OWNER_ONLY,
+    load: async (ctx) => ({ event: await loadEvent(ctx.org.id, ctx.params.eventId as string) }),
+    handler: async (ctx) => {
+      const cancelled = await withTransaction(async (tx) => {
+        const event = await lockEventForUpdate(tx, ctx.res.event.id);
+        refuseIfCancelled(event);
+        const updated = await tx.one<EventRow>(
+          `UPDATE events SET status = 'cancelled', cancelled_at = now() WHERE id = $1 RETURNING *`,
+          [event.id],
+        );
+        // Tickets, orders, refunds, the ledger and the waitlist (D33).
+        await runEventCancelHandler(tx, updated);
+        // event.cancelled is created last.
+        await enqueueWebhookEvent(tx, {
+          orgId: updated.org_id,
+          type: 'event.cancelled',
+          data: { event: serializeEvent(updated) },
+        });
+        return updated;
+      });
+      return ok({ event: serializeEvent(cancelled) });
+    },
+  });
+
+  // POST /api/orgs/{orgId}/events/{eventId}/ticket-types
+  orgRoute(app, {
+    method: 'POST',
+    path: '/api/orgs/:orgId/events/:eventId/ticket-types',
+    roles: ANY_MEMBER,
+    load: async (ctx) => ({ event: await loadEvent(ctx.org.id, ctx.params.eventId as string) }),
+    body: createTicketTypeBody,
+    handler: async (ctx) => {
+      const body = ctx.body;
+      checkSalesWindow(body.sales_start, body.sales_end);
+      const ticketType = await withTransaction(async (tx) => {
+        const event = await lockEventForShare(tx, ctx.res.event.id);
+        refuseIfCancelled(event);
+        return tx.one<TicketTypeRow>(
+          `INSERT INTO ticket_types (event_id, name, price_cents, quantity, max_per_order, sales_start, sales_end)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)
+           RETURNING *`,
+          [event.id, body.name, body.price_cents, body.quantity, body.max_per_order, body.sales_start, body.sales_end],
+        );
+      });
+      return created({ ticket_type: serializeTicketType(ticketType) });
+    },
+  });
+
+  // PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId}
+  orgRoute(app, {
+    method: 'PATCH',
+    path: '/api/orgs/:orgId/events/:eventId/ticket-types/:ttId',
+    roles: ANY_MEMBER,
+    load: async (ctx) => {
+      const event = await loadEvent(ctx.org.id, ctx.params.eventId as string);
+      return { event, ticketType: await loadTicketType(event.id, ctx.params.ttId as string) };
+    },
+    body: updateTicketTypeBody,
+    handler: async (ctx) => {
+      const body = ctx.body;
+      const updated = await withTransaction(async (tx) => {
+        // Event first, then the ticket type: the same order as cancellation.
+        const event = await lockEventForShare(tx, ctx.res.event.id);
+        const current = await tx.one<TicketTypeRow>('SELECT * FROM ticket_types WHERE id = $1 FOR UPDATE', [
+          ctx.res.ticketType.id,
+        ]);
+        const salesStart = body.sales_start === undefined ? current.sales_start : body.sales_start;
+        const salesEnd = body.sales_end === undefined ? current.sales_end : body.sales_end;
+        checkSalesWindow(salesStart, salesEnd);
+        refuseIfCancelled(event);
+        const quantity = body.quantity ?? current.quantity;
+        if (quantity < current.held + current.sold) {
+          throw conflict('quantity_below_sold', 'quantity is below the tickets sold or held by pending orders');
+        }
+        const row = await tx.one<TicketTypeRow>(
+          `UPDATE ticket_types
+              SET name = $2, price_cents = $3, quantity = $4, max_per_order = $5, sales_start = $6, sales_end = $7
+            WHERE id = $1
+            RETURNING *`,
+          [
+            current.id,
+            body.name ?? current.name,
+            body.price_cents ?? current.price_cents,
+            quantity,
+            body.max_per_order ?? current.max_per_order,
+            salesStart,
+            salesEnd,
+          ],
+        );
+        if (quantity <= current.quantity) return row;
+        // New units go to the waitlist first (D34); then read the row again.
+        await stockIncreased(tx, row.id);
+        return tx.one<TicketTypeRow>('SELECT * FROM ticket_types WHERE id = $1', [row.id]);
+      });
+      return ok({ ticket_type: serializeTicketType(updated) });
+    },
+  });
+
+  // GET /api/events
+  publicRoute(app, {
+    method: 'GET',
+    path: '/api/events',
+    query: publicListQuery,
+    paginated: true,
+    handler: async (ctx) => {
+      const { after, limit } = ctx.page;
+      const rows =
+        ctx.query.org === undefined
+          ? await db.rows<EventRow>(
+              `SELECT * FROM events WHERE status = 'published' AND seq > $1 ORDER BY seq LIMIT $2`,
+              [after, limit + 1],
+            )
+          : await db.rows<EventRow>(
+              `SELECT e.*
+                 FROM events e
+                 JOIN orgs o ON o.id = e.org_id
+                WHERE o.slug = $1 AND e.status = 'published' AND e.seq > $2
+                ORDER BY e.seq
+                LIMIT $3`,
+              [ctx.query.org, after, limit + 1],
+            );
+      return ok(ctx.paginate(rows, serializeEvent));
+    },
+  });
+
+  // GET /api/events/{eventId}
+  publicRoute(app, {
+    method: 'GET',
+    path: '/api/events/:eventId',
+    load: async (ctx) => {
+      // Drafts and cancelled events do not exist on the public routes.
+      const event = await db.maybeOne<EventRow>(`SELECT * FROM events WHERE id = $1 AND status = 'published'`, [
+        ctx.params.eventId,
+      ]);
+      if (!event) throw notFound();
+      return { event };
+    },
+    handler: async (ctx) => ok(eventDetail(ctx.res.event, await ticketTypesOf(ctx.res.event.id))),
+  });
 }
