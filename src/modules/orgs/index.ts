@@ -54,23 +54,34 @@ async function requireOwnerInLock(tx: Tx, orgId: string, callerId: string, owner
 }
 
 /**
- * Takes the lock, then locks the target's row and reports the target's role
- * and how many owners there are besides the target. The last-owner rule is
- * checked with this before `requireOwnerInLock`, so two owners who demote or
- * remove each other at once get one success and one 409 `last_owner` (D43).
+ * Takes the lock and the target's row in one pass, in ascending user id, and
+ * reports the target's role and how many owners there are besides the
+ * target. Ascending user id is the order in which every transaction locks
+ * membership rows (see `lockAccessForTeamUser` in src/shared/access.ts), so
+ * this one and a change to the same user's teams never wait on each other.
+ * The last-owner rule is checked with the result before `requireOwnerInLock`,
+ * so two owners who demote or remove each other at once get one success and
+ * one 409 `last_owner` (D43).
  */
 async function lockForOwnerChange(
   tx: Tx,
   orgId: string,
   userId: string,
 ): Promise<{ role: Role; otherOwners: number; ownerIds: string[] }> {
-  const ownerIds = await lockOwners(tx, orgId);
-  const target = await tx.maybeOne<{ role: Role }>(
-    'SELECT role FROM memberships WHERE org_id = $1 AND user_id = $2 FOR UPDATE',
+  // The rows are read again once locked: an owner demoted while this
+  // statement waited is no longer returned, unless they are the target.
+  const rows = await tx.rows<{ user_id: string; role: Role }>(
+    `SELECT user_id, role
+       FROM memberships
+      WHERE org_id = $1 AND (role = 'owner' OR user_id = $2)
+      ORDER BY user_id
+        FOR UPDATE`,
     [orgId, userId],
   );
+  const target = rows.find((row) => row.user_id === userId);
   // Removed by a request that finished while this one waited.
   if (!target) throw notFound();
+  const ownerIds = rows.filter((row) => row.role === 'owner').map((row) => row.user_id);
   return { role: target.role, otherOwners: ownerIds.filter((id) => id !== userId).length, ownerIds };
 }
 
