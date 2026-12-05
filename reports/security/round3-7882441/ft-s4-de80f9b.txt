@@ -1,0 +1,55 @@
+PASS owner A: ledger 200 -- status 200
+PASS owner A: summary.gross_cents -- got 70405 expected 70405
+PASS owner A: summary.refunded_cents -- got 21494 expected 21494
+PASS owner A: summary.net_cents -- got 48911 expected 48911
+PASS owner A: summary.fees_cents -- got 6599 expected 6599
+PASS owner A: summary.tax_cents -- got 6980 expected 6980
+PASS owner A: no entries of other events/teams/orgs -- 0 foreign of 14
+PASS owner A: summary covers exactly the listed entries -- listed 70405/21494
+PASS owner A: no summary value negative -- {"gross_cents":70405,"refunded_cents":21494,"net_cents":48911,"fees_cents":6599,"tax_cents":6980}
+PASS lead of T1 (E1 + E1c): ledger 200 -- status 200
+PASS lead of T1 (E1 + E1c): summary.gross_cents -- got 35030 expected 35030
+PASS lead of T1 (E1 + E1c): summary.refunded_cents -- got 15469 expected 15469
+PASS lead of T1 (E1 + E1c): summary.net_cents -- got 19561 expected 19561
+PASS lead of T1 (E1 + E1c): summary.fees_cents -- got 1349 expected 1349
+PASS lead of T1 (E1 + E1c): summary.tax_cents -- got 2212 expected 2212
+PASS lead of T1 (E1 + E1c): no entries of other events/teams/orgs -- 0 foreign of 8
+PASS lead of T1 (E1 + E1c): summary covers exactly the listed entries -- listed 35030/15469
+PASS lead of T1 (E1 + E1c): no summary value negative -- {"gross_cents":35030,"refunded_cents":15469,"net_cents":19561,"fees_cents":1349,"tax_cents":2212}
+PASS lead of T1c (E1c only): ledger 200 -- status 200
+PASS lead of T1c (E1c only): summary.gross_cents -- got 11015 expected 11015
+PASS lead of T1c (E1c only): summary.refunded_cents -- got 10916 expected 10916
+PASS lead of T1c (E1c only): summary.net_cents -- got 99 expected 99
+PASS lead of T1c (E1c only): summary.fees_cents -- got 99 expected 99
+PASS lead of T1c (E1c only): summary.tax_cents -- got 0 expected 0
+PASS lead of T1c (E1c only): no entries of other events/teams/orgs -- 0 foreign of 5
+PASS lead of T1c (E1c only): summary covers exactly the listed entries -- listed 11015/10916
+PASS lead of T1c (E1c only): no summary value negative -- {"gross_cents":11015,"refunded_cents":10916,"net_cents":99,"fees_cents":99,"tax_cents":0}
+PASS lead of T2 (E2 only): ledger 200 -- status 200
+PASS lead of T2 (E2 only): summary.gross_cents -- got 27080 expected 27080
+PASS lead of T2 (E2 only): summary.refunded_cents -- got 4416 expected 4416
+PASS lead of T2 (E2 only): summary.net_cents -- got 22664 expected 22664
+PASS lead of T2 (E2 only): summary.fees_cents -- got 5000 expected 5000
+PASS lead of T2 (E2 only): summary.tax_cents -- got 4332 expected 4332
+PASS lead of T2 (E2 only): no entries of other events/teams/orgs -- 0 foreign of 3
+PASS lead of T2 (E2 only): summary covers exactly the listed entries -- listed 27080/4416
+PASS lead of T2 (E2 only): no summary value negative -- {"gross_cents":27080,"refunded_cents":4416,"net_cents":22664,"fees_cents":5000,"tax_cents":4332}
+PASS owner B (own org only): ledger 200 -- status 200
+PASS owner B (own org only): summary.gross_cents -- got 40150 expected 40150
+PASS owner B (own org only): summary.refunded_cents -- got 7730 expected 7730
+PASS owner B (own org only): summary.net_cents -- got 32420 expected 32420
+PASS owner B (own org only): summary.fees_cents -- got 1500 expected 1500
+PASS owner B (own org only): summary.tax_cents -- got 2920 expected 2920
+PASS owner B (own org only): no entries of other events/teams/orgs -- 0 foreign of 3
+PASS owner B (own org only): summary covers exactly the listed entries -- listed 40150/7730
+PASS owner B (own org only): no summary value negative -- {"gross_cents":40150,"refunded_cents":7730,"net_cents":32420,"fees_cents":1500,"tax_cents":2920}
+PASS member (not lead) of T1: no ledger (403) -- status 403 forbidden
+PASS staff in no team: no ledger (403) -- status 403
+PASS owner of org B on org A ledger: 404 -- status 404
+PASS lead of org A on org B ledger: 404 -- status 404
+PASS buyer on org A ledger: 404 -- status 404
+PASS lead removed from last team: 403 forbidden -- status 403 forbidden
+PASS lead of T1 refunds an E2 (T2) order: 404 -- status 404
+PASS lead of T1 refunds an E0 (no team) order: 403 -- status 403
+
+FT-S4 lead ledger: 53 passed, 0 failed

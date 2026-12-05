@@ -1,0 +1,20 @@
+PASS round 1 (cancel after 0 ms): no 5xx, cancel 200 -- [409,409,409,409,409,409,200]
+PASS round 1: tickets void once with the right amounts; entries = tickets; refunded <= paid -- refund 201s 0/6, entries 44226, tickets 44226, paid 44226
+PASS round 2 (cancel after 4 ms): no 5xx, cancel 200 -- [409,201,201,409,201,409,200]
+PASS round 2: tickets void once with the right amounts; entries = tickets; refunded <= paid -- refund 201s 3/6, entries 43176, tickets 43176, paid 44226
+PASS round 3 (cancel after 8 ms): no 5xx, cancel 200 -- [201,201,201,201,201,201,200]
+PASS round 3: tickets void once with the right amounts; entries = tickets; refunded <= paid -- refund 201s 6/6, entries 42126, tickets 42126, paid 44226
+PASS round 4 (cancel after 12 ms): no 5xx, cancel 200 -- [201,201,201,201,201,201,200]
+PASS round 4: tickets void once with the right amounts; entries = tickets; refunded <= paid -- refund 201s 6/6, entries 42126, tickets 42126, paid 44226
+PASS round 5 (cancel after 16 ms): no 5xx, cancel 200 -- [201,201,201,201,201,201,200]
+PASS round 5: tickets void once with the right amounts; entries = tickets; refunded <= paid -- refund 201s 6/6, entries 42126, tickets 42126, paid 44226
+PASS round 6 (cancel after 20 ms): no 5xx, cancel 200 -- [201,201,201,201,201,201,200]
+PASS round 6: tickets void once with the right amounts; entries = tickets; refunded <= paid -- refund 201s 6/6, entries 42126, tickets 42126, paid 44226
+PASS round 7 (cancel after 24 ms): no 5xx, cancel 200 -- [201,201,201,201,201,201,200]
+PASS round 7: tickets void once with the right amounts; entries = tickets; refunded <= paid -- refund 201s 6/6, entries 42126, tickets 42126, paid 44226
+PASS round 8 (cancel after 28 ms): no 5xx, cancel 200 -- [201,201,201,201,201,201,200]
+PASS round 8: tickets void once with the right amounts; entries = tickets; refunded <= paid -- refund 201s 6/6, entries 42126, tickets 42126, paid 44226
+PASS summary non-negative and net = gross - refunded -- {"gross_cents":353808,"refunded_cents":340158,"net_cents":13650,"fees_cents":13650,"tax_cents":0}
+refunds that won the race: 39, lost: 9
+
+FT-S5 refund vs cancellation race: 17 passed, 0 failed

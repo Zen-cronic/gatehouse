@@ -1,0 +1,116 @@
+PASS fee_cents -1 (PATCH) -- status 400 validation_error in 6 ms
+PASS fee_cents -1 (POST) -- status 400 validation_error in 5 ms
+PASS fee_cents decimal 1.5 (PATCH) -- status 400 validation_error in 6 ms
+PASS fee_cents decimal 1.5 (POST) -- status 400 validation_error in 4 ms
+PASS fee_cents string "100" (PATCH) -- status 400 validation_error in 5 ms
+PASS fee_cents string "100" (POST) -- status 400 validation_error in 4 ms
+PASS fee_cents null (PATCH) -- status 400 validation_error in 5 ms
+PASS fee_cents null (POST) -- status 400 validation_error in 5 ms
+PASS fee_cents true (PATCH) -- status 400 validation_error in 4 ms
+PASS fee_cents true (POST) -- status 400 validation_error in 3 ms
+PASS fee_cents false (PATCH) -- status 400 validation_error in 4 ms
+PASS fee_cents false (POST) -- status 400 validation_error in 3 ms
+PASS fee_cents 400-digit number (PATCH) -- status 400 validation_error in 3 ms
+PASS fee_cents 400-digit number (POST) -- status 400 validation_error in 3 ms
+PASS fee_cents -400-digit number (PATCH) -- status 400 validation_error in 3 ms
+PASS fee_cents -400-digit number (POST) -- status 400 validation_error in 3 ms
+PASS fee_cents 1e400 (PATCH) -- status 400 validation_error in 3 ms
+PASS fee_cents 1e400 (POST) -- status 400 validation_error in 3 ms
+PASS fee_cents 1e20 (PATCH) -- status 400 validation_error in 4 ms
+PASS fee_cents 1e20 (POST) -- status 400 validation_error in 3 ms
+PASS fee_cents array [1] (PATCH) -- status 400 validation_error in 3 ms
+PASS fee_cents array [1] (POST) -- status 400 validation_error in 3 ms
+PASS fee_cents object {} (PATCH) -- status 400 validation_error in 3 ms
+PASS fee_cents object {} (POST) -- status 400 validation_error in 4 ms
+PASS fee_cents 2^53 (PATCH) -- status 400 validation_error in 4 ms
+PASS fee_cents 2^53 (POST) -- status 400 validation_error in 3 ms
+PASS fee_cents above limit (PATCH) -- status 400 validation_error in 3 ms
+PASS fee_cents above limit (POST) -- status 400 validation_error in 3 ms
+PASS fee_cents limit stored as 100000000 -- status 200 got 100000000
+PASS fee_cents 0 stored as 0 -- status 200 got 0
+PASS fee_cents -0 stored as 0 -- status 200 got 0
+PASS fee_cents 1e3 stored as 1000 -- status 200 got 1000
+PASS fee_cents 1.0 stored as 1 -- status 200 got 1
+PASS fee_cents 1e8 stored as 100000000 -- status 200 got 100000000
+PASS tax_rate_bps -1 (PATCH) -- status 400 validation_error in 3 ms
+PASS tax_rate_bps -1 (POST) -- status 400 validation_error in 3 ms
+PASS tax_rate_bps decimal 1.5 (PATCH) -- status 400 validation_error in 3 ms
+PASS tax_rate_bps decimal 1.5 (POST) -- status 400 validation_error in 3 ms
+PASS tax_rate_bps string "100" (PATCH) -- status 400 validation_error in 5 ms
+PASS tax_rate_bps string "100" (POST) -- status 400 validation_error in 3 ms
+PASS tax_rate_bps null (PATCH) -- status 400 validation_error in 4 ms
+PASS tax_rate_bps null (POST) -- status 400 validation_error in 2 ms
+PASS tax_rate_bps true (PATCH) -- status 400 validation_error in 4 ms
+PASS tax_rate_bps true (POST) -- status 400 validation_error in 4 ms
+PASS tax_rate_bps false (PATCH) -- status 400 validation_error in 3 ms
+PASS tax_rate_bps false (POST) -- status 400 validation_error in 3 ms
+PASS tax_rate_bps 400-digit number (PATCH) -- status 400 validation_error in 4 ms
+PASS tax_rate_bps 400-digit number (POST) -- status 400 validation_error in 3 ms
+PASS tax_rate_bps -400-digit number (PATCH) -- status 400 validation_error in 4 ms
+PASS tax_rate_bps -400-digit number (POST) -- status 400 validation_error in 3 ms
+PASS tax_rate_bps 1e400 (PATCH) -- status 400 validation_error in 3 ms
+PASS tax_rate_bps 1e400 (POST) -- status 400 validation_error in 3 ms
+PASS tax_rate_bps 1e20 (PATCH) -- status 400 validation_error in 3 ms
+PASS tax_rate_bps 1e20 (POST) -- status 400 validation_error in 3 ms
+PASS tax_rate_bps array [1] (PATCH) -- status 400 validation_error in 3 ms
+PASS tax_rate_bps array [1] (POST) -- status 400 validation_error in 3 ms
+PASS tax_rate_bps object {} (PATCH) -- status 400 validation_error in 3 ms
+PASS tax_rate_bps object {} (POST) -- status 400 validation_error in 3 ms
+PASS tax_rate_bps 2^53 (PATCH) -- status 400 validation_error in 3 ms
+PASS tax_rate_bps 2^53 (POST) -- status 400 validation_error in 3 ms
+PASS tax_rate_bps above limit (PATCH) -- status 400 validation_error in 3 ms
+PASS tax_rate_bps above limit (POST) -- status 400 validation_error in 3 ms
+PASS tax_rate_bps limit stored as 2500 -- status 200 got 2500
+PASS tax_rate_bps 0 stored as 0 -- status 200 got 0
+PASS tax_rate_bps -0 stored as 0 -- status 200 got 0
+PASS tax_rate_bps 1e3 stored as 1000 -- status 200 got 1000
+PASS tax_rate_bps 2.5e3 stored as 2500 -- status 200 got 2500
+PASS tax_rate_bps 1.0 stored as 1 -- status 200 got 1
+PASS detail after probes shows in-range values only
+PASS round price 5 fee 0 rate 1000: tax/ticket 1 -- status 201 got {"s":15,"f":0,"t":3,"tot":18,"st":"pending"}
+PASS round price 5 fee 0 rate 1000: tickets carry tax 1 -- status 200
+PASS round price 15 fee 0 rate 1000: tax/ticket 2 -- status 201 got {"s":45,"f":0,"t":6,"tot":51,"st":"pending"}
+PASS round price 15 fee 0 rate 1000: tickets carry tax 2 -- status 200
+PASS round price 25 fee 0 rate 1000: tax/ticket 3 -- status 201 got {"s":75,"f":0,"t":9,"tot":84,"st":"pending"}
+PASS round price 25 fee 0 rate 1000: tickets carry tax 3 -- status 200
+PASS round price 2 fee 0 rate 2500: tax/ticket 1 -- status 201 got {"s":6,"f":0,"t":3,"tot":9,"st":"pending"}
+PASS round price 2 fee 0 rate 2500: tickets carry tax 1 -- status 200
+PASS round price 1 fee 1 rate 2500: tax/ticket 1 -- status 201 got {"s":3,"f":3,"t":3,"tot":9,"st":"pending"}
+PASS round price 1 fee 1 rate 2500: tickets carry tax 1 -- status 200
+PASS round price 3 fee 0 rate 2500: tax/ticket 1 -- status 201 got {"s":9,"f":0,"t":3,"tot":12,"st":"pending"}
+PASS round price 3 fee 0 rate 2500: tickets carry tax 1 -- status 200
+PASS round price 1 fee 0 rate 2500: tax/ticket 0 -- status 201 got {"s":3,"f":0,"t":0,"tot":3,"st":"pending"}
+PASS round price 1 fee 0 rate 2500: tickets carry tax 0 -- status 200
+PASS round price 0 fee 2 rate 2500: tax/ticket 1 -- status 201 got {"s":0,"f":6,"t":3,"tot":9,"st":"pending"}
+PASS round price 0 fee 2 rate 2500: tickets carry tax 1 -- status 200
+PASS round price 4999 fee 0 rate 1: tax/ticket 0 -- status 201 got {"s":14997,"f":0,"t":0,"tot":14997,"st":"pending"}
+PASS round price 4999 fee 0 rate 1: tickets carry tax 0 -- status 200
+PASS round price 5000 fee 0 rate 1: tax/ticket 1 -- status 201 got {"s":15000,"f":0,"t":3,"tot":15003,"st":"pending"}
+PASS round price 5000 fee 0 rate 1: tickets carry tax 1 -- status 200
+PASS round price 5001 fee 0 rate 1: tax/ticket 1 -- status 201 got {"s":15003,"f":0,"t":3,"tot":15006,"st":"pending"}
+PASS round price 5001 fee 0 rate 1: tickets carry tax 1 -- status 200
+PASS round price 15000 fee 0 rate 1: tax/ticket 2 -- status 201 got {"s":45000,"f":0,"t":6,"tot":45006,"st":"pending"}
+PASS round price 15000 fee 0 rate 1: tickets carry tax 2 -- status 200
+PASS round price 99999999 fee 1 rate 2500: tax/ticket 25000000 -- status 201 got {"s":299999997,"f":3,"t":75000000,"tot":375000000,"st":"pending"}
+PASS round price 99999999 fee 1 rate 2500: tickets carry tax 25000000 -- status 200
+PASS round price 100000000 fee 99999999 rate 2499: tax/ticket 49980000 -- status 201 got {"s":300000000,"f":299999997,"t":149940000,"tot":749939997,"st":"pending"}
+PASS round price 100000000 fee 99999999 rate 2499: tickets carry tax 49980000 -- status 200
+PASS round price 1 fee 0 rate 0: tax/ticket 0 -- status 201 got {"s":3,"f":0,"t":0,"tot":3,"st":"pending"}
+PASS round price 1 fee 0 rate 0: tickets carry tax 0 -- status 200
+PASS round price 0 fee 0 rate 1300: tax/ticket 0 -- status 201 got {"s":0,"f":0,"t":0,"tot":0,"st":"paid"}
+PASS round price 0 fee 1 rate 1: tax/ticket 0 -- status 201 got {"s":0,"f":3,"t":0,"tot":3,"st":"pending"}
+PASS round price 0 fee 1 rate 1: tickets carry tax 0 -- status 200
+PASS 11,000 tickets in one order is a 4xx -- status 400 in 4 ms
+PASS 1,001 of one type is 400 max_per_order_exceeded -- status 400
+PASS quantity of 400 digits is a 4xx -- status 400
+PASS max order created -- status 201  in 12 ms
+PASS max order total exact (2,500,000,000,000) -- {"s":1000000000000,"f":1000000000000,"t":500000000000,"tot":2500000000000}
+PASS max order paid -- status 200 in 754 ms
+PASS every max ticket: 1e8 + 1e8 + 5e7
+PASS payment entry is the exact max total -- 2500000000000
+PASS refund of 5,000 max tickets -- status 201 amount 750000000000 in 340 ms
+PASS cancel of the max event -- status 200 in 907 ms
+PASS refund entries of the max order exact -- [750000000000,1250000000000]
+PASS summary values non-negative and net = gross - refunded -- {"gross_cents":2501125030210,"refunded_cents":2000000000000,"net_cents":501125030210,"fees_cents":500300000012,"tax_cents":224940042}
+
+FT-S3 limits and numbers: 114 passed, 0 failed
