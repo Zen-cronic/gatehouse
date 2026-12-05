@@ -4,3 +4,8 @@ dist/
 .env.*
 *.log
 .DS_Store
+
+# Tokens written by security/setup-tenants.mjs
+security/.tokens/
+.schemathesis/
+.hypothesis/

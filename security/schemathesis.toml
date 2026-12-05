@@ -1,0 +1,44 @@
+# Schemathesis run for the security pass (docs/TEST-PLAN.md, S1, S2 and S4).
+#
+#   node security/setup-tenants.mjs
+#   uvx schemathesis --config-file security/schemathesis.toml run docs/openapi.yaml --url http://localhost:8187
+#
+# Two tenants are peers: each owns an org with events, ticket types and
+# orders, and neither may read the other's objects. object_level_authorization
+# replays each tenant's successful reads as the other tenant.
+
+[auth.wfc]
+path = "security/.tokens/auth.json"
+peers = ["tenantA", "tenantB"]
+
+[checks]
+not_a_server_error.enabled = true
+status_code_conformance.enabled = true
+content_type_conformance.enabled = true
+response_schema_conformance.enabled = true
+negative_data_rejection.enabled = true
+ignored_auth.enabled = true
+object_level_authorization.enabled = true
+positive_data_acceptance.enabled = false
+missing_required_header.enabled = true
+unsupported_method.enabled = false
+allow_header_conformance.enabled = false
+use_after_free.enabled = true
+ensure_resource_availability.enabled = true
+
+# Logging out would end a tenant's session halfway through the run.
+[[operations]]
+include-path = "/api/auth/logout"
+enabled = false
+
+[generation]
+database = "none"
+
+[reports]
+directory = "reports/security/schemathesis"
+
+[reports.junit]
+enabled = true
+
+[reports.json]
+enabled = true

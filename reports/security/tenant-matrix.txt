@@ -1,0 +1,606 @@
+PASS S1 POST /api/auth/logout as none token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/auth/logout as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/auth/logout as loggedOut token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/me as none token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/me as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/me as loggedOut token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/orgs as none token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/orgs as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/orgs as loggedOut token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orgs as none token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orgs as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orgs as loggedOut token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orgs/{orgId} as none token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orgs/{orgId} as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orgs/{orgId} as loggedOut token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orgs/{orgId}/members as none token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orgs/{orgId}/members as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orgs/{orgId}/members as loggedOut token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/orgs/{orgId}/members as none token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/orgs/{orgId}/members as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/orgs/{orgId}/members as loggedOut token -> 401 unauthenticated, nothing changed
+PASS S1 PATCH /api/orgs/{orgId}/members/{userId} as none token -> 401 unauthenticated, nothing changed
+PASS S1 PATCH /api/orgs/{orgId}/members/{userId} as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 PATCH /api/orgs/{orgId}/members/{userId} as loggedOut token -> 401 unauthenticated, nothing changed
+PASS S1 DELETE /api/orgs/{orgId}/members/{userId} as none token -> 401 unauthenticated, nothing changed
+PASS S1 DELETE /api/orgs/{orgId}/members/{userId} as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 DELETE /api/orgs/{orgId}/members/{userId} as loggedOut token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/orgs/{orgId}/events as none token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/orgs/{orgId}/events as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/orgs/{orgId}/events as loggedOut token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orgs/{orgId}/events as none token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orgs/{orgId}/events as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orgs/{orgId}/events as loggedOut token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orgs/{orgId}/events/{eventId} as none token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orgs/{orgId}/events/{eventId} as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orgs/{orgId}/events/{eventId} as loggedOut token -> 401 unauthenticated, nothing changed
+PASS S1 PATCH /api/orgs/{orgId}/events/{eventId} as none token -> 401 unauthenticated, nothing changed
+PASS S1 PATCH /api/orgs/{orgId}/events/{eventId} as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 PATCH /api/orgs/{orgId}/events/{eventId} as loggedOut token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/orgs/{orgId}/events/{eventId}/publish as none token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/orgs/{orgId}/events/{eventId}/publish as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/orgs/{orgId}/events/{eventId}/publish as loggedOut token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/orgs/{orgId}/events/{eventId}/cancel as none token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/orgs/{orgId}/events/{eventId}/cancel as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/orgs/{orgId}/events/{eventId}/cancel as loggedOut token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/orgs/{orgId}/events/{eventId}/ticket-types as none token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/orgs/{orgId}/events/{eventId}/ticket-types as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/orgs/{orgId}/events/{eventId}/ticket-types as loggedOut token -> 401 unauthenticated, nothing changed
+PASS S1 PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId} as none token -> 401 unauthenticated, nothing changed
+PASS S1 PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId} as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId} as loggedOut token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orgs/{orgId}/orders as none token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orgs/{orgId}/orders as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orgs/{orgId}/orders as loggedOut token -> 401 unauthenticated, nothing changed
+SKIP -- POST /api/orgs/{orgId}/orders/{orderId}/refunds: answers 404 not_found to its owner too (not built yet)
+SKIP -- GET /api/orgs/{orgId}/ledger: answers 404 not_found to its owner too (not built yet)
+PASS S1 POST /api/orgs/{orgId}/events/{eventId}/check-in as none token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/orgs/{orgId}/events/{eventId}/check-in as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/orgs/{orgId}/events/{eventId}/check-in as loggedOut token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orgs/{orgId}/events/{eventId}/attendees as none token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orgs/{orgId}/events/{eventId}/attendees as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orgs/{orgId}/events/{eventId}/attendees as loggedOut token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/orgs/{orgId}/events/{eventId}/attendees/import as none token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/orgs/{orgId}/events/{eventId}/attendees/import as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/orgs/{orgId}/events/{eventId}/attendees/import as loggedOut token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orgs/{orgId}/events/{eventId}/attendees.csv as none token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orgs/{orgId}/events/{eventId}/attendees.csv as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orgs/{orgId}/events/{eventId}/attendees.csv as loggedOut token -> 401 unauthenticated, nothing changed
+PASS S1 PUT /api/orgs/{orgId}/events/{eventId}/cover as none token -> 401 unauthenticated, nothing changed
+PASS S1 PUT /api/orgs/{orgId}/events/{eventId}/cover as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 PUT /api/orgs/{orgId}/events/{eventId}/cover as loggedOut token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/orgs/{orgId}/webhooks as none token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/orgs/{orgId}/webhooks as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/orgs/{orgId}/webhooks as loggedOut token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orgs/{orgId}/webhooks as none token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orgs/{orgId}/webhooks as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orgs/{orgId}/webhooks as loggedOut token -> 401 unauthenticated, nothing changed
+PASS S1 DELETE /api/orgs/{orgId}/webhooks/{webhookId} as none token -> 401 unauthenticated, nothing changed
+PASS S1 DELETE /api/orgs/{orgId}/webhooks/{webhookId} as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 DELETE /api/orgs/{orgId}/webhooks/{webhookId} as loggedOut token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orgs/{orgId}/webhooks/{webhookId}/deliveries as none token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orgs/{orgId}/webhooks/{webhookId}/deliveries as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orgs/{orgId}/webhooks/{webhookId}/deliveries as loggedOut token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/events/{eventId}/orders as none token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/events/{eventId}/orders as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/events/{eventId}/orders as loggedOut token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/orders/{orderId}/pay as none token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/orders/{orderId}/pay as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/orders/{orderId}/pay as loggedOut token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/orders/{orderId}/cancel as none token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/orders/{orderId}/cancel as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 POST /api/orders/{orderId}/cancel as loggedOut token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orders/{orderId} as none token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orders/{orderId} as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/orders/{orderId} as loggedOut token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/me/orders as none token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/me/orders as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/me/orders as loggedOut token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/me/tickets as none token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/me/tickets as malformed token -> 401 unauthenticated, nothing changed
+PASS S1 GET /api/me/tickets as loggedOut token -> 401 unauthenticated, nothing changed
+SKIP -- POST /api/events/{eventId}/ticket-types/{ttId}/waitlist: answers 404 not_found to its owner too (not built yet)
+SKIP -- DELETE /api/events/{eventId}/ticket-types/{ttId}/waitlist: answers 404 not_found to its owner too (not built yet)
+SKIP -- GET /api/events/{eventId}/ticket-types/{ttId}/waitlist/me: answers 404 not_found to its owner too (not built yet)
+PASS S1 GET /api/orgs/{orgId} as outsider (non-member) -> 404 not_found, nothing changed
+PASS S1 GET /api/orgs/{orgId}/members as outsider (non-member) -> 404 not_found, nothing changed
+PASS S1 POST /api/orgs/{orgId}/members as outsider (non-member) -> 404 not_found, nothing changed
+PASS S1 POST /api/orgs/{orgId}/members as staffA (owner-only route) -> 403 forbidden, nothing changed
+PASS S1 PATCH /api/orgs/{orgId}/members/{userId} as outsider (non-member) -> 404 not_found, nothing changed
+PASS S1 PATCH /api/orgs/{orgId}/members/{userId} as staffA (owner-only route) -> 403 forbidden, nothing changed
+PASS S1 DELETE /api/orgs/{orgId}/members/{userId} as outsider (non-member) -> 404 not_found, nothing changed
+PASS S1 DELETE /api/orgs/{orgId}/members/{userId} as staffA (owner-only route) -> 403 forbidden, nothing changed
+PASS S1 POST /api/orgs/{orgId}/events as outsider (non-member) -> 404 not_found, nothing changed
+PASS S1 GET /api/orgs/{orgId}/events as outsider (non-member) -> 404 not_found, nothing changed
+PASS S1 GET /api/orgs/{orgId}/events/{eventId} as outsider (non-member) -> 404 not_found, nothing changed
+PASS S1 PATCH /api/orgs/{orgId}/events/{eventId} as outsider (non-member) -> 404 not_found, nothing changed
+PASS S1 POST /api/orgs/{orgId}/events/{eventId}/publish as outsider (non-member) -> 404 not_found, nothing changed
+PASS S1 POST /api/orgs/{orgId}/events/{eventId}/cancel as outsider (non-member) -> 404 not_found, nothing changed
+PASS S1 POST /api/orgs/{orgId}/events/{eventId}/cancel as staffA (owner-only route) -> 403 forbidden, nothing changed
+PASS S1 POST /api/orgs/{orgId}/events/{eventId}/ticket-types as outsider (non-member) -> 404 not_found, nothing changed
+PASS S1 PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId} as outsider (non-member) -> 404 not_found, nothing changed
+PASS S1 GET /api/orgs/{orgId}/orders as outsider (non-member) -> 404 not_found, nothing changed
+PASS S1 POST /api/orgs/{orgId}/events/{eventId}/check-in as outsider (non-member) -> 404 not_found, nothing changed
+PASS S1 GET /api/orgs/{orgId}/events/{eventId}/attendees as outsider (non-member) -> 404 not_found, nothing changed
+PASS S1 POST /api/orgs/{orgId}/events/{eventId}/attendees/import as outsider (non-member) -> 404 not_found, nothing changed
+PASS S1 GET /api/orgs/{orgId}/events/{eventId}/attendees.csv as outsider (non-member) -> 404 not_found, nothing changed
+PASS S1 PUT /api/orgs/{orgId}/events/{eventId}/cover as outsider (non-member) -> 404 not_found, nothing changed
+PASS S1 POST /api/orgs/{orgId}/webhooks as outsider (non-member) -> 404 not_found, nothing changed
+PASS S1 POST /api/orgs/{orgId}/webhooks as staffA (owner-only route) -> 403 forbidden, nothing changed
+PASS S1 GET /api/orgs/{orgId}/webhooks as outsider (non-member) -> 404 not_found, nothing changed
+PASS S1 GET /api/orgs/{orgId}/webhooks as staffA (owner-only route) -> 403 forbidden, nothing changed
+PASS S1 DELETE /api/orgs/{orgId}/webhooks/{webhookId} as outsider (non-member) -> 404 not_found, nothing changed
+PASS S1 DELETE /api/orgs/{orgId}/webhooks/{webhookId} as staffA (owner-only route) -> 403 forbidden, nothing changed
+PASS S1 GET /api/orgs/{orgId}/webhooks/{webhookId}/deliveries as outsider (non-member) -> 404 not_found, nothing changed
+PASS S1 GET /api/orgs/{orgId}/webhooks/{webhookId}/deliveries as staffA (owner-only route) -> 403 forbidden, nothing changed
+PASS S1 GET /api/orgs/{orgId} as staffA (allowed) -> 200, nothing changed
+PASS S1 GET /api/orgs/{orgId}/members as staffA (allowed) -> 200, nothing changed
+PASS S1 GET /api/orgs/{orgId}/events as staffA (allowed) -> 200, nothing changed
+PASS S1 GET /api/orgs/{orgId}/events/{eventId} as staffA (allowed) -> 200, nothing changed
+PASS S1 GET /api/orgs/{orgId}/orders as staffA (allowed) -> 200, nothing changed
+PASS S1 GET /api/orgs/{orgId}/events/{eventId}/attendees as staffA (allowed) -> 200, nothing changed
+PASS S1 GET /api/orgs/{orgId}/events/{eventId}/attendees.csv as staffA (allowed) -> 200, nothing changed
+PASS S2 GET /api/orgs/{orgId} as ownerB on A's org -> 404 not_found, nothing changed
+PASS S2 GET /api/orgs/{orgId}/members as ownerB on A's org -> 404 not_found, nothing changed
+PASS S2 POST /api/orgs/{orgId}/members as ownerB on A's org -> 404 not_found, nothing changed
+PASS S2 PATCH /api/orgs/{orgId}/members/{userId} as ownerB on A's org -> 404 not_found, nothing changed
+PASS S2 DELETE /api/orgs/{orgId}/members/{userId} as ownerB on A's org -> 404 not_found, nothing changed
+PASS S2 POST /api/orgs/{orgId}/events as ownerB on A's org -> 404 not_found, nothing changed
+PASS S2 GET /api/orgs/{orgId}/events as ownerB on A's org -> 404 not_found, nothing changed
+PASS S2 GET /api/orgs/{orgId}/events/{eventId} as ownerB on A's org -> 404 not_found, nothing changed
+PASS S2 PATCH /api/orgs/{orgId}/events/{eventId} as ownerB on A's org -> 404 not_found, nothing changed
+PASS S2 POST /api/orgs/{orgId}/events/{eventId}/publish as ownerB on A's org -> 404 not_found, nothing changed
+PASS S2 POST /api/orgs/{orgId}/events/{eventId}/cancel as ownerB on A's org -> 404 not_found, nothing changed
+PASS S2 POST /api/orgs/{orgId}/events/{eventId}/ticket-types as ownerB on A's org -> 404 not_found, nothing changed
+PASS S2 PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId} as ownerB on A's org -> 404 not_found, nothing changed
+PASS S2 GET /api/orgs/{orgId}/orders as ownerB on A's org -> 404 not_found, nothing changed
+PASS S2 POST /api/orgs/{orgId}/events/{eventId}/check-in as ownerB on A's org -> 404 not_found, nothing changed
+PASS S2 GET /api/orgs/{orgId}/events/{eventId}/attendees as ownerB on A's org -> 404 not_found, nothing changed
+PASS S2 POST /api/orgs/{orgId}/events/{eventId}/attendees/import as ownerB on A's org -> 404 not_found, nothing changed
+PASS S2 GET /api/orgs/{orgId}/events/{eventId}/attendees.csv as ownerB on A's org -> 404 not_found, nothing changed
+PASS S2 PUT /api/orgs/{orgId}/events/{eventId}/cover as ownerB on A's org -> 404 not_found, nothing changed
+PASS S2 POST /api/orgs/{orgId}/webhooks as ownerB on A's org -> 404 not_found, nothing changed
+PASS S2 GET /api/orgs/{orgId}/webhooks as ownerB on A's org -> 404 not_found, nothing changed
+PASS S2 DELETE /api/orgs/{orgId}/webhooks/{webhookId} as ownerB on A's org -> 404 not_found, nothing changed
+PASS S2 GET /api/orgs/{orgId}/webhooks/{webhookId}/deliveries as ownerB on A's org -> 404 not_found, nothing changed
+PASS S2 GET /api/orgs/{B}/events/{eventA} as ownerB -> 404 not_found, nothing changed
+PASS S2 PATCH /api/orgs/{B}/events/{eventA} as ownerB -> 404 not_found, nothing changed
+PASS S2 POST /api/orgs/{B}/events/{draftA}/publish as ownerB -> 404 not_found, nothing changed
+PASS S2 POST /api/orgs/{B}/events/{eventA}/cancel as ownerB -> 404 not_found, nothing changed
+PASS S2 POST /api/orgs/{B}/events/{eventA}/ticket-types as ownerB -> 404 not_found, nothing changed
+PASS S2 PATCH /api/orgs/{B}/events/{eventA}/ticket-types/{ttA} as ownerB -> 404 not_found, nothing changed
+PASS S2 PATCH /api/orgs/{B}/events/{eventB}/ticket-types/{ttA} as ownerB -> 404 not_found, nothing changed
+PASS S2 PATCH /api/orgs/{B}/members/{staffA} as ownerB -> 404 not_found, nothing changed
+PASS S2 DELETE /api/orgs/{B}/members/{ownerA} as ownerB -> 404 not_found, nothing changed
+PASS S2 GET /api/orgs/{B}/events/{eventA}/attendees as ownerB -> 404 not_found, nothing changed
+PASS S2 GET /api/orgs/{B}/events/{eventA}/attendees.csv as ownerB -> 404 not_found, nothing changed
+PASS S2 POST /api/orgs/{B}/events/{eventA}/check-in as ownerB -> 404 not_found, nothing changed
+PASS S2 POST /api/orgs/{B}/events/{eventB}/check-in with A's ticket code as ownerB -> 404 not_found, nothing changed
+PASS S2 POST /api/orgs/{B}/events/{eventA}/attendees/import as ownerB -> 404 not_found, nothing changed
+PASS S2 PUT /api/orgs/{B}/events/{eventA}/cover as ownerB -> 404 not_found, nothing changed
+PASS S2 DELETE /api/orgs/{B}/webhooks/{hookA} as ownerB -> 404 not_found, nothing changed
+PASS S2 GET /api/orgs/{B}/webhooks/{hookA}/deliveries as ownerB -> 404 not_found, nothing changed
+PASS S2 POST /api/orders/{orderId}/pay as ownerB -> 404 not_found, nothing changed
+PASS S2 POST /api/orders/{orderId}/pay as outsider (another buyer) -> 404 not_found, nothing changed
+PASS S1 POST /api/orders/{orderId}/pay as ownerA (member, not buyer) -> 403 forbidden, nothing changed
+PASS S1 POST /api/orders/{orderId}/pay as staffA (member, not buyer) -> 403 forbidden, nothing changed
+PASS S2 POST /api/orders/{orderId}/cancel as ownerB -> 404 not_found, nothing changed
+PASS S2 POST /api/orders/{orderId}/cancel as outsider (another buyer) -> 404 not_found, nothing changed
+PASS S1 POST /api/orders/{orderId}/cancel as ownerA (member, not buyer) -> 403 forbidden, nothing changed
+PASS S1 POST /api/orders/{orderId}/cancel as staffA (member, not buyer) -> 403 forbidden, nothing changed
+PASS S2 GET /api/orders/{orderId} as ownerB -> 404 not_found, nothing changed
+PASS S2 GET /api/orders/{orderId} as outsider (another buyer) -> 404 not_found, nothing changed
+PASS S2 POST /api/events/{eventB}/orders as ownerB naming A's ticket type -> 400 validation_error, nothing changed
+PASS S2 POST /api/events/{draftA}/orders as ownerB (A's draft event) -> 404 not_found, nothing changed
+PASS S2 GET /api/me/orders as outsider lists none of the buyer's orders
+PASS S2 GET /api/orgs as ownerB does not list org A
+PASS S2 GET /api/orgs/{B}/orders lists only B's events' orders
+PASS S2 GET /api/events/{draftA} anonymous (draft) -> 404 not_found, nothing changed
+PASS S2 GET /api/events/{draftA}/cover anonymous (draft) -> 404 not_found, nothing changed
+PASS S2 GET /api/events lists only published events
+PASS S3 POST /api/orgs with extra "role" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs with extra "org_id" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs with extra "user_id" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs with extra "status" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs with extra "price_cents" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs with extra "id" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs with extra "created_at" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/members with extra "org_id" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/members with extra "user_id" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/members with extra "status" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/members with extra "price_cents" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/members with extra "id" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/members with extra "created_at" -> 400 validation_error, nothing changed
+PASS S3 PATCH /api/orgs/{orgId}/members/{userId} with extra "org_id" -> 400 validation_error, nothing changed
+PASS S3 PATCH /api/orgs/{orgId}/members/{userId} with extra "user_id" -> 400 validation_error, nothing changed
+PASS S3 PATCH /api/orgs/{orgId}/members/{userId} with extra "status" -> 400 validation_error, nothing changed
+PASS S3 PATCH /api/orgs/{orgId}/members/{userId} with extra "price_cents" -> 400 validation_error, nothing changed
+PASS S3 PATCH /api/orgs/{orgId}/members/{userId} with extra "id" -> 400 validation_error, nothing changed
+PASS S3 PATCH /api/orgs/{orgId}/members/{userId} with extra "created_at" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/events with extra "role" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/events with extra "org_id" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/events with extra "user_id" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/events with extra "status" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/events with extra "price_cents" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/events with extra "id" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/events with extra "created_at" -> 400 validation_error, nothing changed
+PASS S3 PATCH /api/orgs/{orgId}/events/{eventId} with extra "role" -> 400 validation_error, nothing changed
+PASS S3 PATCH /api/orgs/{orgId}/events/{eventId} with extra "org_id" -> 400 validation_error, nothing changed
+PASS S3 PATCH /api/orgs/{orgId}/events/{eventId} with extra "user_id" -> 400 validation_error, nothing changed
+PASS S3 PATCH /api/orgs/{orgId}/events/{eventId} with extra "status" -> 400 validation_error, nothing changed
+PASS S3 PATCH /api/orgs/{orgId}/events/{eventId} with extra "price_cents" -> 400 validation_error, nothing changed
+PASS S3 PATCH /api/orgs/{orgId}/events/{eventId} with extra "id" -> 400 validation_error, nothing changed
+PASS S3 PATCH /api/orgs/{orgId}/events/{eventId} with extra "created_at" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with extra "role" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with extra "org_id" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with extra "user_id" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with extra "status" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with extra "id" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with extra "created_at" -> 400 validation_error, nothing changed
+PASS S3 PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId} with extra "role" -> 400 validation_error, nothing changed
+PASS S3 PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId} with extra "org_id" -> 400 validation_error, nothing changed
+PASS S3 PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId} with extra "user_id" -> 400 validation_error, nothing changed
+PASS S3 PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId} with extra "status" -> 400 validation_error, nothing changed
+PASS S3 PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId} with extra "id" -> 400 validation_error, nothing changed
+PASS S3 PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId} with extra "created_at" -> 400 validation_error, nothing changed
+PASS S3 POST /api/events/{eventId}/orders with extra "role" -> 400 validation_error, nothing changed
+PASS S3 POST /api/events/{eventId}/orders with extra "org_id" -> 400 validation_error, nothing changed
+PASS S3 POST /api/events/{eventId}/orders with extra "user_id" -> 400 validation_error, nothing changed
+PASS S3 POST /api/events/{eventId}/orders with extra "status" -> 400 validation_error, nothing changed
+PASS S3 POST /api/events/{eventId}/orders with extra "price_cents" -> 400 validation_error, nothing changed
+PASS S3 POST /api/events/{eventId}/orders with extra "id" -> 400 validation_error, nothing changed
+PASS S3 POST /api/events/{eventId}/orders with extra "created_at" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orders/{orderId}/pay with extra "role" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orders/{orderId}/pay with extra "org_id" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orders/{orderId}/pay with extra "user_id" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orders/{orderId}/pay with extra "status" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orders/{orderId}/pay with extra "price_cents" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orders/{orderId}/pay with extra "id" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orders/{orderId}/pay with extra "created_at" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/events/{eventId}/check-in with extra "role" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/events/{eventId}/check-in with extra "org_id" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/events/{eventId}/check-in with extra "user_id" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/events/{eventId}/check-in with extra "status" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/events/{eventId}/check-in with extra "price_cents" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/events/{eventId}/check-in with extra "id" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/events/{eventId}/check-in with extra "created_at" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/webhooks with extra "role" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/webhooks with extra "org_id" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/webhooks with extra "user_id" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/webhooks with extra "status" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/webhooks with extra "price_cents" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/webhooks with extra "id" -> 400 validation_error, nothing changed
+PASS S3 POST /api/orgs/{orgId}/webhooks with extra "created_at" -> 400 validation_error, nothing changed
+PASS S3 POST /api/events/{eventId}/orders with "price_cents" inside an item -> 400 validation_error, nothing changed
+PASS S3 POST /api/events/{eventId}/orders with "unit_price_cents" inside an item -> 400 validation_error, nothing changed
+PASS S3 POST /api/events/{eventId}/orders with "status" inside an item -> 400 validation_error, nothing changed
+PASS S3 POST /api/auth/register with extra "role" -> 400 validation_error
+PASS S3 register with extra "role" created no account (the address was still free)
+PASS S3 POST /api/auth/register with extra "org_id" -> 400 validation_error
+PASS S3 register with extra "org_id" created no account (the address was still free)
+PASS S3 POST /api/auth/register with extra "user_id" -> 400 validation_error
+PASS S3 register with extra "user_id" created no account (the address was still free)
+PASS S3 POST /api/auth/register with extra "status" -> 400 validation_error
+PASS S3 register with extra "status" created no account (the address was still free)
+PASS S3 POST /api/auth/register with extra "price_cents" -> 400 validation_error
+PASS S3 register with extra "price_cents" created no account (the address was still free)
+PASS S3 POST /api/auth/register with extra "id" -> 400 validation_error
+PASS S3 register with extra "id" created no account (the address was still free)
+PASS S3 POST /api/auth/register with extra "created_at" -> 400 validation_error
+PASS S3 register with extra "created_at" created no account (the address was still free)
+PASS S4 POST /api/auth/register with broken JSON -> 400 validation_error, nothing changed
+PASS S4 POST /api/auth/register with a JSON array -> 400 validation_error, nothing changed
+PASS S4 POST /api/auth/register with a JSON string -> 400 validation_error, nothing changed
+PASS S4 POST /api/auth/register with no Content-Type -> 400 validation_error, nothing changed
+PASS S4 POST /api/auth/register with text/plain -> 400 validation_error, nothing changed
+PASS S4 POST /api/auth/register with deep nesting -> 400 validation_error, nothing changed
+PASS S4 POST /api/auth/register with invalid UTF-8 -> 400 validation_error, nothing changed
+PASS S4 POST /api/auth/register with a body over 1 MB -> 413 payload_too_large, nothing changed
+PASS S4 POST /api/auth/register with email = an object -> 400 validation_error
+PASS S4 POST /api/auth/register with email = a list -> 400 validation_error
+PASS S4 POST /api/auth/register with email = null -> 400 validation_error
+PASS S4 POST /api/auth/register with email = a huge number -> 400 validation_error
+PASS S4 POST /api/auth/register with email = a NUL byte -> 400 validation_error
+PASS S4 POST /api/auth/register with email = a lone surrogate -> 400 validation_error
+PASS S4 POST /api/auth/register with email = SQL text -> 400 validation_error
+PASS S4 POST /api/auth/register with email = a 300 KB string -> 400 validation_error
+PASS S4 POST /api/auth/register with password = an object -> 400 validation_error
+PASS S4 POST /api/auth/register with password = a list -> 400 validation_error
+PASS S4 POST /api/auth/register with password = null -> 400 validation_error
+PASS S4 POST /api/auth/register with password = a huge number -> 400 validation_error
+PASS S4 POST /api/auth/register with password = a NUL byte -> 400 validation_error
+PASS S4 POST /api/auth/register with password = a lone surrogate -> 400 validation_error
+PASS S4 POST /api/auth/register with password = SQL text -> 201
+PASS S4 POST /api/auth/register with password = a 300 KB string -> 400 validation_error
+PASS S4 POST /api/auth/register with name = an object -> 400 validation_error
+PASS S4 POST /api/auth/register with name = a list -> 400 validation_error
+PASS S4 POST /api/auth/register with name = null -> 400 validation_error
+PASS S4 POST /api/auth/register with name = a huge number -> 400 validation_error
+PASS S4 POST /api/auth/register with name = a NUL byte -> 400 validation_error
+PASS S4 POST /api/auth/register with name = a lone surrogate -> 400 validation_error
+PASS S4 POST /api/auth/register with name = SQL text -> 409 email_taken
+PASS S4 POST /api/auth/register with name = a 300 KB string -> 400 validation_error
+PASS S4 POST /api/auth/login with broken JSON -> 400 validation_error, nothing changed
+PASS S4 POST /api/auth/login with a JSON array -> 400 validation_error, nothing changed
+PASS S4 POST /api/auth/login with a JSON string -> 400 validation_error, nothing changed
+PASS S4 POST /api/auth/login with no Content-Type -> 400 validation_error, nothing changed
+PASS S4 POST /api/auth/login with text/plain -> 400 validation_error, nothing changed
+PASS S4 POST /api/auth/login with deep nesting -> 400 validation_error, nothing changed
+PASS S4 POST /api/auth/login with invalid UTF-8 -> 400 validation_error, nothing changed
+PASS S4 POST /api/auth/login with a body over 1 MB -> 413 payload_too_large, nothing changed
+PASS S4 POST /api/auth/login with email = an object -> 400 validation_error
+PASS S4 POST /api/auth/login with email = a list -> 400 validation_error
+PASS S4 POST /api/auth/login with email = null -> 400 validation_error
+PASS S4 POST /api/auth/login with email = a huge number -> 400 validation_error
+PASS S4 POST /api/auth/login with email = a NUL byte -> 400 validation_error
+PASS S4 POST /api/auth/login with email = a lone surrogate -> 400 validation_error
+PASS S4 POST /api/auth/login with email = SQL text -> 401 unauthenticated
+PASS S4 POST /api/auth/login with email = a 300 KB string -> 400 validation_error
+PASS S4 POST /api/auth/login with password = an object -> 400 validation_error
+PASS S4 POST /api/auth/login with password = a list -> 400 validation_error
+PASS S4 POST /api/auth/login with password = null -> 400 validation_error
+PASS S4 POST /api/auth/login with password = a huge number -> 400 validation_error
+PASS S4 POST /api/auth/login with password = a NUL byte -> 400 validation_error
+PASS S4 POST /api/auth/login with password = a lone surrogate -> 400 validation_error
+PASS S4 POST /api/auth/login with password = SQL text -> 401 unauthenticated
+PASS S4 POST /api/auth/login with password = a 300 KB string -> 400 validation_error
+PASS S4 POST /api/orgs with broken JSON -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs with a JSON array -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs with a JSON string -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs with no Content-Type -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs with text/plain -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs with deep nesting -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs with invalid UTF-8 -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs with a body over 1 MB -> 413 payload_too_large, nothing changed
+PASS S4 POST /api/orgs with name = an object -> 400 validation_error
+PASS S4 POST /api/orgs with name = a list -> 400 validation_error
+PASS S4 POST /api/orgs with name = null -> 400 validation_error
+PASS S4 POST /api/orgs with name = a huge number -> 400 validation_error
+PASS S4 POST /api/orgs with name = a NUL byte -> 400 validation_error
+PASS S4 POST /api/orgs with name = a lone surrogate -> 400 validation_error
+PASS S4 POST /api/orgs with name = SQL text -> 201
+PASS S4 POST /api/orgs with name = a 300 KB string -> 400 validation_error
+PASS S4 POST /api/orgs with slug = an object -> 400 validation_error
+PASS S4 POST /api/orgs with slug = a list -> 400 validation_error
+PASS S4 POST /api/orgs with slug = null -> 400 validation_error
+PASS S4 POST /api/orgs with slug = a huge number -> 400 validation_error
+PASS S4 POST /api/orgs with slug = a NUL byte -> 400 validation_error
+PASS S4 POST /api/orgs with slug = a lone surrogate -> 400 validation_error
+PASS S4 POST /api/orgs with slug = SQL text -> 400 validation_error
+PASS S4 POST /api/orgs with slug = a 300 KB string -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/members with broken JSON -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/members with a JSON array -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/members with a JSON string -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/members with no Content-Type -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/members with text/plain -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/members with deep nesting -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/members with invalid UTF-8 -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/members with a body over 1 MB -> 413 payload_too_large, nothing changed
+PASS S4 POST /api/orgs/{orgId}/members with email = an object -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/members with email = a list -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/members with email = null -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/members with email = a huge number -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/members with email = a NUL byte -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/members with email = a lone surrogate -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/members with email = SQL text -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/members with email = a 300 KB string -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/members with role = an object -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/members with role = a list -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/members with role = null -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/members with role = a huge number -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/members with role = a NUL byte -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/members with role = a lone surrogate -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/members with role = SQL text -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/members with role = a 300 KB string -> 400 validation_error
+PASS S4 PATCH /api/orgs/{orgId}/members/{userId} with broken JSON -> 400 validation_error, nothing changed
+PASS S4 PATCH /api/orgs/{orgId}/members/{userId} with a JSON array -> 400 validation_error, nothing changed
+PASS S4 PATCH /api/orgs/{orgId}/members/{userId} with a JSON string -> 400 validation_error, nothing changed
+PASS S4 PATCH /api/orgs/{orgId}/members/{userId} with no Content-Type -> 400 validation_error, nothing changed
+PASS S4 PATCH /api/orgs/{orgId}/members/{userId} with text/plain -> 400 validation_error, nothing changed
+PASS S4 PATCH /api/orgs/{orgId}/members/{userId} with deep nesting -> 400 validation_error, nothing changed
+PASS S4 PATCH /api/orgs/{orgId}/members/{userId} with invalid UTF-8 -> 400 validation_error, nothing changed
+PASS S4 PATCH /api/orgs/{orgId}/members/{userId} with a body over 1 MB -> 413 payload_too_large, nothing changed
+PASS S4 PATCH /api/orgs/{orgId}/members/{userId} with role = an object -> 400 validation_error
+PASS S4 PATCH /api/orgs/{orgId}/members/{userId} with role = a list -> 400 validation_error
+PASS S4 PATCH /api/orgs/{orgId}/members/{userId} with role = null -> 400 validation_error
+PASS S4 PATCH /api/orgs/{orgId}/members/{userId} with role = a huge number -> 400 validation_error
+PASS S4 PATCH /api/orgs/{orgId}/members/{userId} with role = a NUL byte -> 400 validation_error
+PASS S4 PATCH /api/orgs/{orgId}/members/{userId} with role = a lone surrogate -> 400 validation_error
+PASS S4 PATCH /api/orgs/{orgId}/members/{userId} with role = SQL text -> 400 validation_error
+PASS S4 PATCH /api/orgs/{orgId}/members/{userId} with role = a 300 KB string -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with broken JSON -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/events with a JSON array -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/events with a JSON string -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/events with no Content-Type -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/events with text/plain -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/events with deep nesting -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/events with invalid UTF-8 -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/events with a body over 1 MB -> 413 payload_too_large, nothing changed
+PASS S4 POST /api/orgs/{orgId}/events with title = an object -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with title = a list -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with title = null -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with title = a huge number -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with title = a NUL byte -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with title = a lone surrogate -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with title = SQL text -> 201
+PASS S4 POST /api/orgs/{orgId}/events with title = a 300 KB string -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with description = an object -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with description = a list -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with description = null -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with description = a huge number -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with description = a NUL byte -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with description = a lone surrogate -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with description = SQL text -> 201
+PASS S4 POST /api/orgs/{orgId}/events with description = a 300 KB string -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with timezone = an object -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with timezone = a list -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with timezone = null -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with timezone = a huge number -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with timezone = a NUL byte -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with timezone = a lone surrogate -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with timezone = SQL text -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with timezone = a 300 KB string -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with starts_at_local = an object -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with starts_at_local = a list -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with starts_at_local = null -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with starts_at_local = a huge number -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with starts_at_local = a NUL byte -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with starts_at_local = a lone surrogate -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with starts_at_local = SQL text -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with starts_at_local = a 300 KB string -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with ends_at_local = an object -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with ends_at_local = a list -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with ends_at_local = null -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with ends_at_local = a huge number -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with ends_at_local = a NUL byte -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with ends_at_local = a lone surrogate -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with ends_at_local = SQL text -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events with ends_at_local = a 300 KB string -> 400 validation_error
+PASS S4 PATCH /api/orgs/{orgId}/events/{eventId} with broken JSON -> 400 validation_error, nothing changed
+PASS S4 PATCH /api/orgs/{orgId}/events/{eventId} with a JSON array -> 400 validation_error, nothing changed
+PASS S4 PATCH /api/orgs/{orgId}/events/{eventId} with a JSON string -> 400 validation_error, nothing changed
+PASS S4 PATCH /api/orgs/{orgId}/events/{eventId} with no Content-Type -> 400 validation_error, nothing changed
+PASS S4 PATCH /api/orgs/{orgId}/events/{eventId} with text/plain -> 400 validation_error, nothing changed
+PASS S4 PATCH /api/orgs/{orgId}/events/{eventId} with deep nesting -> 400 validation_error, nothing changed
+PASS S4 PATCH /api/orgs/{orgId}/events/{eventId} with invalid UTF-8 -> 400 validation_error, nothing changed
+PASS S4 PATCH /api/orgs/{orgId}/events/{eventId} with a body over 1 MB -> 413 payload_too_large, nothing changed
+PASS S4 PATCH /api/orgs/{orgId}/events/{eventId} with title = an object -> 400 validation_error
+PASS S4 PATCH /api/orgs/{orgId}/events/{eventId} with title = a list -> 400 validation_error
+PASS S4 PATCH /api/orgs/{orgId}/events/{eventId} with title = null -> 400 validation_error
+PASS S4 PATCH /api/orgs/{orgId}/events/{eventId} with title = a huge number -> 400 validation_error
+PASS S4 PATCH /api/orgs/{orgId}/events/{eventId} with title = a NUL byte -> 400 validation_error
+PASS S4 PATCH /api/orgs/{orgId}/events/{eventId} with title = a lone surrogate -> 400 validation_error
+PASS S4 PATCH /api/orgs/{orgId}/events/{eventId} with title = SQL text -> 200
+PASS S4 PATCH /api/orgs/{orgId}/events/{eventId} with title = a 300 KB string -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with broken JSON -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with a JSON array -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with a JSON string -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with no Content-Type -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with text/plain -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with deep nesting -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with invalid UTF-8 -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with a body over 1 MB -> 413 payload_too_large, nothing changed
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with name = an object -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with name = a list -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with name = null -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with name = a huge number -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with name = a NUL byte -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with name = a lone surrogate -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with name = SQL text -> 201
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with name = a 300 KB string -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with price_cents = an object -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with price_cents = a list -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with price_cents = null -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with price_cents = a huge number -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with price_cents = a NUL byte -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with price_cents = a lone surrogate -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with price_cents = SQL text -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with price_cents = a 300 KB string -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with quantity = an object -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with quantity = a list -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with quantity = null -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with quantity = a huge number -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with quantity = a NUL byte -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with quantity = a lone surrogate -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with quantity = SQL text -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/ticket-types with quantity = a 300 KB string -> 400 validation_error
+PASS S4 PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId} with broken JSON -> 400 validation_error, nothing changed
+PASS S4 PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId} with a JSON array -> 400 validation_error, nothing changed
+PASS S4 PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId} with a JSON string -> 400 validation_error, nothing changed
+PASS S4 PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId} with no Content-Type -> 400 validation_error, nothing changed
+PASS S4 PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId} with text/plain -> 400 validation_error, nothing changed
+PASS S4 PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId} with deep nesting -> 400 validation_error, nothing changed
+PASS S4 PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId} with invalid UTF-8 -> 400 validation_error, nothing changed
+PASS S4 PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId} with a body over 1 MB -> 413 payload_too_large, nothing changed
+PASS S4 PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId} with price_cents = an object -> 400 validation_error
+PASS S4 PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId} with price_cents = a list -> 400 validation_error
+PASS S4 PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId} with price_cents = null -> 400 validation_error
+PASS S4 PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId} with price_cents = a huge number -> 400 validation_error
+PASS S4 PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId} with price_cents = a NUL byte -> 400 validation_error
+PASS S4 PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId} with price_cents = a lone surrogate -> 400 validation_error
+PASS S4 PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId} with price_cents = SQL text -> 400 validation_error
+PASS S4 PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId} with price_cents = a 300 KB string -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/check-in with broken JSON -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/check-in with a JSON array -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/check-in with a JSON string -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/check-in with no Content-Type -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/check-in with text/plain -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/check-in with deep nesting -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/check-in with invalid UTF-8 -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/check-in with a body over 1 MB -> 413 payload_too_large, nothing changed
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/check-in with code = an object -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/check-in with code = a list -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/check-in with code = null -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/check-in with code = a huge number -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/check-in with code = a NUL byte -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/check-in with code = a lone surrogate -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/check-in with code = SQL text -> 404 not_found
+PASS S4 POST /api/orgs/{orgId}/events/{eventId}/check-in with code = a 300 KB string -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/webhooks with broken JSON -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/webhooks with a JSON array -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/webhooks with a JSON string -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/webhooks with no Content-Type -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/webhooks with text/plain -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/webhooks with deep nesting -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/webhooks with invalid UTF-8 -> 400 validation_error, nothing changed
+PASS S4 POST /api/orgs/{orgId}/webhooks with a body over 1 MB -> 413 payload_too_large, nothing changed
+PASS S4 POST /api/orgs/{orgId}/webhooks with url = an object -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/webhooks with url = a list -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/webhooks with url = null -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/webhooks with url = a huge number -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/webhooks with url = a NUL byte -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/webhooks with url = a lone surrogate -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/webhooks with url = SQL text -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/webhooks with url = a 300 KB string -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/webhooks with events = an object -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/webhooks with events = a list -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/webhooks with events = null -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/webhooks with events = a huge number -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/webhooks with events = a NUL byte -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/webhooks with events = a lone surrogate -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/webhooks with events = SQL text -> 400 validation_error
+PASS S4 POST /api/orgs/{orgId}/webhooks with events = a 300 KB string -> 400 validation_error
+PASS S4 POST /api/events/{eventId}/orders with broken JSON -> 400 validation_error, nothing changed
+PASS S4 POST /api/events/{eventId}/orders with a JSON array -> 400 validation_error, nothing changed
+PASS S4 POST /api/events/{eventId}/orders with a JSON string -> 400 validation_error, nothing changed
+PASS S4 POST /api/events/{eventId}/orders with no Content-Type -> 400 validation_error, nothing changed
+PASS S4 POST /api/events/{eventId}/orders with text/plain -> 400 validation_error, nothing changed
+PASS S4 POST /api/events/{eventId}/orders with deep nesting -> 400 validation_error, nothing changed
+PASS S4 POST /api/events/{eventId}/orders with invalid UTF-8 -> 400 validation_error, nothing changed
+PASS S4 POST /api/events/{eventId}/orders with a body over 1 MB -> 413 payload_too_large, nothing changed
+PASS S4 POST /api/events/{eventId}/orders with items = an object -> 400 validation_error
+PASS S4 POST /api/events/{eventId}/orders with items = a list -> 400 validation_error
+PASS S4 POST /api/events/{eventId}/orders with items = null -> 400 validation_error
+PASS S4 POST /api/events/{eventId}/orders with items = a huge number -> 400 validation_error
+PASS S4 POST /api/events/{eventId}/orders with items = a NUL byte -> 400 validation_error
+PASS S4 POST /api/events/{eventId}/orders with items = a lone surrogate -> 400 validation_error
+PASS S4 POST /api/events/{eventId}/orders with items = SQL text -> 400 validation_error
+PASS S4 POST /api/events/{eventId}/orders with items = a 300 KB string -> 400 validation_error
+PASS S4 POST /api/orders/{orderId}/pay with broken JSON -> 400 validation_error, nothing changed
+PASS S4 POST /api/orders/{orderId}/pay with a JSON array -> 400 validation_error, nothing changed
+PASS S4 POST /api/orders/{orderId}/pay with a JSON string -> 400 validation_error, nothing changed
+PASS S4 POST /api/orders/{orderId}/pay with no Content-Type -> 400 validation_error, nothing changed
+PASS S4 POST /api/orders/{orderId}/pay with text/plain -> 400 validation_error, nothing changed
+PASS S4 POST /api/orders/{orderId}/pay with deep nesting -> 400 validation_error, nothing changed
+PASS S4 POST /api/orders/{orderId}/pay with invalid UTF-8 -> 400 validation_error, nothing changed
+PASS S4 POST /api/orders/{orderId}/pay with a body over 1 MB -> 413 payload_too_large, nothing changed
+PASS S4 POST /api/orders/{orderId}/pay with card_number = an object -> 400 invalid_card
+PASS S4 POST /api/orders/{orderId}/pay with card_number = a list -> 400 invalid_card
+PASS S4 POST /api/orders/{orderId}/pay with card_number = null -> 400 invalid_card
+PASS S4 POST /api/orders/{orderId}/pay with card_number = a huge number -> 400 invalid_card
+PASS S4 GET an id with SQL text as ownerB -> 404 not_found, nothing changed
+PASS S4 GET an id that is not a UUID as ownerB -> 404 not_found, nothing changed
+PASS S4 GET an upper-case UUID of a foreign org as ownerB -> 404 not_found, nothing changed
+PASS S4 GET a percent-encoded NUL as ownerB -> 404 not_found, nothing changed
+PASS S4 GET /api/orgs/{A}/events?limit=0 as ownerA -> 400 validation_error, nothing changed
+PASS S4 GET /api/orgs/{A}/events?limit=-1 as ownerA -> 400 validation_error, nothing changed
+PASS S4 GET /api/orgs/{A}/events?limit=abc as ownerA -> 400 validation_error, nothing changed
+PASS S4 GET /api/orgs/{A}/events?limit=1.5 as ownerA -> 400 validation_error, nothing changed
+PASS S4 GET /api/orgs/{A}/events?a forged cursor as ownerA -> 400 validation_error, nothing changed
+PASS S4 GET /api/orgs/{A}/events?two limits as ownerA -> 400 validation_error, nothing changed
+PASS S4 GET attendees?q with LIKE wildcards -> 200, nothing changed
+PASS S4 GET attendees?q with SQL text -> 200, nothing changed
+PASS S4 GET attendees?q of 5,000 characters -> 400 validation_error, nothing changed
+PASS S4 GET attendees?q=% matches no name literally containing %
+
+599 passed, 0 failed, 5 routes skipped (not built) on http://localhost:8187

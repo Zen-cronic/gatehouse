@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites errors="0" failures="1" skipped="0" tests="44" time="1122.064535">
+  <testsuite name="schemathesis" hostname="Kaungs-MacBook-Pro.local" errors="0" failures="1" skipped="0" tests="44" time="1122.064535">
+    <testcase name="POST /api/auth/login" time="65.117350" />
+    <testcase name="POST /api/auth/register" time="7.185658" />
+    <testcase name="POST /api/orgs" time="3.690164" />
+    <testcase name="GET /api/events" time="3.668938" />
+    <testcase name="GET /api/health" time="0.140489" />
+    <testcase name="GET /api/me" time="2.852380" />
+    <testcase name="GET /api/me/orders" time="3.367058" />
+    <testcase name="GET /api/me/tickets" time="2.635031" />
+    <testcase name="GET /api/orgs" time="2.382955" />
+    <testcase name="GET /api/orgs/{orgId}" time="1.434347" />
+    <testcase name="POST /api/orgs/{orgId}/members" time="6.419104" />
+    <testcase name="POST /api/orgs/{orgId}/webhooks" time="13.370558" />
+    <testcase name="GET /api/orgs/{orgId}/events" time="5.935213" />
+    <testcase name="GET /api/orgs/{orgId}/ledger" time="17.568940" />
+    <testcase name="GET /api/orgs/{orgId}/members" time="4.691994" />
+    <testcase name="GET /api/orgs/{orgId}/orders" time="5.194115" />
+    <testcase name="GET /api/orgs/{orgId}/webhooks" time="3.846784" />
+    <testcase name="POST /api/orgs/{orgId}/events" time="6.512690" />
+    <testcase name="GET /api/orgs/{orgId}/webhooks/{webhookId}/deliveries" time="5.106704" />
+    <testcase name="PATCH /api/orgs/{orgId}/members/{userId}" time="5.597747" />
+    <testcase name="DELETE /api/orgs/{orgId}/webhooks/{webhookId}" time="5.177054" />
+    <testcase name="DELETE /api/orgs/{orgId}/members/{userId}" time="2.296914" />
+    <testcase name="POST /api/events/{eventId}/orders" time="8.847293" />
+    <testcase name="POST /api/events/{eventId}/ticket-types/{ttId}/waitlist" time="60.047607" />
+    <testcase name="POST /api/orders/{orderId}/cancel" time="8.128751" />
+    <testcase name="POST /api/orgs/{orgId}/events/{eventId}/attendees/import" time="69.905654" />
+    <testcase name="POST /api/orgs/{orgId}/events/{eventId}/check-in" time="12.147562" />
+    <testcase name="POST /api/orgs/{orgId}/events/{eventId}/publish" time="8.225501" />
+    <testcase name="POST /api/orgs/{orgId}/events/{eventId}/ticket-types" time="8.422724" />
+    <testcase name="POST /api/orgs/{orgId}/orders/{orderId}/refunds" time="69.581384" />
+    <testcase name="PUT /api/orgs/{orgId}/events/{eventId}/cover" time="72.889327" />
+    <testcase name="GET /api/events/{eventId}" time="6.768799" />
+    <testcase name="GET /api/events/{eventId}/cover" time="65.065042" />
+    <testcase name="GET /api/events/{eventId}/ticket-types/{ttId}/waitlist/me" time="62.774431" />
+    <testcase name="GET /api/orders/{orderId}" time="6.365699" />
+    <testcase name="GET /api/orgs/{orgId}/events/{eventId}" time="5.098456" />
+    <testcase name="GET /api/orgs/{orgId}/events/{eventId}/attendees" time="9.203086" />
+    <testcase name="GET /api/orgs/{orgId}/events/{eventId}/attendees.csv" time="7.845389" />
+    <testcase name="PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId}" time="8.532440" />
+    <testcase name="DELETE /api/events/{eventId}/ticket-types/{ttId}/waitlist" time="20.878183" />
+    <testcase name="POST /api/orgs/{orgId}/events/{eventId}/cancel" time="66.983461" />
+    <testcase name="POST /api/orders/{orderId}/pay" time="64.996020" />
+    <testcase name="PATCH /api/orgs/{orgId}/events/{eventId}" time="8.252022" />
+    <testcase name="Stateful tests" time="296.913518">
+      <failure type="failure" message="ST302">1. Test Case ID: V1Z9os
+
+- ST302 Created resource not found
+
+    The API returned `404 Not Found` for a resource that was just created.
+
+    Created with      : `POST /api/orgs/{orgId}/events`
+    Not available with: `POST /api/orgs/{orgId}/events/{eventId}/cancel`
+
+[404] Not Found:
+
+    `{"error":{"code":"not_found","message":"Not found"}}`
+
+Identity: tenantB (reproduce with --auth-wfc-user tenantB)
+
+Reproduce with:
+
+    curl -X POST -H 'Authorization: [Filtered]' -H 'Content-Type: application/json' -d '{"timezone": "America/Toronto", "ends_at_local": "2027-01-04T22:00", "title": "\ud960\udf68\u0006\ud976\udfa7\ud91f\ude91\ud98f\udcee", "starts_at_local": "2027-01-04T19:00"}' http://localhost:8187/api/orgs/b9f39726-317c-4c30-ae78-43a2bdd981b7/events
+    curl -X POST -H 'Authorization: [Filtered]' http://localhost:8187/api/orgs/b9f39726-317c-4c30-ae78-43a2bdd981b7/events/34307358-a652-4d9d-b688-8735dc47f409/cancel</failure>
+    </testcase>
+  </testsuite>
+</testsuites>
