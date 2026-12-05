@@ -521,9 +521,9 @@ Released stock always goes through `releaseStock`, which calls `promoteWaitlist`
 
 The body schema refuses a `ticket_ids` that is missing, not a list of strings, empty or names an id twice (400) before anything is read. Then one transaction, in this order:
 
-1. The caller's membership row is read again with a shared lock: still an owner, or 404 or 403. A removal running at the same time is either seen or waits.
+1. `lockAccess` reads the caller's membership and teams again and locks them: no longer a member is 404. A removal or a team change running at the same time is either seen or waits.
 2. `claimIdempotencyKey` (operation `refund`). The fingerprint is the route with its ids plus the sorted ticket ids. A replay returns the stored response at once.
-3. Locks, in the orders module's order: `lockEvent` (shared), `lockTicketTypes` for every ticket type of the order (ascending id), `lockOrder`. Everything after this is read under those locks.
+3. `lockEvent` (shared), then the event's `team_id` is read under that lock: the caller must still see the event (`canSee`, 404) and be an owner or lead it (`mayHandleMoney`, 403). A replay is answered only after this. Then the rest of the locks, in the orders module's order: `lockTicketTypes` for every ticket type of the order (ascending id), `lockOrder`. Everything after this is read under those locks.
 4. The checks of D31 that need the order: its state, tickets that are not part of the order, the key used for another request, then the tickets one by one (`SELECT ... FOR UPDATE`, so a check-in running now is either seen or waits).
 5. The work: a `refunds` row; `voidTickets`; the order's status through `transitionOrder` (`refunded` when no ticket is left that is not void, otherwise `partially_refunded`); `releaseStock(..., from: 'sold')` per ticket type, which serves the waitlist first; one `refund` ledger entry; `order.refunded` with `{order, refund}`; `storeIdempotentResponse`.
 
@@ -535,9 +535,15 @@ A failure anywhere rolls all of it back, the key included.
 
 Money is whole cents throughout: `sumCents` adds safe integers and throws on anything else, and SQL sums are `SUM(...)::bigint`.
 
+### Who may refund
+
+An owner, or a caller who leads the order's event (Addendum A). The route's `load` reads the order with its event's `team_id` and answers 404 when the caller's teams do not let them see the event; `authorize` answers 403 unless `mayHandleMoney`. Both run before the body is read, and both are repeated in the transaction (step 3 above). All of it comes from `src/shared/access.ts`.
+
 ### The ledger route
 
-`GET /api/orgs/:orgId/ledger` (owners) runs one statement: a `totals` CTE (`SUM(amount_cents) FILTER (WHERE type = ...)` over the whole org, answered from the index on `(org_id, type)` that carries the amount) joined to a `page` CTE (`seq > cursor ORDER BY seq LIMIT n + 1`). The page and the summary therefore come from one snapshot, on every page, and `net_cents` is computed in the same statement. Nothing stores a running total. The statement also reads the caller's membership row, and both CTEs return nothing unless it says owner: a caller removed or demoted after the route's role check gets 404 or 403 and no figures. An entry's `created_at` is the moment it is written (`clock_timestamp()`, migration 0301), so it never goes backwards along the `seq` order the list uses.
+`GET /api/orgs/:orgId/ledger` is for an owner or a lead of at least one team (other staff: 403 in `authorize`). For an owner it runs one statement: a `totals` CTE (`SUM(amount_cents) FILTER (WHERE type = ...)` over the whole org, answered from the index on `(org_id, type)` that carries the amount) joined to a `page` CTE (`seq > cursor ORDER BY seq LIMIT n + 1`). The page and the summary therefore come from one snapshot, on every page, and `net_cents` is computed in the same statement. Nothing stores a running total. The statement also reads the caller's membership row, and both CTEs return nothing unless it says owner: a caller removed or demoted after the route's role check gets 404 or 403 and no figures. An entry's `created_at` is the moment it is written (`clock_timestamp()`, migration 0301), so it never goes backwards along the `seq` order the list uses.
+
+A lead gets the entries of the events they lead, and a summary of exactly those. The lead statement has the same two CTEs with `ledger_entries` joined to `orders` and `events`, filtered by the seam's `ledEventsSql` on `events.team_id`: the filter sits before the `LIMIT` and under the totals. It runs in a repeatable-read transaction after the caller's membership (404 when gone) and teams (403 when they lead nothing) have been read in that same snapshot. The page walks `ledger_entries (org_id, seq)` and reaches the order and the event by primary key. An owner whom the owner statement finds demoted is answered through this path too.
 
 ### The waitlist routes
 
