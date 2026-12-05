@@ -220,7 +220,7 @@ The spec names structure, readability, the repository's own tests, `README.md`, 
 | `HARNESS.md` | describes your agent setup and where your harness files live in the repo. Include those files | `HARNESS.md` "Where the harness lives", "Agents and models"; `harness/`, `.claude/` | "Steering summary" and "Checkpoint history" still say "To be written" / "To be filled" |
 | `DECISIONS.md` | lists the judgment calls you made where the spec was silent | `DECISIONS.md` sections A to D, 88 ids | Reserved seats calls are on the branch only |
 | Your own tests | (scored by the spec, no form given) | `tests/` 217 test files, `docs/trace/` 11 files, `README.md` "Where the tests are" | — |
-| Structure | (scored by the spec, no form given) | `docs/ARCHITECTURE.md` "Layout", `README.md` "Repository map" | — |
+| Structure | (scored by the spec, no form given) | `docs/ARCHITECTURE.md` "Layout", `docs/README.md` "Repository layout" | — |
 
 Per part: the docs each part appears in. Diagrams are the numbered sections of `docs/ARCHITECTURE.md` "The system in diagrams".
 

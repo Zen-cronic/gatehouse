@@ -2,7 +2,7 @@
 
 The index of this folder: what each document is for, in reading order, and the code or tests it describes. The repository's own index is [`README.md`](../README.md); the judgment calls are in [`DECISIONS.md`](../DECISIONS.md) and how the repo was built is in [`HARNESS.md`](../HARNESS.md).
 
-## Read in this order
+## Reading order
 
 | Document | What it is for | Describes |
 |---|---|---|
@@ -13,7 +13,7 @@ The index of this folder: what each document is for, in reading order, and the c
 | [`OBSERVABILITY.md`](OBSERVABILITY.md) | What the service logs, what it never logs, health, and what production would add | `src/http/app.ts`, `src/shared/safe-error.ts` |
 | [`COVERAGE.md`](COVERAGE.md) | Every part of the spec mapped to the harness stage that tested or documented it, by scoring category, with the gaps | the whole repository |
 
-## Module decisions
+## Decisions
 
 The judgment calls each module's builder made below the level of `DECISIONS.md`. Each file names the `DECISIONS.md` ids it follows.
 
@@ -31,9 +31,9 @@ The judgment calls each module's builder made below the level of `DECISIONS.md`.
 | [`decisions/promo.md`](decisions/promo.md) | PR | `src/modules/promo/` |
 | [`decisions/seats.md`](decisions/seats.md) | SE | `src/modules/seats/`, migration `0720` |
 
-## Trace: each spec sentence to the test that checks it
+## Traceability
 
-The Status column in each trace file records the state when the test was written (often `failing`, before the code existed). The current state of every test is the gate's result (`harness/scripts/land.sh`), not that column.
+Each spec sentence, mapped to the test that checks it. The Status column in each trace file records the state when the test was written (often `failing`, before the code existed). The current state of every test is the gate's result (`harness/scripts/land.sh`), not that column.
 
 | Document | Spec part | Tests |
 |---|---|---|
@@ -63,7 +63,7 @@ Load, stress, contract and security results live outside `docs/`, one file per r
 | [`../reports/conformance/`](../reports/conformance/) | 4 conformance rounds (`1410-b087d2a.md` to `1511-9aa95d2.md`): the running API checked sentence by sentence against the spec, by the scripts in `conformance/` (how to run them: the top of `conformance/lib.mjs`) |
 | [`../reports/contract/`](../reports/contract/) | Outside contract and concurrency runs, written by another model from the spec alone: `1420-1fdac72-fees-tax-codex.md` (fees and tax), its scripts in the `codex-fees-tax` folder beside it |
 
-## Latest results by report
+## Reports
 
 From the report files themselves, for the runs up to 14:34. Later runs (`reports/load/1443-40b1549.md` onward, `reports/security/promo-codes.md`, `reports/conformance/`) are not summarised here; the first lines of each report give its result.
 
@@ -101,7 +101,7 @@ Every limit below is recorded in the decision row or report it points to. This i
 - DNS rebinding against webhook delivery is not tested. `../reports/security/1526-7882441-round3.md`
 - The `postgres:17-alpine` image has known vulnerabilities in its own packages. `../reports/security/1526-7882441-round3.md`
 
-## Running the tests in full
+## Testing
 
 **Functional tests** are black-box HTTP tests run with `node:test` against a running stack (`BASE_URL`, default `http://localhost:8080`). This is the command in `package.json` and `.agent-harness.json`:
 
@@ -143,7 +143,7 @@ The static scanners (Semgrep CE, Gitleaks, Trivy 0.77.0 pinned by digest, `npm a
 
 **Who ran what.** See [`HARNESS.md`](../HARNESS.md). Tests are written from the spec by a different model from the one that builds the module. Every landing is reviewed by another model, and each finding is reproduced before it is fixed.
 
-## Tests by folder
+## Test suites
 
 Counted at commit `7d614bd`; the seats landing (`b441b33`) ran 231 of 231 test files green, before the `tests/combined/` journeys were added. The current state of every test is the gate's result (`harness/scripts/land.sh`).
 
@@ -161,7 +161,7 @@ Counted at commit `7d614bd`; the seats landing (`b441b33`) ran 231 of 231 test f
 
 Shared test helpers are in `tests/helpers/`. 243 test files in all.
 
-## Architecture by topic
+## Architecture
 
 Nine diagrams beyond the one in [`README.md`](../README.md) (start-up, the API process, the pipeline, buying a ticket, order states, stock and the waitlist, webhooks, team access and the data model) are in [The system in diagrams](ARCHITECTURE.md#the-system-in-diagrams).
 
@@ -185,7 +185,7 @@ Nine diagrams beyond the one in [`README.md`](../README.md) (start-up, the API p
 | Team access: the one place team rules live | [Team access](ARCHITECTURE.md#team-access-srcsharedaccessts) | `src/shared/access.ts` |
 | Background loops (expiry, waitlist catch-up, cleanup, delivery) | [Background loops](ARCHITECTURE.md#background-loops-srcsharedloopsts) | `src/shared/loops.ts` |
 
-## Settings
+## Configuration
 
 The compose file passes three settings through to the API. The full list, with the database settings, is in the "Configuration" section of `ARCHITECTURE.md`.
 
@@ -195,7 +195,7 @@ The compose file passes three settings through to the API. The full list, with t
 | `WEBHOOK_RETRY_BASE_SECONDS` | `2` | Base delay of the webhook retry backoff |
 | `WEBHOOK_ALLOWED_HOSTS` | empty | Host names exempt from the private-address block |
 
-## Repository map
+## Repository layout
 
 Reading order for the whole repository: [`README.md`](../README.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), [`DECISIONS.md`](../DECISIONS.md), [`HARNESS.md`](../HARNESS.md), [`TEST-PLAN.md`](TEST-PLAN.md).
 
