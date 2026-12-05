@@ -1,3 +1,12 @@
 # The example Idempotency-Key value in docs/WALKTHROUGH.md's curl command (order creation), not a credential.
 260572efba337d580538b795cb3284f666d7f678:docs/WALKTHROUGH.md:generic-api-key:59
 docs/WALKTHROUGH.md:generic-api-key:59
+# Test fixtures, not credentials: a made-up marker the log-masking test feeds in, made-up passwords of test accounts the acceptance scripts register, and the walkthrough script's example Idempotency-Key.
+95632639acc8e8d8110c53d24d3db8196e968f85:tests/regression/safe-error-message.test.mjs:stripe-access-token:9
+tests/regression/safe-error-message.test.mjs:stripe-access-token:9
+ee2ec99b00ee57a72769500a6356b430138c6e13:acceptance/addendum-a/probe.mjs:generic-api-key:5
+acceptance/addendum-a/probe.mjs:generic-api-key:5
+ee2ec99b00ee57a72769500a6356b430138c6e13:acceptance/addendum-a/setup.mjs:generic-api-key:7
+acceptance/addendum-a/setup.mjs:generic-api-key:7
+1494d4124c5508ab60d7923db541569621631b64:conformance/walkthrough.sh:generic-api-key:30
+conformance/walkthrough.sh:generic-api-key:30
