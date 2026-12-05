@@ -15,6 +15,8 @@ import {
   recordRedemption,
   usablePromoCode,
 } from '../promo/redeem';
+import { orderSeatLabels, readSeatRequest } from '../seats/labels';
+import { seatsOfLine } from '../seats/store';
 import { releaseLapsedHolds } from './holds';
 import { claimIdempotencyKey, requestFingerprint, storeIdempotentResponse } from './idempotency';
 import { clockAfterLocks, lockEvent, lockEventTicketTypes, lockTicketTypes, salesOpen } from './locks';
@@ -45,10 +47,14 @@ export const createOrderBody = v.object({
       // Any positive whole number is well-formed, however large; it is capped
       // so sums stay exact. The limit is the ticket type's max_per_order,
       // checked on the merged quantity.
-      quantity: v.custom((value, reject) => {
-        if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) reject('must be a whole number of at least 1');
-        return Math.min(value as number, Number.MAX_SAFE_INTEGER);
-      }),
+      // A line for a seated ticket type names `seats` instead (Addendum B).
+      quantity: v.optional(
+        v.custom((value, reject) => {
+          if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) reject('must be a whole number of at least 1');
+          return Math.min(value as number, Number.MAX_SAFE_INTEGER);
+        }),
+      ),
+      seats: v.optional(orderSeatLabels),
     }),
     { min: 1, max: MAX_LINES },
   ),
@@ -60,7 +66,8 @@ export const createOrderBody = v.object({
 });
 
 export interface CreateOrderInput {
-  items: { ticket_type_id: string; quantity: number }[];
+  /** Each item has either `quantity` or `seats` (seat keys); `readSeatRequest` checks it. */
+  items: { ticket_type_id: string; quantity?: number; seats?: string[] }[];
   promo_code?: string;
 }
 
@@ -133,7 +140,8 @@ export async function hasStoredOrder(userId: string, key: string | null, eventId
  *      answered with its stored response, whatever has happened since
  *   2. the event is locked (shared) and must still be published: 404
  *   3. the ticket types are locked in ascending id; one that is not part of
- *      the event is 400 `validation_error`, more than `max_per_order` is 400
+ *      the event is 400 `validation_error`, and so is a seat that is not
+ *      part of its ticket type; more than `max_per_order` is 400
  *      `max_per_order_exceeded`, more than `MAX_TICKETS_PER_ORDER` tickets
  *      in all is 400 `validation_error`
  *   4. a key that was used for a different request: 409 `idempotency_conflict`
@@ -141,7 +149,8 @@ export async function hasStoredOrder(userId: string, key: string | null, eventId
  *      409 `sales_closed`
  *   6. lapsed holds on these ticket types are released and anyone waiting
  *      for them is served first; then every line is reserved or the whole
- *      order fails with 409 `sold_out`
+ *      order fails with 409 `sold_out` (409 `seat_unavailable` for a line of
+ *      seats: its seat rows are locked in seat order and must all be free)
  *   7. the order and the stored response are written, the transaction
  *      commits, and the answer waits until that commit is on disk
  *
@@ -154,7 +163,13 @@ export async function createOrder(
   idempotencyKey: string,
   input: CreateOrderInput,
 ): Promise<CreateOrderResult> {
-  const lines = mergeLines(input.items);
+  // A line of seats counts its seats; the seats themselves are kept beside
+  // the merged line, sorted, so their order never makes a request different.
+  const seatRequest = readSeatRequest(input.items);
+  const lines = mergeLines(seatRequest.items).map((line) => {
+    const seats = seatRequest.seatsOf(line.ticket_type_id);
+    return seats ? { ...line, seats } : line;
+  });
   const scope = { userId: buyer.id, operation: 'order' as const, key: idempotencyKey };
   // The promo code is part of the request: the same key with another code,
   // or with a code where there was none, is a different request. Without a
@@ -184,11 +199,16 @@ export async function createOrder(
         // Only ticket types of this event are locked, whatever ids the body names.
         const locked = lockAll ? await lockEventTicketTypes(tx, eventId) : await lockTicketTypes(tx, wanted, eventId);
         const byId = new Map(locked.map((row) => [row.id, row]));
-        const orderLines = lines.map((line) => {
+        const orderLines = [];
+        for (const line of lines) {
           const ticketType = byId.get(line.ticket_type_id);
           if (!ticketType) throw validationError('items names a ticket type that is not part of this event');
-          return { ticketType, quantity: line.quantity };
-        });
+          // Undefined for an unseated ticket type. A seated one is bought by
+          // seat; quantity for it, seats for an unseated one and an unknown
+          // label are 400 `validation_error`.
+          const seats = await seatsOfLine(tx, ticketType, 'seats' in line ? line.seats : undefined);
+          orderLines.push({ ticketType, quantity: line.quantity, seats });
+        }
         for (const line of orderLines) {
           if (line.quantity > line.ticketType.max_per_order) {
             throw badRequest('max_per_order_exceeded', 'The quantity for a ticket type is above its max_per_order');

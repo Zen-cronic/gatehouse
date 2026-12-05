@@ -5,6 +5,8 @@ import type { OrderWithItemsRow, TicketRow, TicketTypeRow } from '../../shared/r
 import { serializeOrder } from '../../shared/serializers';
 import { reserveStock } from '../../shared/stock';
 import { enqueueWebhookEvent } from '../../shared/webhook-events';
+import { claimSeats, holdSeats } from '../seats/store';
+import type { SeatRef } from '../seats/store';
 import { priceOrder } from './pricing';
 import type { DiscountRule, PricedOrder } from './pricing';
 import { insertOrder } from './state';
@@ -15,7 +17,7 @@ export interface PlaceOrder {
   /** The event, with its tax rate as it is under the caller's event lock. */
   event: { id: string; org_id: string; tax_rate_bps: number };
   /** One line per ticket type, in ascending ticket type id. The rows are locked by the caller. */
-  lines: { ticketType: TicketTypeRow; quantity: number }[];
+  lines: { ticketType: TicketTypeRow; quantity: number; seats?: SeatRef[] }[];
   source: 'checkout' | 'waitlist';
   /**
    * The discount of a promo code, for a checkout that carries one. Never set
@@ -54,8 +56,9 @@ export function priceLines(input: Pick<PlaceOrder, 'event' | 'lines' | 'discount
  * Reserves the stock for every line and writes the order: the shared core
  * of a buyer's checkout and of a waitlist promotion.
  *
- * All-or-nothing: when a line cannot be filled this throws 409 `sold_out`,
- * and the caller's rollback undoes the lines reserved before it. An order
+ * All-or-nothing: when a line cannot be filled this throws 409 `sold_out`
+ * (409 `seat_unavailable` for a line of seats, which must all be free), and
+ * the caller's rollback undoes the lines reserved before it. An order
  * with a total above zero is `pending` and holds its stock until
  * `expires_at`. A free order is `paid` at once: its units count as sold, its
  * tickets are issued here, `order.paid` is queued and no ledger entry is
@@ -69,11 +72,24 @@ export function priceLines(input: Pick<PlaceOrder, 'event' | 'lines' | 'discount
 export async function placeOrder(tx: Tx, input: PlaceOrder): Promise<PlacedOrder> {
   const priced = priceLines(input);
   const free = priced.totalCents === 0;
-  for (const line of priced.lines) {
-    const reserved = await reserveStock(tx, line.ticketTypeId, line.quantity, free ? 'sold' : 'held');
-    if (!reserved) throw conflict('sold_out', 'Not enough tickets remain');
+  const seatsByType = new Map<string, SeatRef[]>();
+  for (const line of input.lines) {
+    if (line.seats) seatsByType.set(line.ticketType.id, line.seats);
   }
-  const order = await insertOrder(tx, {
+  for (const line of priced.lines) {
+    // A line of seats: its seat rows are locked, and every one must be free.
+    const seats = seatsByType.get(line.ticketTypeId);
+    if (seats && !(await claimSeats(tx, line.ticketTypeId, seats))) {
+      throw conflict('seat_unavailable', 'A seat in this order is not available');
+    }
+    const reserved = await reserveStock(tx, line.ticketTypeId, line.quantity, free ? 'sold' : 'held');
+    if (!reserved) {
+      throw seats
+        ? conflict('seat_unavailable', 'A seat in this order is not available')
+        : conflict('sold_out', 'Not enough tickets remain');
+    }
+  }
+  const inserted = await insertOrder(tx, {
     userId: input.buyer.id,
     eventId: input.event.id,
     orgId: input.event.org_id,
@@ -90,6 +106,20 @@ export async function placeOrder(tx: Tx, input: PlaceOrder): Promise<PlacedOrder
       unit_tax_cents: line.unitTaxCents,
     })),
   });
+  // The claimed seats now belong to the order, and its lines say which.
+  for (const [ticketTypeId, seats] of seatsByType) {
+    await holdSeats(tx, inserted.id, ticketTypeId, seats);
+  }
+  const order =
+    seatsByType.size === 0
+      ? inserted
+      : {
+          ...inserted,
+          items: (inserted.items ?? []).map((item) => {
+            const seats = seatsByType.get(item.ticket_type_id);
+            return seats ? { ...item, seats: seats.map((seat) => seat.label) } : item;
+          }),
+        };
   if (!free) return { order, tickets: [], discountApplied: priced.discountApplied };
   const tickets = await issueTickets(tx, order, input.buyer);
   await enqueueWebhookEvent(tx, { orgId: order.org_id, eventId: order.event_id, type: 'order.paid', data: { order: serializeOrder(order) } });

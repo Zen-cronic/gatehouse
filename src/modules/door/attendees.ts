@@ -22,7 +22,7 @@ function likePattern(q: string): string {
   return `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 }
 
-const EXPORT_COLUMNS = ['ticket_id', 'email', 'name', 'ticket_type', 'status', 'checked_in_at'];
+const EXPORT_COLUMNS = ['ticket_id', 'email', 'name', 'ticket_type', 'seat', 'status', 'checked_in_at'];
 const EXPORT_PAGE = 1000;
 
 interface ExportRow {
@@ -31,6 +31,8 @@ interface ExportRow {
   holder_email: string;
   holder_name: string;
   ticket_type_name: string;
+  /** The seat label, or null for a ticket of an unseated type: an empty cell. */
+  seat: string | null;
   status: string;
   checked_in_at: Date | null;
 }
@@ -38,7 +40,7 @@ interface ExportRow {
 // Codes are never selected (D30).
 const EXPORT_PAGE_SQL = `
   SELECT t.seq, t.id, t.holder_email, t.holder_name, tt.name AS ticket_type_name,
-         t.status, t.checked_in_at
+         t.seat, t.status, t.checked_in_at
     FROM tickets t
     JOIN ticket_types tt ON tt.id = t.ticket_type_id
    WHERE t.event_id = $1 AND t.seq > $2
@@ -48,7 +50,7 @@ const EXPORT_PAGE_SQL = `
 function exportPage(rows: ExportRow[]): string {
   let text = '';
   for (const r of rows) {
-    text += csvLine([r.id, r.holder_email, r.holder_name, r.ticket_type_name, r.status, toIso(r.checked_in_at)]);
+    text += csvLine([r.id, r.holder_email, r.holder_name, r.ticket_type_name, r.seat ?? '', r.status, toIso(r.checked_in_at)]);
   }
   return text;
 }

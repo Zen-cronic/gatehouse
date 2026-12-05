@@ -1,6 +1,7 @@
 import { badRequest, validationError } from '../../http/errors';
 import { v } from '../../http/validate';
 import { MAX_FEE_CENTS, MAX_PER_ORDER, MAX_PRICE_CENTS, MAX_TAX_RATE_BPS, MAX_TICKET_QUANTITY } from '../../shared/limits';
+import { newSeatLabels } from '../seats/labels';
 import { isValidTimeZone, localToUtc, parseLocalTime } from './timezone';
 
 // Input schemas for events and ticket types, and the checks that need more
@@ -57,7 +58,10 @@ export const createTicketTypeBody = v.object({
   name,
   price_cents: priceCents,
   fee_cents: v.optional(feeCents, 0),
-  quantity,
+  // Exactly one of the two: `quantity` for an unseated ticket type, `seats`
+  // (a list of labels) for a seated one. See `ticketTypeStock`.
+  quantity: v.optional(quantity),
+  seats: v.optional(newSeatLabels),
   max_per_order: v.optional(maxPerOrder, 10),
   sales_start: v.optional(salesTime, null),
   sales_end: v.optional(salesTime, null),
@@ -72,6 +76,19 @@ export const updateTicketTypeBody = v.object({
   sales_start: v.optional(salesTime),
   sales_end: v.optional(salesTime),
 });
+
+/**
+ * What a new ticket type is made of: a quantity, or named seats whose number
+ * is the quantity (Addendum B). Both or neither is 400 `validation_error`.
+ */
+export function ticketTypeStock(body: { quantity?: number; seats?: string[] }): { quantity: number; seats: string[] | null } {
+  if (body.seats !== undefined && body.quantity !== undefined) {
+    throw validationError('Send either quantity or seats, not both');
+  }
+  if (body.seats !== undefined) return { quantity: body.seats.length, seats: body.seats };
+  if (body.quantity === undefined) throw validationError('quantity is required, or seats for a seated ticket type');
+  return { quantity: body.quantity, seats: null };
+}
 
 export const publicListQuery = v.query({
   org: v.optional(v.string({ max: 100 })),

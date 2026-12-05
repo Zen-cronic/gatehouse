@@ -11,6 +11,7 @@ import { register as registerOrders } from './modules/orders';
 import { register as registerOrgs } from './modules/orgs';
 import { register as registerPromo } from './modules/promo';
 import { register as registerRefunds } from './modules/refunds';
+import { register as registerSeats } from './modules/seats';
 import { register as registerTeams } from './modules/teams';
 import { register as registerTransfers } from './modules/transfers';
 import { register as registerWebhooks } from './modules/webhooks';
@@ -31,6 +32,7 @@ function registerModules(app: FastifyInstance): void {
   registerEvents(app);
   registerOrders(app);
   registerRefunds(app);
+  registerSeats(app);
   registerDoor(app);
   registerWebhooks(app);
   registerTeams(app);

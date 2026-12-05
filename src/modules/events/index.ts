@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { db } from '../../db/pool';
 import type { Queryable, Tx } from '../../db/pool';
 import { withTransaction } from '../../db/tx';
-import { conflict, forbidden, notFound } from '../../http/errors';
+import { conflict, forbidden, notFound, validationError } from '../../http/errors';
 import { ANY_MEMBER, OWNER_ONLY, created, ok, orgRoute, publicRoute } from '../../http/route';
 import { canSee, coveredEventsSql, leads, lockAccess } from '../../shared/access';
 import type { Access } from '../../shared/access';
@@ -11,6 +11,7 @@ import { serializeEvent, serializeTicketType } from '../../shared/serializers';
 import { stockIncreased } from '../../shared/stock';
 import { enqueueWebhookEvent } from '../../shared/webhook-events';
 import { lockEventTicketTypes, queueOnEvent, releaseLapsedHolds } from '../orders';
+import { createSeats } from '../seats/store';
 import { runEventCancelHandler } from './cancellation';
 import {
   checkSalesWindow,
@@ -18,6 +19,7 @@ import {
   createTicketTypeBody,
   publicListQuery,
   resolveEventTimes,
+  ticketTypeStock,
   updateEventBody,
   updateTicketTypeBody,
 } from './inputs';
@@ -341,27 +343,32 @@ export function register(app: FastifyInstance): void {
     body: createTicketTypeBody,
     handler: async (ctx) => {
       const body = ctx.body;
+      // A quantity, or named seats whose number is the quantity (Addendum B).
+      const stock = ticketTypeStock(body);
       checkSalesWindow(body.sales_start, body.sales_end);
       const ticketType = await withTransaction(async (tx) => {
         const access = await lockAccess(tx, ctx.org.id, ctx.user.id);
         const event = await lockEventForShare(tx, ctx.res.event.id);
         requireEventAccess(access, event, ANY_MEMBER);
         refuseIfCancelled(event);
-        return tx.one<TicketTypeRow>(
-          `INSERT INTO ticket_types (event_id, name, price_cents, quantity, max_per_order, sales_start, sales_end, fee_cents)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        const row = await tx.one<TicketTypeRow>(
+          `INSERT INTO ticket_types (event_id, name, price_cents, quantity, max_per_order, sales_start, sales_end, fee_cents, seated)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
            RETURNING *`,
           [
             event.id,
             body.name,
             body.price_cents,
-            body.quantity,
+            stock.quantity,
             body.max_per_order,
             body.sales_start,
             body.sales_end,
             body.fee_cents,
+            stock.seats !== null,
           ],
         );
+        if (stock.seats !== null) await createSeats(tx, row.id, stock.seats);
+        return row;
       });
       return created({ ticket_type: serializeTicketType(ticketType) });
     },
@@ -396,6 +403,10 @@ export function register(app: FastifyInstance): void {
         const salesStart = body.sales_start === undefined ? current.sales_start : body.sales_start;
         const salesEnd = body.sales_end === undefined ? current.sales_end : body.sales_end;
         checkSalesWindow(salesStart, salesEnd);
+        // The seats of a seated ticket type are fixed, and so is their number.
+        if (current.seated && body.quantity !== undefined) {
+          throw validationError('quantity cannot be changed on a seated ticket type');
+        }
         refuseIfCancelled(event);
         const quantity = body.quantity ?? current.quantity;
         if (quantity < current.held + current.sold) {

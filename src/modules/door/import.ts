@@ -142,19 +142,23 @@ export function registerImportRoutes(app: FastifyInstance): void {
         // seam's order), so a name and the stock it maps to cannot change
         // between this lookup and the reservation. A shared name uses the
         // oldest type (D36).
-        const types = await tx.rows<{ id: string; name: string; seq: number }>(
-          'SELECT id, name, seq FROM ticket_types WHERE event_id = $1 ORDER BY id FOR UPDATE',
+        const types = await tx.rows<{ id: string; name: string; seq: number; seated: boolean }>(
+          'SELECT id, name, seq, seated FROM ticket_types WHERE event_id = $1 ORDER BY id FOR UPDATE',
           [eventId],
         );
         types.sort((a, b) => a.seq - b.seq);
         const typeByName = new Map<string, string>();
         for (const t of types) if (!typeByName.has(t.name)) typeByName.set(t.name, t.id);
+        // A seated ticket type cannot be imported into: a row has no seat (Addendum B).
+        const seatedTypes = new Set(types.filter((t) => t.seated).map((t) => t.id));
 
         const rowErrors = [...shapeErrors];
         const rows: ValidRow[] = [];
         for (const c of candidates) {
           const ticketTypeId = typeByName.get(c.typeName);
-          if (ticketTypeId) rows.push({ email: c.email, name: c.name, ticketTypeId });
+          if (ticketTypeId && seatedTypes.has(ticketTypeId)) {
+            rowErrors.push({ row: c.row, reason: 'ticket_type is a seated ticket type, which cannot be imported' });
+          } else if (ticketTypeId) rows.push({ email: c.email, name: c.name, ticketTypeId });
           else rowErrors.push({ row: c.row, reason: 'ticket_type is not a ticket type of this event' });
         }
         rowErrors.sort((a, b) => a.row - b.row);

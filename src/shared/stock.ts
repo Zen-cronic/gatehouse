@@ -6,6 +6,11 @@ import type { Tx } from '../db/pool';
 // remaining = quantity - held - sold, and the database CHECK
 // `ticket_types_stock_check` refuses any change that would oversell.
 //
+// A seated ticket type (Addendum B) has the same two counters, and a row per
+// seat that says who holds it. The counters stay the source of `remaining`;
+// the order flow and `releaseStock` change the seat rows in the same
+// transaction, by the same number (src/modules/seats/store.ts).
+//
 // Every function here is one UPDATE that locks the ticket type row until the
 // caller's transaction ends. A transaction that touches several ticket types
 // must do so in ascending id order (sort the ids first) so that two
@@ -23,6 +28,22 @@ let promoter: WaitlistPromoter = async () => undefined;
 /** The orders module registers the real promotion here at startup. The default does nothing. */
 export function setWaitlistPromoter(fn: WaitlistPromoter): void {
   promoter = fn;
+}
+
+/**
+ * Called when stock of a seated ticket type is given back, after the counter
+ * was lowered and before the waitlist is served. It must make the same
+ * number of seats available again, inside the same transaction, or throw.
+ */
+export type SeatReleaser = (tx: Tx, ticketTypeId: string, from: 'held' | 'sold', units: number) => Promise<void>;
+
+let seatReleaser: SeatReleaser = async () => {
+  throw new Error('No seat releaser is registered');
+};
+
+/** The seats module registers the real release here at startup. Unseated ticket types never reach it. */
+export function setSeatReleaser(fn: SeatReleaser): void {
+  seatReleaser = fn;
 }
 
 /**
@@ -70,10 +91,12 @@ export interface ReleaseStock {
 export async function releaseStock(tx: Tx, release: ReleaseStock): Promise<void> {
   if (release.units <= 0) return;
   const column = release.from === 'held' ? 'held' : 'sold';
-  await tx.query(`UPDATE ticket_types SET ${column} = ${column} - $2 WHERE id = $1`, [
-    release.ticketTypeId,
-    release.units,
-  ]);
+  const row = await tx.maybeOne<{ seated: boolean }>(
+    `UPDATE ticket_types SET ${column} = ${column} - $2 WHERE id = $1 RETURNING seated`,
+    [release.ticketTypeId, release.units],
+  );
+  // A seated ticket type gives the same number of seats back (see src/modules/seats).
+  if (row?.seated) await seatReleaser(tx, release.ticketTypeId, release.from, release.units);
   if (release.promote !== false) {
     await promoter(tx, release.ticketTypeId);
   }

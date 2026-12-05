@@ -108,6 +108,8 @@ export function serializeTicketType(row: TicketTypeRow) {
     sales_start: toIso(row.sales_start),
     sales_end: toIso(row.sales_end),
     remaining: remainingStock(row),
+    // True for a ticket type sold by named seat (Addendum B). On every ticket type object.
+    seated: row.seated ?? false,
     created_at: toIsoRequired(row.created_at),
   };
 }
@@ -141,7 +143,11 @@ export const ORDER_SELECT = `
                     'unit_price_cents', i.unit_price_cents,
                     'unit_discount_cents', i.unit_discount_cents,
                     'unit_fee_cents', i.unit_fee_cents,
-                    'unit_tax_cents', i.unit_tax_cents)
+                    'unit_tax_cents', i.unit_tax_cents,
+                    'seats', (SELECT json_agg(s.label ORDER BY s.position)
+                                FROM order_seats os
+                                JOIN seats s ON s.id = os.seat_id
+                               WHERE os.order_id = i.order_id AND os.ticket_type_id = i.ticket_type_id))
                   ORDER BY i.ticket_type_id)
             FROM order_items i
            WHERE i.order_id = o.id) AS items
@@ -157,6 +163,8 @@ export function serializeOrder(row: OrderWithItemsRow, now: Date = new Date()) {
       ticket_type_id: item.ticket_type_id,
       quantity: item.quantity,
       unit_price_cents: item.unit_price_cents,
+      // Only on a line for a seated ticket type: its seats, as created.
+      ...(item.seats && item.seats.length > 0 ? { seats: item.seats } : {}),
     })),
     // Addendum B: each is the sum over the order's tickets, fixed when the
     // order was created. total = subtotal - discount + fees + tax.
@@ -199,6 +207,8 @@ export function serializeTicket(row: TicketRow) {
     order_id: row.order_id,
     event_id: row.event_id,
     ticket_type_id: row.ticket_type_id,
+    // The seat label as created, or null for a ticket of an unseated type (Addendum B).
+    seat: row.seat ?? null,
     holder_email: row.holder_email,
     holder_name: row.holder_name,
     code: row.code,
@@ -217,6 +227,8 @@ export function serializeTicketWithoutCode(row: Omit<TicketRow, 'code'>): Omit<S
     order_id: row.order_id,
     event_id: row.event_id,
     ticket_type_id: row.ticket_type_id,
+    // The seat label as created, or null for a ticket of an unseated type (Addendum B).
+    seat: row.seat ?? null,
     holder_email: row.holder_email,
     holder_name: row.holder_name,
     status: row.status,

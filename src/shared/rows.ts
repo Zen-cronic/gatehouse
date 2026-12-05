@@ -81,6 +81,8 @@ export interface TicketTypeRow {
   sales_end: Date | null;
   held: number;
   sold: number;
+  /** True for a ticket type sold by named seat (Addendum B). Its seats are rows of `seats`. */
+  seated: boolean;
   created_at: Date;
 }
 
@@ -97,6 +99,8 @@ export interface OrderItemRow {
   unit_discount_cents: number;
   unit_fee_cents: number;
   unit_tax_cents: number;
+  /** The seat labels of a line for a seated ticket type, as created, in seat order. Absent or null otherwise. */
+  seats?: string[] | null;
 }
 
 export interface OrderRow {
@@ -143,6 +147,9 @@ export interface TicketRow {
   tax_cents: number;
   /** What was paid back for the ticket. Set when it becomes void, null until then. */
   refunded_cents: number | null;
+  /** The seat of a ticket of a seated type: the row, and the label as created. Null otherwise. */
+  seat_id?: string | null;
+  seat?: string | null;
   checked_in_at: Date | null;
   voided_at: Date | null;
   refund_id: string | null;

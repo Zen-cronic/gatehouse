@@ -5,6 +5,7 @@ import type { EventStatus, TicketTypeRow } from '../../shared/rows';
 import { serializeOrder } from '../../shared/serializers';
 import { enqueueWebhookEvent } from '../../shared/webhook-events';
 import { lockEvent, lockTicketTypes } from './locks';
+import { nextFreeSeat } from '../seats/store';
 import { placeOrder } from './place';
 
 interface WaitingUser {
@@ -74,10 +75,14 @@ export async function promoteWaitlist(tx: Tx, ticketTypeId: string): Promise<voi
     );
     if (next.length === 0) return;
     for (const person of next) {
+      // For a seated ticket type the order is for a seat that was just
+      // freed: the free seat that comes first in the seat list.
+      const seat = ticketType.seated ? await nextFreeSeat(tx, ticketType.id) : null;
+      if (ticketType.seated && !seat) return;
       const { order } = await placeOrder(tx, {
         buyer: { id: person.user_id, email: person.email, name: person.name },
         event,
-        lines: [{ ticketType, quantity: 1 }],
+        lines: [{ ticketType, quantity: 1, ...(seat ? { seats: [seat] } : {}) }],
         source: 'waitlist',
       });
       await tx.query('DELETE FROM waitlist_entries WHERE id = $1', [person.entry_id]);
