@@ -168,8 +168,43 @@ export async function setupTenants() {
   return { base: BASE_URL, users: { ownerA, staffA, ownerB, buyer, outsider, loggedOut }, A, B };
 }
 
+/**
+ * Users of different teams in tenant A, for Schemathesis peers (Addendum A).
+ * Two roots, Alpha and Beta, each with an event; teamLead leads Alpha,
+ * teamMember is a member of Beta. Returns null while the team routes are not
+ * built.
+ */
+export async function setupTeamPeers(fixtures) {
+  const { ownerA } = fixtures.users;
+  const orgId = fixtures.A.org.id;
+  const probe = await api('GET', `/api/orgs/${orgId}/teams`, { token: ownerA.token });
+  if (probe.status === 404) return null;
+  const team = async (name) =>
+    expect(`team ${name}`, await api('POST', `/api/orgs/${orgId}/teams`, { token: ownerA.token, body: { name } }), 201).team;
+  const alpha = await team('Alpha');
+  const beta = await team('Beta');
+  const peers = {};
+  for (const [key, name, teamRow, role] of [
+    ['teamLead', 'Noor Haddad', alpha, 'lead'],
+    ['teamMember', 'Elio Moretti', beta, 'member'],
+  ]) {
+    const user = await registerUser(name);
+    expect(`${key} in org`, await api('POST', `/api/orgs/${orgId}/members`, { token: ownerA.token, body: { email: user.email, role: 'staff' } }), 201);
+    expect(`${key} in team`, await api('POST', `/api/orgs/${orgId}/teams/${teamRow.id}/members`, { token: ownerA.token, body: { user_id: user.id, role } }), 201);
+    peers[key] = user;
+  }
+  for (const teamRow of [alpha, beta]) {
+    expect(`event in ${teamRow.name}`, await api('POST', `/api/orgs/${orgId}/events`, {
+      token: ownerA.token,
+      body: { title: `${teamRow.name} matinee`, timezone: 'America/Toronto', starts_at_local: localTime(30, 14), ends_at_local: localTime(30, 16), team_id: teamRow.id },
+    }), 201);
+  }
+  return { alpha, beta, users: peers };
+}
+
 async function main() {
   const fixtures = await setupTenants();
+  fixtures.teams = await setupTeamPeers(fixtures);
   await mkdir(TOKEN_DIR, { recursive: true, mode: 0o700 });
   const wfc = {
     auth: [
@@ -177,6 +212,11 @@ async function main() {
       { name: 'tenantB', fixedHeaders: [{ name: 'Authorization', value: `Bearer ${fixtures.users.ownerB.token}` }] },
     ],
   };
+  if (fixtures.teams) {
+    for (const [name, user] of Object.entries(fixtures.teams.users)) {
+      wfc.auth.push({ name, fixedHeaders: [{ name: 'Authorization', value: `Bearer ${user.token}` }] });
+    }
+  }
   await writeFile(join(TOKEN_DIR, 'auth.json'), `${JSON.stringify(wfc, null, 2)}\n`, { mode: 0o600 });
   await writeFile(join(TOKEN_DIR, 'tenants.json'), `${JSON.stringify(fixtures, null, 2)}\n`, { mode: 0o600 });
   console.log(`tenants ready on ${fixtures.base}`);
@@ -186,6 +226,7 @@ async function main() {
         `orders ${t.pendingOrder ? 'yes' : 'none (orders module not built)'}`,
     );
   }
+  console.log(fixtures.teams ? 'team peers ready: teamLead (lead of Alpha), teamMember (member of Beta)' : 'team routes not built: no team peers');
   console.log('tokens written to security/.tokens/ (git-ignored)');
 }
 

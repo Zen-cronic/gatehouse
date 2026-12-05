@@ -1,0 +1,45 @@
+# Schemathesis run for Addendum A (docs/TEST-PLAN.md S13 and S14), with two
+# staff of tenant A in different teams as peers: teamLead leads the root
+# Alpha, teamMember is a member of the root Beta. Each may read the org-wide
+# lists (teams, team members, events with no team), so
+# object_level_authorization reports on those are expected and are triaged
+# by hand; a read of the other team's event, order or attendee is a finding.
+#
+#   node security/setup-tenants.mjs      # creates the team peers once the team routes exist
+#   uvx schemathesis --config-file security/schemathesis-teams.toml run docs/openapi.yaml --url http://localhost:8187
+
+[auth.wfc]
+path = "security/.tokens/auth.json"
+peers = ["teamLead", "teamMember"]
+
+[checks]
+not_a_server_error.enabled = true
+status_code_conformance.enabled = true
+content_type_conformance.enabled = true
+response_schema_conformance.enabled = true
+negative_data_rejection.enabled = true
+ignored_auth.enabled = true
+object_level_authorization.enabled = true
+positive_data_acceptance.enabled = false
+missing_required_header.enabled = true
+unsupported_method.enabled = false
+allow_header_conformance.enabled = false
+use_after_free.enabled = true
+ensure_resource_availability.enabled = true
+
+# Logging out would end a tenant's session halfway through the run.
+[[operations]]
+include-path = "/api/auth/logout"
+enabled = false
+
+[generation]
+database = "none"
+
+[reports]
+directory = "reports/security/schemathesis"
+
+[reports.junit]
+enabled = true
+
+[reports.json]
+enabled = true

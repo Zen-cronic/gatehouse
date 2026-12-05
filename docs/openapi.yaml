@@ -33,6 +33,7 @@ tags:
   - name: health
   - name: auth
   - name: orgs
+  - name: teams
   - name: events
   - name: public
   - name: orders
@@ -299,6 +300,172 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/orgs/{orgId}/teams:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [teams]
+      operationId: listTeams
+      summary: The org's teams, in creation order (any member; Addendum A, A3)
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of teams.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [teams]
+      operationId: createTeam
+      summary: Create a team (owners for a root; leads of the parent or an ancestor for a child)
+      description: |
+        A lead who omits `parent_team_id` is 403 (A16). A parent of another
+        org or that does not exist is 404. Level 6 is 400 `team_too_deep`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              additionalProperties: false
+              properties:
+                name: { $ref: '#/components/schemas/Name' }
+                parent_team_id: { anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
+      responses:
+        '201':
+          description: The new team.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamEnvelope' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+
+  /api/orgs/{orgId}/teams/{teamId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/TeamId'
+    patch:
+      tags: [teams]
+      operationId: updateTeam
+      summary: Rename or move a team (owners only)
+      description: |
+        `parent_team_id: null` makes the team a root. Neither field is 400
+        (A4). A parent that is the team or a descendant is 400 `team_cycle`;
+        a move that would make any team level 6 is 400 `team_too_deep`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                name: { $ref: '#/components/schemas/Name' }
+                parent_team_id: { anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
+      responses:
+        '200':
+          description: The team after the change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamEnvelope' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+    delete:
+      tags: [teams]
+      operationId: deleteTeam
+      summary: Delete a team (owners only)
+      description: A team with child teams or events is 409 `team_not_empty` (A5).
+      responses:
+        '204': { description: The team and its memberships are deleted. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/orgs/{orgId}/teams/{teamId}/members:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/TeamId'
+    get:
+      tags: [teams]
+      operationId: listTeamMembers
+      summary: A team's members (any org member)
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of team members.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamMemberList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [teams]
+      operationId: addTeamMember
+      summary: Add an org member to a team (owners; leads within their subtree)
+      description: |
+        A user who is not an org member is 404 (rule 1). A lead giving a
+        user their first team, or adding one who is in no team of their
+        subtree, is 403 (A17, A18). Already in the team is 409
+        `already_member`, whatever the role.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id, role]
+              additionalProperties: false
+              properties:
+                user_id: { $ref: '#/components/schemas/Id' }
+                role: { $ref: '#/components/schemas/TeamRole' }
+      responses:
+        '201':
+          description: The new team membership.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamMemberAdded' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+
+  /api/orgs/{orgId}/teams/{teamId}/members/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/TeamId'
+      - $ref: '#/components/parameters/UserId'
+    delete:
+      tags: [teams]
+      operationId: removeTeamMember
+      summary: Remove a user from a team (owners; leads within their subtree)
+      description: |
+        Not in the team is 404, before 403 (A1). A lead removing a user's
+        last team, themselves included, is 403 (A18).
+      responses:
+        '204': { description: The user is no longer in the team. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /api/orgs/{orgId}/events:
     parameters:
@@ -1165,6 +1332,11 @@ components:
       in: path
       required: true
       schema: { $ref: '#/components/schemas/Id' }
+    TeamId:
+      name: teamId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
     WebhookId:
       name: webhookId
       in: path
@@ -1196,7 +1368,7 @@ components:
       description: |
         Invalid input. `validation_error`, or a more specific code:
         `invalid_local_time`, `invalid_card`, `max_per_order_exceeded`,
-        `unsupported_media_type`.
+        `unsupported_media_type`, `team_too_deep`, `team_cycle`.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -1221,7 +1393,7 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     Conflict:
-      description: A state conflict; the code names it (for example `sold_out`, `slug_taken`, `last_owner`).
+      description: A state conflict; the code names it (for example `sold_out`, `slug_taken`, `last_owner`, `team_not_empty`, `already_member`).
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -1319,6 +1491,9 @@ components:
                 - already_on_waitlist
                 - already_checked_in
                 - ticket_void
+                - team_too_deep
+                - team_cycle
+                - team_not_empty
                 - payload_too_large
                 - rate_limited
             message:
@@ -1392,6 +1567,66 @@ components:
           items: { $ref: '#/components/schemas/Member' }
         next_cursor: { $ref: '#/components/schemas/NextCursor' }
 
+    TeamRole:
+      type: string
+      enum: [lead, member]
+    Team:
+      type: object
+      required: [id, name, parent_team_id, created_at]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        name: { type: string }
+        parent_team_id: { anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+    TeamEnvelope:
+      type: object
+      required: [team]
+      additionalProperties: false
+      properties:
+        team: { $ref: '#/components/schemas/Team' }
+    TeamList:
+      type: object
+      required: [items, next_cursor]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Team' }
+        next_cursor: { $ref: '#/components/schemas/NextCursor' }
+    TeamUser:
+      type: object
+      required: [id, email, name]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        email: { type: string }
+        name: { type: string }
+    TeamMember:
+      type: object
+      required: [user, role]
+      additionalProperties: false
+      properties:
+        user: { $ref: '#/components/schemas/TeamUser' }
+        role: { $ref: '#/components/schemas/TeamRole' }
+    TeamMemberList:
+      type: object
+      required: [items, next_cursor]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/TeamMember' }
+        next_cursor: { $ref: '#/components/schemas/NextCursor' }
+    TeamMemberAdded:
+      type: object
+      required: [team_id, user, role]
+      additionalProperties: false
+      properties:
+        team_id: { $ref: '#/components/schemas/Id' }
+        user: { $ref: '#/components/schemas/TeamUser' }
+        role: { $ref: '#/components/schemas/TeamRole' }
+
     EventCreate:
       type: object
       required: [title, timezone, starts_at_local, ends_at_local]
@@ -1402,6 +1637,9 @@ components:
         timezone: { $ref: '#/components/schemas/TimeZone' }
         starts_at_local: { $ref: '#/components/schemas/LocalTime' }
         ends_at_local: { $ref: '#/components/schemas/LocalTime' }
+        team_id:
+          description: A team of the same org, or null for no team (Addendum A). Another org's team is 404.
+          anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
     EventUpdate:
       type: object
       additionalProperties: false
@@ -1411,6 +1649,9 @@ components:
         timezone: { $ref: '#/components/schemas/TimeZone' }
         starts_at_local: { $ref: '#/components/schemas/LocalTime' }
         ends_at_local: { $ref: '#/components/schemas/LocalTime' }
+        team_id:
+          description: A team of the same org, or null for no team (Addendum A). Another org's team is 404.
+          anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }]
     Event:
       type: object
       required:
@@ -1425,11 +1666,13 @@ components:
         - ends_at
         - status
         - cover_url
+        - team_id
         - created_at
       additionalProperties: false
       properties:
         id: { $ref: '#/components/schemas/Id' }
         org_id: { $ref: '#/components/schemas/Id' }
+        team_id: { anyOf: [{ $ref: '#/components/schemas/Id' }, { type: 'null' }] }
         title: { type: string }
         description: { type: string }
         timezone: { type: string }
