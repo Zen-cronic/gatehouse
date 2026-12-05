@@ -115,7 +115,7 @@ export async function grantRuntimeRole(client: Client, role: string, password: s
 }
 
 /** Waits until the database accepts the API's connections (it may still be starting). */
-export async function waitForDatabase(timeoutMs = 45_000): Promise<void> {
+export async function waitForDatabase(timeoutMs = 120_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     try {
@@ -151,7 +151,7 @@ export async function assertRuntimeRole(): Promise<void> {
 }
 
 /** Waits until every migration shipped with this build has been applied by the `migrate` service. */
-export async function waitForMigrations(timeoutMs = 60_000, dir = migrationsDir()): Promise<void> {
+export async function waitForMigrations(timeoutMs = 120_000, dir = migrationsDir()): Promise<void> {
   const wanted = migrationFiles(dir).map((name) => Number(name.slice(0, 4)));
   const deadline = Date.now() + timeoutMs;
   for (;;) {

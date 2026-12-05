@@ -55,9 +55,13 @@ services:
       - secrets:/run/gatehouse-secrets:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "gatehouse", "-d", "gatehouse"]
+      # Checked every 2 seconds. Failures in the first 120 seconds do not
+      # count, so a slow first start (creating the data directory) is not
+      # reported as unhealthy; after that, 30 failures in a row are.
       interval: 2s
-      timeout: 3s
+      timeout: 5s
       retries: 30
+      start_period: 120s
 
   migrate:
     build: .
@@ -106,9 +110,15 @@ services:
       - app-secret:/run/gatehouse-app:ro
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/health"]
+      # The API listens only once the migrations have been applied, so this
+      # check cannot pass early. It runs every 2 seconds and the first pass
+      # marks the container healthy. Failures in the first 120 seconds do
+      # not count; after that, 30 failures in a row (60 seconds) do. A start
+      # may therefore take up to about 3 minutes on a slow machine.
       interval: 2s
-      timeout: 3s
+      timeout: 5s
       retries: 30
+      start_period: 120s
 
 volumes:
   db-data:

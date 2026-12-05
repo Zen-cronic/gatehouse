@@ -12,7 +12,7 @@ function log(details: object, message: string): void {
   console.log(JSON.stringify({ level: 30, time: Date.now(), ...details, msg: message }));
 }
 
-async function connectAsOwner(timeoutMs = 45_000): Promise<Client> {
+async function connectAsOwner(timeoutMs = 120_000): Promise<Client> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const client = new Client({
