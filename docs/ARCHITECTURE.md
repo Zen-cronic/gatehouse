@@ -512,7 +512,7 @@ Money is whole cents throughout: `sumCents` adds safe integers and throws on any
 
 ### The ledger route
 
-`GET /api/orgs/:orgId/ledger` (owners) runs one statement: a `totals` CTE (`SUM(amount_cents) FILTER (WHERE type = ...)` over the whole org, answered from the index on `(org_id, type)` that carries the amount) joined to a `page` CTE (`seq > cursor ORDER BY seq LIMIT n + 1`). The page and the summary therefore come from one snapshot, on every page, and `net_cents` is computed in the same statement. Nothing stores a running total.
+`GET /api/orgs/:orgId/ledger` (owners) runs one statement: a `totals` CTE (`SUM(amount_cents) FILTER (WHERE type = ...)` over the whole org, answered from the index on `(org_id, type)` that carries the amount) joined to a `page` CTE (`seq > cursor ORDER BY seq LIMIT n + 1`). The page and the summary therefore come from one snapshot, on every page, and `net_cents` is computed in the same statement. Nothing stores a running total. The statement also reads the caller's membership row, and both CTEs return nothing unless it says owner: a caller removed or demoted after the route's role check gets 404 or 403 and no figures. An entry's `created_at` is the moment it is written (`clock_timestamp()`, migration 0301), so it never goes backwards along the `seq` order the list uses.
 
 ### The waitlist routes
 
