@@ -42,7 +42,7 @@ function whyNot() {
   const target = new URL(BASE_URL);
   const wanted = target.port || (target.protocol === 'https:' ? '443' : '80');
   if (!['localhost', '127.0.0.1', '[::1]'].includes(target.hostname) || port !== wanted) {
-    return `BASE_URL (${BASE_URL}) is not this checkout's compose stack (port ${port})`;
+    return `BASE_URL does not point at this checkout's compose stack (port ${port})`;
   }
   return null;
 }
