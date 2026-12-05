@@ -49,6 +49,7 @@ stats() {
     index($1, p) == 1 { printf "%s cpu %s mem %s; ", $1, $2, $3; next }
     { gsub("%", "", $2); n++; cpu += $2 }
     END { printf "other containers: %d, total cpu %.0f%%", n, cpu }'
+  printf '; machine load average %s' "$(uptime | sed 's/.*load averages*: //')"
 }
 
 api_started() { docker inspect -f '{{.State.StartedAt}} restarts={{.RestartCount}}' "${COMPOSE_PROJECT}-api-1" 2>/dev/null; }
