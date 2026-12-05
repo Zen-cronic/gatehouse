@@ -1,0 +1,41 @@
+import { api, reg, mkOrg, mkEvent, mkTT, publish, setup, order, pay, buy, addMember, key, uniq, check, expect, summary, local } from './lib.mjs';
+const { owner, org, event, ticketType } = await setup({ quantity: 1 });
+const u = await reg(); const E = `/api/orgs/${org.id}/events`;
+expect('email_taken', await api('POST', '/api/auth/register', { body: { email: u.email.toUpperCase(), password: 'longer-than-ten', name: 'Dup' } }), 409, 'email_taken');
+expect('slug_taken', await api('POST', '/api/orgs', { token: u.token, body: { name: 'x', slug: org.slug } }), 409, 'slug_taken');
+await addMember(owner.token, org.id, u.email, 'staff');
+expect('already_member', await addMember(owner.token, org.id, u.email, 'owner'), 409, 'already_member');
+expect('last_owner delete', await api('DELETE', `/api/orgs/${org.id}/members/${owner.user.id}`, { token: owner.token }), 409, 'last_owner');
+expect('invalid_local_time', await api('POST', E, { token: owner.token, body: { title: 't', timezone: 'America/Toronto', starts_at_local: '2027-03-14T02:30', ends_at_local: '2027-03-14T05:00' } }), 400, 'invalid_local_time');
+const ev2 = await mkEvent(owner.token, org.id);
+expect('no_ticket_types', await publish(owner.token, org.id, ev2.id), 409, 'no_ticket_types');
+await api('POST', `${E}/${ev2.id}/cancel`, { token: owner.token });
+expect('event_cancelled (patch)', await api('PATCH', `${E}/${ev2.id}`, { token: owner.token, body: { title: 'x' } }), 409, 'event_cancelled');
+expect('event_cancelled (publish, no tt)', await publish(owner.token, org.id, ev2.id), 409, 'event_cancelled');
+expect('event_cancelled (add tt)', await api('POST', `${E}/${ev2.id}/ticket-types`, { token: owner.token, body: { name: 'G', price_cents: 1, quantity: 1 } }), 409, 'event_cancelled');
+const b = await reg(); const got = await buy(b.token, event.id, ticketType.id, 1);
+const w = await reg(); await api('POST', `/api/events/${event.id}/ticket-types/${ticketType.id}/waitlist`, { token: w.token });
+expect('already_on_waitlist', await api('POST', `/api/events/${event.id}/ticket-types/${ticketType.id}/waitlist`, { token: w.token }), 409, 'already_on_waitlist');
+await api('POST', `${E}/${event.id}/check-in`, { token: u.token, body: { code: got.tickets[0].code } });
+expect('already_checked_in', await api('POST', `${E}/${event.id}/check-in`, { token: u.token, body: { code: got.tickets[0].code } }), 409, 'already_checked_in');
+expect('check-in unknown code 404', await api('POST', `${E}/${event.id}/check-in`, { token: u.token, body: { code: 'nope' } }), 404, 'not_found');
+const fd = new FormData(); fd.append('file', new Blob(['GIF89a' + 'x'.repeat(50)]), 'a.png');
+expect('unsupported_media_type', await api('PUT', `${E}/${event.id}/cover`, { token: u.token, form: fd }), 400, 'unsupported_media_type');
+const fd2 = new FormData(); fd2.append('file', new Blob([new Uint8Array(5242881)]), 'a.png');
+expect('payload_too_large cover', await api('PUT', `${E}/${event.id}/cover`, { token: u.token, form: fd2 }), 413, 'payload_too_large');
+const fd3 = new FormData(); fd3.append('file', new Blob(['email,name,ticket_type\n' + 'a@example.com,Ann Lee,General\n'.repeat(1001)]), 'a.csv');
+expect('payload_too_large csv rows', await api('POST', `${E}/${event.id}/attendees/import`, { token: u.token, form: fd3 }), 413, 'payload_too_large');
+// teams
+const T = `/api/orgs/${org.id}/teams`; let parent = null; let ids = [];
+for (let i = 1; i <= 5; i++) { const r = await api('POST', T, { token: owner.token, body: parent ? { name: `L${i}`, parent_team_id: parent } : { name: `L${i}` } }); parent = r.body.team.id; ids.push(parent); }
+expect('team_too_deep', await api('POST', T, { token: owner.token, body: { name: 'L6', parent_team_id: parent } }), 400, 'team_too_deep');
+expect('team_cycle', await api('PATCH', `${T}/${ids[0]}`, { token: owner.token, body: { parent_team_id: ids[2] } }), 400, 'team_cycle');
+expect('team_cycle self', await api('PATCH', `${T}/${ids[0]}`, { token: owner.token, body: { parent_team_id: ids[0] } }), 400, 'team_cycle');
+expect('team_not_empty', await api('DELETE', `${T}/${ids[0]}`, { token: owner.token }), 409, 'team_not_empty');
+await api('POST', `${T}/${ids[4]}/members`, { token: owner.token, body: { user_id: u.user.id, role: 'member' } });
+expect('team already_member', await api('POST', `${T}/${ids[4]}/members`, { token: owner.token, body: { user_id: u.user.id, role: 'lead' } }), 409, 'already_member');
+// rate_limited on a fresh unknown email
+const em = `${uniq('rl')}@example.com`; let last;
+for (let i = 0; i < 11; i++) last = await api('POST', '/api/auth/login', { body: { email: em, password: 'wrong-password' } });
+expect('rate_limited on 11th failure', last, 429, 'rate_limited');
+summary();

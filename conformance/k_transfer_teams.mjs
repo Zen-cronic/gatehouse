@@ -1,0 +1,40 @@
+import { api, reg, mkOrg, mkEvent, mkTT, publish, buy, addMember, key, uniq, check, expect, summary, sleep } from './lib.mjs';
+const poll = async (fn, ms = 12000) => { const t = Date.now(); for (;;) { const v = await fn(); if (v || Date.now() - t > ms) return v; await sleep(400); } };
+const X = (tok, id, to) => api('POST', `/api/tickets/${id}/transfer`, { token: tok, body: { to_email: to } });
+const owner = await reg('Owner Teams'); const org = await mkOrg(owner.token); const E = `/api/orgs/${org.id}/events`; const T = `/api/orgs/${org.id}/teams`;
+const mk = async (n) => { const u = await reg(n); await addMember(owner.token, org.id, u.email, 'staff'); return u; };
+const leadM = await mk('Lead Music'); const memS = await mk('Member Sports'); const loose = await mk('Staff Loose');
+const music = (await api('POST', T, { token: owner.token, body: { name: 'Music' } })).body.team; const sports = (await api('POST', T, { token: owner.token, body: { name: 'Sports' } })).body.team;
+await api('POST', `${T}/${music.id}/members`, { token: owner.token, body: { user_id: leadM.user.id, role: 'lead' } }); await api('POST', `${T}/${sports.id}/members`, { token: owner.token, body: { user_id: memS.user.id, role: 'member' } });
+const evM = await mkEvent(owner.token, org.id, { team_id: music.id }); const ttM = await mkTT(owner.token, org.id, evM.id); await publish(owner.token, org.id, evM.id);
+const evS = await mkEvent(owner.token, org.id, { team_id: sports.id }); const ttS = await mkTT(owner.token, org.id, evS.id); await publish(owner.token, org.id, evS.id);
+const evN = await mkEvent(owner.token, org.id); const ttN = await mkTT(owner.token, org.id, evN.id); await publish(owner.token, org.id, evN.id);
+const hook = async (tok) => (await api('POST', `/api/orgs/${org.id}/webhooks`, { token: tok, body: { url: `https://${uniq('h')}.invalid/t`, events: ['ticket.transferred'] } }));
+const hO = await hook(owner.token); const hL = await hook(leadM.token); expect('lead registers a ticket.transferred webhook', hL, 201); expect('team member (not lead) cannot', await hook(memS.token), 403, 'forbidden');
+const rec = await reg('Recipient Rex');
+// the Sports member buys a Music ticket (an event they cannot see as staff) and passes it on
+const g = await buy(memS.token, evM.id, ttM.id, 2); const [a, b2] = g.tickets;
+expect('staff buyer transfers own ticket of an event they do not cover (teams do not apply)', await X(memS.token, a.id, rec.email), 200);
+const own = await api('GET', `/api/orders/${a.order_id}`, { token: memS.token }); const pa = own.body?.tickets?.find((t) => t.id === a.id);
+check('buyer who is staff without cover: own order 200, passed-on ticket WITHOUT code', own.status === 200 && pa && !('code' in pa) && pa.holder_email === rec.email && 'code' in own.body.tickets.find((t) => t.id === b2.id), JSON.stringify(pa && Object.keys(pa)));
+const mo = (await api('GET', '/api/me/orders', { token: memS.token })).body.items.find((o) => o.id === a.order_id); check('same on me/orders', mo?.tickets && !('code' in mo.tickets.find((t) => t.id === a.id)));
+expect('org order list for the Sports member hides the Music order? (rule 8) -> order read by another uncovered staff 404', await api('GET', `/api/orders/${a.order_id}`, { token: (await (async () => { const u = await mk('Member Sports Two'); await api('POST', `${T}/${sports.id}/members`, { token: owner.token, body: { user_id: u.user.id, role: 'member' } }); return u; })()).token }), 404, 'not_found');
+const cov = await api('GET', `/api/orders/${a.order_id}`, { token: leadM.token }); check('lead who covers the event sees the new code', cov.status === 200 && 'code' in cov.body.tickets.find((t) => t.id === a.id));
+const lo = await api('GET', `/api/orders/${a.order_id}`, { token: loose.token }); check('staff in no team sees the new code', lo.status === 200 && 'code' in lo.body.tickets.find((t) => t.id === a.id));
+expect('attendees of the Music event for the Sports member -> 404', await api('GET', `${E}/${evM.id}/attendees`, { token: memS.token }), 404, 'not_found');
+// transfers on a Sports event and a no-team event (lead of Music leads neither)
+const gs = await buy(rec.token, evS.id, ttS.id, 1); expect('transfer on Sports event', await X(rec.token, gs.tickets[0].id, memS.email), 200);
+const gn = await buy(rec.token, evN.id, ttN.id, 1); expect('transfer on no-team event', await X(rec.token, gn.tickets[0].id, memS.email), 200);
+const dl = async (tok, id) => (await api('GET', `/api/orgs/${org.id}/webhooks/${id}/deliveries?limit=100`, { token: tok })).body.items;
+const dO = await poll(async () => { const d = await dl(owner.token, hO.body.webhook.id); return new Set(d.map((x) => x.event_id)).size >= 3 ? d : null; });
+check('owner webhook: 3 transfers (all events)', dO && new Set(dO.map((x) => x.event_id)).size === 3, JSON.stringify(dO && dO.length));
+await sleep(1500); const dL = await dl(leadM.token, hL.body.webhook.id);
+check('lead webhook: exactly 1 transfer (the Music event only)', new Set(dL.map((x) => x.event_id)).size === 1 && dL.every((x) => x.event_type === 'ticket.transferred'), JSON.stringify(dL.map((x) => [x.event_type, x.attempt])));
+expect('lead cannot read the owner webhook deliveries', await api('GET', `/api/orgs/${org.id}/webhooks/${hO.body.webhook.id}/deliveries`, { token: leadM.token }), 404, 'not_found');
+// lead refunds a transferred ticket of an event they lead; not one they do not lead
+const R = (tok, oid, ids) => api('POST', `/api/orgs/${org.id}/orders/${oid}/refunds`, { token: tok, body: { ticket_ids: ids }, headers: { 'idempotency-key': key() } });
+expect('lead refunds transferred Music ticket', await R(leadM.token, a.order_id, [a.id]), 201);
+expect('lead refunds Sports ticket -> 404 (cannot see)', await R(leadM.token, gs.tickets[0].order_id, [gs.tickets[0].id]), 404, 'not_found');
+expect('lead refunds no-team ticket -> 403 (covers, does not lead)', await R(leadM.token, gn.tickets[0].order_id, [gn.tickets[0].id]), 403, 'forbidden');
+const vr = await api('GET', `/api/tickets/${a.id}`, { token: rec.token }); check('refunded transferred ticket is void for its new holder', vr.body?.ticket?.status === 'void' && vr.body.ticket.refunded_cents === 2500);
+summary();

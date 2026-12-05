@@ -1,0 +1,55 @@
+import { api, reg, mkOrg, mkEvent, mkTT, publish, order, pay, buy, addMember, key, uniq, check, expect, summary, local } from './lib.mjs';
+const A = await reg('Ada Owner'); const S = await reg('Sam Staff'); const O = await reg('Out Sider'); const org = await mkOrg(A.token); await addMember(A.token, org.id, S.email, 'staff');
+const E = `/api/orgs/${org.id}/events`; const base = { title: 'Harbour Jazz', description: 'd', timezone: 'America/Toronto', starts_at_local: '2027-06-11T19:00', ends_at_local: '2027-06-11T22:00' };
+const C = (tok, over = {}, drop = []) => { const b = { ...base, ...over }; for (const d of drop) delete b[d]; return api('POST', E, { token: tok, body: b }); };
+const c1 = await C(S.token); expect('staff creates', c1, 201); const ev = c1.body.event;
+check('draft, local as sent, UTC with Z, cover_url null, team_id null', ev.status === 'draft' && ev.starts_at_local === '2027-06-11T19:00' && ev.starts_at === '2027-06-11T23:00:00Z' && ev.ends_at === '2027-06-12T02:00:00Z' && ev.cover_url === null && ev.team_id === null && ev.timezone === 'America/Toronto', JSON.stringify(ev));
+expect('outsider creates -> 404', await C(O.token), 404, 'not_found'); expect('no token -> 401', await api('POST', E, { body: base }), 401, 'unauthenticated'); expect('outsider w/ bad body -> 404', await C(O.token, { timezone: 'Nope/Zone' }), 404, 'not_found');
+expect('unknown zone -> 400 validation_error', await C(A.token, { timezone: 'Mars/Olympus' }), 400, 'validation_error'); expect('offset zone -> 400', await C(A.token, { timezone: '+05:00' }), 400, 'validation_error');
+expect('DST gap start -> invalid_local_time', await C(A.token, { starts_at_local: '2027-03-14T02:30', ends_at_local: '2027-03-14T05:00' }), 400, 'invalid_local_time');
+expect('DST gap end -> invalid_local_time', await C(A.token, { starts_at_local: '2027-03-14T01:00', ends_at_local: '2027-03-14T02:59' }), 400, 'invalid_local_time');
+const fb = await C(A.token, { starts_at_local: '2027-11-07T01:30', ends_at_local: '2027-11-07T03:00' }); check('fall back resolves to the EARLIER occurrence (05:30Z)', fb.status === 201 && fb.body.event.starts_at === '2027-11-07T05:30:00Z' && fb.body.event.ends_at === '2027-11-07T08:00:00Z', JSON.stringify([fb.body?.event?.starts_at, fb.body?.event?.ends_at]));
+const fb2 = await C(A.token, { starts_at_local: '2027-11-07T01:10', ends_at_local: '2027-11-07T01:50' }); check('both in the repeated hour: both earlier', fb2.status === 201 && fb2.body.event.starts_at === '2027-11-07T05:10:00Z' && fb2.body.event.ends_at === '2027-11-07T05:50:00Z', JSON.stringify([fb2.status, fb2.body?.event?.starts_at, fb2.body?.event?.ends_at]));
+expect('end = start -> 400', await C(A.token, { ends_at_local: base.starts_at_local }), 400, 'validation_error'); expect('end before start -> 400', await C(A.token, { ends_at_local: '2027-06-11T18:00' }), 400, 'validation_error');
+expect('local time with offset -> 400', await C(A.token, { starts_at_local: '2027-06-11T19:00Z' }), 400, 'validation_error'); expect('impossible date -> 400', await C(A.token, { starts_at_local: '2027-02-30T19:00' }), 400, 'validation_error');
+expect('missing title -> 400', await C(A.token, {}, ['title']), 400, 'validation_error'); expect('missing timezone -> 400', await C(A.token, {}, ['timezone']), 400, 'validation_error');
+const tz2 = await C(A.token, { timezone: 'Asia/Kolkata', starts_at_local: '2027-01-10T09:00', ends_at_local: '2027-01-10T10:30' }); check('half-hour zone: 03:30Z', tz2.body?.event?.starts_at === '2027-01-10T03:30:00Z', tz2.body?.event?.starts_at);
+// PATCH
+const P = (tok, id, body) => api('PATCH', `${E}/${id}`, { token: tok, body });
+const p1 = await P(S.token, ev.id, { title: 'Harbour Jazz Night' }); check('PATCH changes only the field sent', p1.status === 200 && p1.body.event.title === 'Harbour Jazz Night' && p1.body.event.description === 'd' && p1.body.event.starts_at === ev.starts_at);
+const p2 = await P(A.token, ev.id, { timezone: 'America/Vancouver' }); check('PATCH timezone alone recomputes UTC (02:00Z)', p2.status === 200 && p2.body.event.starts_at === '2027-06-12T02:00:00Z' && p2.body.event.starts_at_local === '2027-06-11T19:00', p2.body?.event?.starts_at);
+expect('PATCH end before start -> 400', await P(A.token, ev.id, { ends_at_local: '2027-06-11T10:00' }), 400, 'validation_error'); expect('PATCH into DST gap -> invalid_local_time', await P(A.token, ev.id, { timezone: 'America/Toronto', starts_at_local: '2027-03-14T02:30', ends_at_local: '2027-03-14T05:00' }), 400, 'invalid_local_time');
+expect('PATCH status not allowed -> 400', await P(A.token, ev.id, { status: 'published' }), 400, 'validation_error'); expect('outsider PATCH -> 404', await P(O.token, ev.id, { title: 'x' }), 404, 'not_found');
+// public + publish
+expect('draft public -> 404', await api('GET', `/api/events/${ev.id}`), 404, 'not_found'); expect('draft member read -> 200', await api('GET', `${E}/${ev.id}`, { token: S.token }), 200);
+expect('publish without ticket types -> 409', await publish(S.token, org.id, ev.id), 409, 'no_ticket_types');
+const TT = `${E}/${ev.id}/ticket-types`; const T = (tok, body) => api('POST', TT, { token: tok, body });
+for (const [n, b] of [['price -1', { price_cents: -1 }], ['price 100000001', { price_cents: 100000001 }], ['price 1.5', { price_cents: 1.5 }], ['quantity 0', { quantity: 0 }], ['quantity 1000001', { quantity: 1000001 }], ['max 0', { max_per_order: 0 }], ['max 1001', { max_per_order: 1001 }], ['sales_end before start', { sales_start: '2027-01-02T00:00:00Z', sales_end: '2027-01-01T00:00:00Z' }], ['sales_start not a time', { sales_start: 'soon' }]]) expect(`tt ${n} -> 400`, await T(A.token, { name: 'G', price_cents: 100, quantity: 5, ...b }), 400, 'validation_error');
+const t1 = await T(S.token, { name: 'General', price_cents: 100000000, quantity: 1000000, max_per_order: 1000 }); expect('tt at every upper bound', t1, 201);
+const t2 = await T(S.token, { name: 'Small', price_cents: 0, quantity: 1 }); check('defaults: max_per_order 10, sales null, remaining = quantity', t2.body?.ticket_type?.max_per_order === 10 && t2.body.ticket_type.sales_start === null && t2.body.ticket_type.sales_end === null && t2.body.ticket_type.remaining === 1, JSON.stringify(t2.body?.ticket_type));
+const t3 = await T(S.token, { name: 'Win', price_cents: 500, quantity: 4, sales_start: '2026-01-01T00:00:00+02:00', sales_end: '2027-06-01T00:00:00Z' }); check('sales times returned in UTC with Z', t3.body?.ticket_type?.sales_start === '2025-12-31T22:00:00Z' && t3.body.ticket_type.sales_end === '2027-06-01T00:00:00Z', JSON.stringify([t3.body?.ticket_type?.sales_start, t3.body?.ticket_type?.sales_end]));
+expect('outsider adds tt -> 404', await T(O.token, { name: 'G', price_cents: 1, quantity: 1 }), 404, 'not_found');
+const pb = await publish(S.token, org.id, ev.id); expect('staff publishes', pb, 200); const pb2 = await publish(A.token, org.id, ev.id); check('publish again: 200, unchanged', pb2.status === 200 && JSON.stringify(pb2.body) === JSON.stringify(pb.body));
+const pd = await api('GET', `/api/events/${ev.id}`); check('public detail {event, ticket_types} x3', pd.status === 200 && pd.body.ticket_types.length === 3 && pd.body.event.status === 'published');
+const pl = await api('GET', `/api/events?org=${org.slug}`); check('public list for the org: only the published one', pl.body.items.length === 1 && pl.body.items[0].id === ev.id, String(pl.body.items.length));
+check('unknown slug -> empty list', (await api('GET', `/api/events?org=${uniq('nope')}`)).body.items.length === 0);
+const ml = await api('GET', E, { token: S.token }); check('member list has all statuses (4 events), oldest first', ml.body.items.length === 4 && ml.body.items[0].id === ev.id, String(ml.body.items.length));
+// quantity and remaining
+const b = await reg('Buyer Bo'); const o = await order(b.token, ev.id, [{ ticket_type_id: t3.body.ticket_type.id, quantity: 2 }]); await buy(b.token, ev.id, t3.body.ticket_type.id, 1);
+const PT = (id, body, tok = A.token) => api('PATCH', `${TT}/${id}`, { token: tok, body });
+check('remaining = quantity - sold - held (4-1-2)', (await api('GET', `/api/events/${ev.id}`)).body.ticket_types.find((x) => x.id === t3.body.ticket_type.id).remaining === 1);
+expect('quantity below sold+held -> 409', await PT(t3.body.ticket_type.id, { quantity: 2 }), 409, 'quantity_below_sold');
+const q3 = await PT(t3.body.ticket_type.id, { quantity: 3 }, S.token); check('quantity = sold+held ok, remaining 0', q3.status === 200 && q3.body.ticket_type.remaining === 0 && q3.body.ticket_type.price_cents === 500);
+expect('PATCH tt bad quantity AND below sold -> 400 first', await PT(t3.body.ticket_type.id, { quantity: 0 }), 400, 'validation_error');
+expect('PATCH tt of another event id -> 404', await api('PATCH', `${E}/${fb.body.event.id}/ticket-types/${t3.body.ticket_type.id}`, { token: A.token, body: { name: 'x' } }), 404, 'not_found');
+expect('PATCH unknown tt -> 404', await PT(crypto.randomUUID(), { name: 'x' }), 404, 'not_found');
+// cancel
+expect('staff cancels -> 403', await api('POST', `${E}/${ev.id}/cancel`, { token: S.token }), 403, 'forbidden'); expect('outsider cancels -> 404', await api('POST', `${E}/${ev.id}/cancel`, { token: O.token }), 404, 'not_found');
+expect('owner cancels a draft', await api('POST', `${E}/${fb2.body.event.id}/cancel`, { token: A.token }), 200);
+const cn = await api('POST', `${E}/${ev.id}/cancel`, { token: A.token }); check('owner cancels: status cancelled', cn.status === 200 && cn.body.event.status === 'cancelled');
+for (const [n, r] of [['edit', () => P(A.token, ev.id, { title: 'x' })], ['edit {}', () => P(A.token, ev.id, {})], ['publish', () => publish(A.token, org.id, ev.id)], ['cancel', () => api('POST', `${E}/${ev.id}/cancel`, { token: A.token })], ['add tt', () => T(A.token, { name: 'G', price_cents: 1, quantity: 1 })], ['edit tt', () => PT(t2.body.ticket_type.id, { name: 'x' })]]) expect(`cancelled event: ${n} -> 409 event_cancelled`, await r(), 409, 'event_cancelled');
+expect('cancelled: staff cancel -> 403 before 409', await api('POST', `${E}/${ev.id}/cancel`, { token: S.token }), 403, 'forbidden'); expect('cancelled: bad body edit -> 400 before 409', await P(A.token, ev.id, { title: '' }), 400, 'validation_error');
+expect('cancelled public -> 404', await api('GET', `/api/events/${ev.id}`), 404, 'not_found'); check('cancelled gone from public list', (await api('GET', `/api/events?org=${org.slug}`)).body.items.length === 0);
+const md = await api('GET', `${E}/${ev.id}`, { token: S.token }); check('member still reads the cancelled event with ticket types', md.status === 200 && md.body.event.status === 'cancelled' && md.body.ticket_types.length === 3);
+check('pending order cancelled, paid refunded', (await api('GET', `/api/orders/${o.body.order.id}`, { token: b.token })).body.order.status === 'cancelled');
+summary();

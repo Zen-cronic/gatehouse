@@ -1,0 +1,14 @@
+import { api, reg, setup, buy, uniq, check, summary } from './lib.mjs';
+const X = (tok, id, to) => api('POST', `/api/tickets/${id}/transfer`, { token: tok, body: { to_email: to } });
+const { owner, org, event, ticketType } = await setup({ quantity: 10 });
+const b = await reg('Buyer Bea Unique'); const acct = await reg('Recipient With Account');
+const tk = (await buy(b.token, event.id, ticketType.id, 2)).tickets; const noacct = `${uniq('noacct')}@example.com`;
+const x1 = await X(b.token, tk[0].id, noacct); const x2 = await X(b.token, tk[1].id, acct.email);
+console.log('transfer answers:', x1.status, x2.status, '| holder_name in answers:', JSON.stringify(x1.body?.ticket?.holder_name), JSON.stringify(x2.body?.ticket?.holder_name));
+const E = `/api/orgs/${org.id}/events/${event.id}`;
+const at = (await api('GET', `${E}/attendees`, { token: owner.token })).body.items;
+for (const a of at) console.log('attendee:', a.holder_email === noacct ? 'NO-ACCOUNT recipient' : a.holder_email === acct.email ? 'ACCOUNT recipient' : a.holder_email, '| holder_name:', JSON.stringify(a.holder_name));
+const q = (await api('GET', `${E}/attendees?q=${encodeURIComponent('Bea Unique')}`, { token: owner.token })).body.items; console.log('attendees ?q=<buyer name> matches:', q.length, q.map((a) => a.holder_email === noacct ? 'no-account' : a.holder_email === acct.email ? 'account' : 'other').join(','));
+const csv = (await api('GET', `${E}/attendees.csv`, { token: owner.token })).text.split('\r\n').filter(Boolean);
+console.log('export header:', csv[0]); for (const l of csv.slice(1)) console.log('export row:', l.replace(/^[0-9a-f-]{36}/, '<id>').replace(noacct, '<no-account email>').replace(acct.email, '<account email>'));
+const mt = (await api('GET', '/api/me/tickets', { token: acct.token })).body.items[0]; console.log('account recipient me/tickets holder_name:', JSON.stringify(mt?.holder_name));
