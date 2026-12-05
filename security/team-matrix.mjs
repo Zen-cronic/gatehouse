@@ -337,7 +337,7 @@ export async function runTeamMatrix(out = defaultOut()) {
     const s = res.body?.summary ?? {};
     const summaryOk = isOwner(u) || (s.gross_cents === sum('payment') && s.refunded_cents === sum('refund'));
     ok('S13', res.status === 200 && foreign.length === 0 && missing.length === 0 && summaryOk,
-      `ledger as ${u}${note}: ${res.items.length} entries, ${foreign.length} of events they do not lead, ${missing.length} led payments missing, summary ${JSON.stringify(s)}`);
+      `ledger as ${u}${note} -> ${res.status}: ${res.items.length} entries, ${foreign.length} of events they do not lead, ${missing.length} led payments missing, summary ${JSON.stringify(s)}`);
   }
 
   // S13 (T3): refunds by leads.
