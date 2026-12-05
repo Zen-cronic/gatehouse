@@ -14,6 +14,8 @@ Judgment calls made while building ticket transfers (`src/modules/transfers/`, A
 | T8 | Webhook | `ticket.transferred` with `{ticket, from_email, to_email}`, the ticket without its code, queued in the transfer's transaction. Added to the event type constraints (migration 0730) and to `WEBHOOK_EVENT_TYPES`, so webhooks can subscribe to it. | As stated |
 | T9 | Responses | `GET /api/tickets/{id}` returns `{ticket}` with the code (the caller is the holder). The transfer returns `{ticket}` without `code`: its caller is now the previous holder, and only the new holder and the org may see the new code. Every ticket object gains `transfer_count`. | "Only the new holder and the org's owners and staff may see the new code" (test T16) |
 | T10 | Logs | Nothing in the module logs; requests are logged by the server without bodies, so no code or email reaches a log line. | No third-party data in logs |
+| T11 | `to_email` rule | Valid exactly when registration would accept the same string as an email: the one email rule of the API (D4, `v.email`), lower-cased the same way. Forms such as `a..b@example.org` are valid for transfers because they are valid for accounts. Anything registration refuses is 400 `validation_error`, and `transfer_count` does not move. This answers the first review's P1 "invalid recipient address" and the second review's P1 "dotted local parts" (below). History: D4 at first; a stricter recipient-only rule in e903cd7; back to D4 alone by the coordinator's ruling. | One email rule in the API |
+| T12 | `holder_name` after a transfer | Empty after any transfer. The addendum says a transfer sets `holder_email`, the code and the count, and that the recipient needs no account; it never gives the API a name for the new holder. Copying an account's name would tell the sender, the buyer and webhook receivers that the address has an account and whose it is. A ticket never transferred keeps its name. Checked by `tests/regression/transfers-recipient.test.mjs`: attendee list, CSV export, search by the previous holder's name (no match), the buyer's order detail and order list (`holder_email` shown, no name). History: the buyer's name kept at first; the recipient's account name in e903cd7; empty now. | No name the API was not given, and no account disclosed |
 
 ## Files outside the module
 
@@ -32,8 +34,8 @@ Judgment calls made while building ticket transfers (`src/modules/transfers/`, A
 | Test T16 (test writer) | The transfer's answer carried the new code to the previous holder | Fixed: the answer has no `code` (now B13) |
 | Test T17 (test writer) | `GET /api/me/orders` items had no tickets | Fixed: items carry `tickets` under the code rule |
 | Security pass, finding T1 in reports/security/transfers-1406.md (medium) | Staff whose teams do not cover the event, who bought and passed on a ticket, still saw the new code on their order reads | Reproduced, fixed with `tests/regression/transfers-team-staff-code.test.mjs`: the org's code view follows Addendum A (owners, and staff who may see the event) |
-| Security pass T2 (low), review P1 | `holder_name` stays the buyer's after a transfer | Changed after the review: a transfer sets `holder_name` to empty (the second review: copying the recipient's account name would disclose it to the sender and the webhook), so the door list never shows the previous holder against the new email (`tests/regression/transfers-recipient.test.mjs`) |
-| Security pass T3 (low), review P1 | `to_email` accepts odd but ASCII-valid forms (`<b>`, `/` in the domain, `a..b@`) | Kept, by the coordinator's constraint: `to_email` is valid exactly when registration would accept it (the shared `v.email`, D4), stored lower-cased the same way. Registration itself accepts these forms, so a stricter recipient rule is not invented; flagged to the coordinator for a ruling |
+| Security pass T2 (low), review P1 | `holder_name` stays the buyer's after a transfer | Changed: see T12 |
+| Security pass T3 (low), review P1 | `to_email` accepts odd but ASCII-valid forms | Kept as the registration rule: see T11 |
 | Codex contract run | 90 of 91 checks and 40 of 40 race rounds pass; the one failure is that the stack refuses a loopback webhook receiver | Not a defect: the spec allows the refusal; the payload is covered by `tests/transfers/*.delivery.test.mjs` |
 | Load pass, correctness | 120 rounds over six race scenarios (transfer against check-in, refund, 2 and 10 transfers, a chain during cancellation, the limit), quiet and under background load: exactly one winner every round, no void or checked-in ticket with a working code | Pass |
 | Load pass P1 | Check-in p95 99 to 137 ms and `GET /api/me/tickets` 50 ms at 50 clients: under 500 ms, but not within 25% of earlier figures | Not shown to be a regression: the same run's control route was 38% to 120% slower than its own earlier figure, other stacks used most of the CPU, and transfers add no work to check-in (the new code checks in as fast as an old one). To settle with a back-to-back run on a quiet machine before the hand-in |
@@ -46,8 +48,8 @@ Judgment calls made while building ticket transfers (`src/modules/transfers/`, A
 | P0 | A buyer removed from the org between the role read and the team read could get unrestricted code access on their order reads | Fixed: role, teams and the event's team are read in one repeatable-read snapshot (`accessSnapshot`). Not reproducible over HTTP on demand (the window is between two statements); covered by the snapshot itself |
 | P1 | `GET /api/me/orders` could show a pending order with issued tickets | Fixed: orders, tickets and access read in one repeatable-read transaction |
 | P1 | A page of 100 orders of 1,000 tickets each could exceed the JSON string limit | Kept, as a known limit: the spec asks for every ticket on the list; real pages are far smaller |
-| P1 | Previous holder's name on the door list | Fixed (see T2 above) |
-| P1 | Invalid recipient consumes a transfer | Fixed (see T3 above) |
+| P1 | Previous holder's name on the door list | Fixed: see T12 |
+| P1 | Invalid recipient consumes a transfer | Answered by T11: a recipient is valid exactly when registration accepts it |
 | P1 | `seat` missing from ticket objects | Belongs to the seats part, which adds `seat` to the shared serializers when it lands |
 | P2 | Start time read before the lock wait | Fixed: `clock_timestamp()` read after the ticket row is held |
 | P2 | Locking select not scoped to the holder | Fixed: the lock statement matches the caller's email; another holder's row is never read |
@@ -58,8 +60,8 @@ Judgment calls made while building ticket transfers (`src/modules/transfers/`, A
 
 | Severity | Finding | Ruling |
 |---|---|---|
-| P1 | The recipient's account name reached the sender and the webhook | Fixed: `holder_name` becomes empty on a transfer |
-| P1 | `a..b@`, `.b@`, `a.@` pass and use up a transfer | Kept as registration's rule (coordinator's constraint: one email rule). Registration accepts the same forms; ruling asked of the coordinator |
+| P1 | The recipient's account name reached the sender and the webhook | Fixed: see T12 |
+| P1 | `a..b@`, `.b@`, `a.@` pass and use up a transfer | Answered by T11: registration accepts them, so they are valid recipients |
 | P1 | Order detail reads tickets and code rights in two snapshots | Kept: a removal between them gives a 200 with fewer codes, never more; nothing leaks |
 | P1 | A page of 100 orders of 1,000 tickets could pass the JSON string limit | Kept, recorded as a known limit (as in the first review) |
 | P1 | `seat` missing on tickets | Belongs to the seats part |
