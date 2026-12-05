@@ -83,21 +83,33 @@ const REFUSED_BODY_DRAIN_MS = 10_000;
  * sending: the client's next write meets a reset and it never reads the 413.
  * Instead the connection stays open and the rest of the body is read and
  * discarded (never kept), up to 16 MiB more or for 10 seconds, whichever comes
- * first; past that the socket is closed.
+ * first; past that the socket is closed. A client that asked for
+ * `Connection: close` gets the same: the socket is kept open for the drain
+ * (Node would otherwise close it as soon as the 413 is written) and closed
+ * once the body has all arrived. When the drain ends, its listeners go, so a
+ * kept-alive socket holds nothing of the refused request.
  */
 function drainRefusedBody(req: FastifyRequest, reply: FastifyReply): void {
   const incoming = req.raw;
   if (incoming.complete) return;
   const socket = incoming.socket;
+  const clientAskedClose = !reply.raw.shouldKeepAlive;
   reply.removeHeader('connection');
+  reply.raw.shouldKeepAlive = true;
   let left = REFUSED_BODY_DRAIN_BYTES;
   const stop = (): void => {
     clearTimeout(deadline);
     incoming.removeListener('data', count);
+    incoming.removeListener('end', finished);
+    socket.removeListener('close', stop);
   };
   const cut = (): void => {
     stop();
     socket.destroy();
+  };
+  const finished = (): void => {
+    stop();
+    if (clientAskedClose) socket.end();
   };
   const count = (chunk: Buffer): void => {
     left -= chunk.length;
@@ -106,7 +118,7 @@ function drainRefusedBody(req: FastifyRequest, reply: FastifyReply): void {
   const deadline = setTimeout(cut, REFUSED_BODY_DRAIN_MS);
   deadline.unref();
   incoming.on('data', count);
-  incoming.once('end', stop);
+  incoming.once('end', finished);
   socket.once('close', stop);
   incoming.resume();
 }
