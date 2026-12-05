@@ -195,9 +195,36 @@ test('A1: a target user who is not an org member is 404 before a lead\'s 403', a
   expectError(await addToTeam(leadL.token, org.id, L.id, outsider.user.id, 'member'), 404, 'not_found');
 });
 
-test('A1: body problems come before the target user lookup', async () => {
-  expectError(await addToTeam(owner.token, org.id, S.id, outsider.user.id, 'chief'), 400, 'validation_error');
-  expectError(await addToTeam(leadL.token, org.id, L.id, outsider.user.id, 'chief'), 400, 'validation_error');
+test('A1, D1a: a well-formed user_id who is not an org member is 404 before a bad role', async () => {
+  expectError(await addToTeam(owner.token, org.id, S.id, outsider.user.id, 'chief'), 404, 'not_found');
+  expectError(await addToTeam(leadL.token, org.id, L.id, outsider.user.id, 'chief'), 404, 'not_found');
+  expectError(await addToTeam(owner.token, org.id, S.id, MISSING_ID, 'chief'), 404, 'not_found');
+});
+
+test('A1, D1a: a user_id who is not an org member is 404 for every caller, before their own 403', async () => {
+  expectError(await addToTeam(plain.token, org.id, S.id, outsider.user.id, 'member'), 404, 'not_found');
+  expectError(await addToTeam(plain.token, org.id, S.id, outsider.user.id, 'chief'), 404, 'not_found');
+  expectError(await addToTeam(memberL.token, org.id, L.id, outsider.user.id, 'member'), 404, 'not_found');
+  expectError(await addToTeam(leadC.token, org.id, S.id, outsider.user.id, 'member'), 404, 'not_found');
+});
+
+test('A1, D1a: a malformed or missing user_id is still 400 for the owner', async () => {
+  expectError(await addToTeamRaw(owner.token, org.id, S.id, { role: 'chief' }), 400, 'validation_error');
+  expectError(await addToTeamRaw(owner.token, org.id, S.id, { user_id: 42, role: 'chief' }), 400, 'validation_error');
+});
+
+test('A1: plain staff adding a user who is an org member is still 403', async () => {
+  const person = await staffIn(S);
+  expectError(await addToTeam(plain.token, org.id, G.id, person.user.id, 'member'), 403, 'forbidden');
+});
+
+test('a lead cannot make themselves org owner: 403, and the role stays staff', async () => {
+  const res = await api('PATCH', `/api/orgs/${org.id}/members/${leadL.user.id}`, { token: leadL.token, body: { role: 'owner' } });
+  expectError(res, 403, 'forbidden');
+  const list = await api('GET', `/api/orgs/${org.id}/members?limit=100`, { token: owner.token });
+  assert.equal(list.status, 200, brief(list));
+  const me = list.body.items.find((m) => m.user.id === leadL.user.id);
+  assert.equal(me?.role, 'staff', brief(list));
 });
 
 test('A1: 400 comes before 409 already_member', async () => {

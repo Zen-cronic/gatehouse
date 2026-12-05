@@ -168,3 +168,15 @@ test('removing a user from the org removes them from all its teams', async () =>
   assert.equal(await inTeam(G, person), false, 'not back in G');
   expectError(await addToTeam(leadL.token, org.id, L.id, person.user.id, 'member'), 403, 'forbidden');
 });
+
+test('A18: last team is counted per org: a team in another org does not count', async () => {
+  const person = await staffIn([G]);
+  const elsewhere = await registerUser();
+  const otherOrg = await createOrg(elsewhere.token, { name: 'Riverdale Recital Hall' });
+  const added = await addMember(elsewhere.token, otherOrg.id, person.email, 'staff');
+  assert.equal(added.status, 201, brief(added));
+  const otherTeam = await createTeam(elsewhere.token, otherOrg.id, 'Strings');
+  await mustAddToTeam(elsewhere.token, otherOrg.id, otherTeam.id, person.user.id, 'member');
+  expectError(await removeFromTeam(leadL.token, org.id, G.id, person.user.id), 403, 'forbidden');
+  assert.equal(await inTeam(G, person), true, 'still in G');
+});
