@@ -63,4 +63,18 @@ test('D7: a cursor does not show a row number', async () => {
     if (new Set(seen.map((cursor) => cursor[column])).size === 1) fixed.push(column);
   }
   assert.deepEqual(fixed, [], 'columns that do not change with the position');
+  // The direct check: neither the text nor the bytes a client can decode from
+  // it end in a number that grows with the position. A cursor made of a
+  // signature followed by the row's digits fails it every time. Random
+  // cursors fail it only if all nine end in a digit: (10/256)^9 = 2.1e-13 for
+  // the bytes, and (10/64)^9 = 5.5e-8 for the text times at most 1/9! that
+  // the nine numbers also rise, 1.5e-13. Under one in a billion per run.
+  const rising = (texts) => {
+    const tails = texts.map((text) => /([0-9]+)$/.exec(text)?.[1]);
+    if (tails.some((tail) => tail === undefined)) return false;
+    return tails.every((tail, i) => i === 0 || BigInt(tail) > BigInt(tails[i - 1]));
+  };
+  assert.ok(!rising(seen), 'the cursor text ends in a number that grows with the position');
+  const decoded = seen.map((cursor) => Buffer.from(cursor, 'base64url').toString('latin1'));
+  assert.ok(!decoded.every((text) => /[0-9]$/.test(text)), 'the decoded cursors end in readable digits');
 });
