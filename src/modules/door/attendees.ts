@@ -1,15 +1,15 @@
 import type { FastifyInstance } from 'fastify';
 import { db } from '../../db/pool';
-import { forbidden, notFound, validationError } from '../../http/errors';
+import { notFound, validationError } from '../../http/errors';
 import { withTransaction } from '../../db/tx';
 import { ANY_MEMBER, ok, orgRoute, raw } from '../../http/route';
 import { v } from '../../http/validate';
-import type { Role, TicketRow } from '../../shared/rows';
+import type { TicketRow } from '../../shared/rows';
 import { serializeAttendee } from '../../shared/serializers';
 import { toIso } from '../../shared/time';
 import { csvLine } from './csv';
 import { ExportStream, takeExportSlot } from './export-stream';
-import { loadOrgEvent } from './load';
+import { assertCanSee, loadOrgEvent, lockDoorAccess } from './load';
 
 // The attendee list (D35) and the CSV export (D37). Both read the event's
 // tickets in creation order through the tickets (event_id, seq) index, with
@@ -67,15 +67,17 @@ async function readExport(
 ): Promise<Buffer[]> {
   return withTransaction(
     async (tx) => {
-      // The first statement fixes the snapshot, so the caller's right to
-      // export and the rows exported are read at the same instant: a member
-      // removed before it gets 404 and sees nothing added after the removal.
-      const member = await tx.maybeOne<{ role: Role }>(
-        'SELECT role FROM memberships WHERE org_id = $1 AND user_id = $2',
-        [caller.orgId, caller.userId],
+      // The caller's access (membership, role and teams, through the shared
+      // seam) and the event's team are read first, in the same snapshot as the
+      // rows: a member removed, or moved out of sight of the event, before
+      // the snapshot gets 404 and sees nothing added afterwards.
+      const access = await lockDoorAccess(tx, caller.orgId, caller.userId, ANY_MEMBER);
+      const event = await tx.maybeOne<{ team_id: string | null }>(
+        'SELECT team_id FROM events WHERE id = $1 AND org_id = $2',
+        [eventId, caller.orgId],
       );
-      if (!member) throw notFound();
-      if (!ANY_MEMBER.includes(member.role)) throw forbidden();
+      if (!event) throw notFound();
+      assertCanSee(access, event.team_id);
       const pages: Buffer[] = [Buffer.from(csvLine(EXPORT_COLUMNS), 'utf8')];
       let after = 0;
       for (;;) {

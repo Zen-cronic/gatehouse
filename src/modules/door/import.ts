@@ -8,7 +8,7 @@ import { reserveStock } from '../../shared/stock';
 // Exported by the orders module for this caller: the D29 release of lapsed holds.
 import { releaseLapsedHolds } from '../orders';
 import { parseCsv } from './csv';
-import { loadOrgEvent, lockCallerMembership } from './load';
+import { assertCanSee, loadOrgEvent, lockDoorAccess } from './load';
 
 // CSV import of complimentary tickets (D36). Order of checks: the upload
 // (400, 413 for the byte size), the text and the header (400), the row count
@@ -125,14 +125,15 @@ export function registerImportRoutes(app: FastifyInstance): void {
 
       // May run more than once (a deadlock retry), so it builds its result afresh.
       const { valid, errors } = await withTransaction(async (tx) => {
-        // The caller must still be a member with this right when the tickets are written.
-        await lockCallerMembership(tx, ctx.org.id, ctx.user.id, ANY_MEMBER);
-        // Shares the event row with other imports and waits for a cancellation.
-        const event = await tx.maybeOne<{ status: string }>(
-          'SELECT status FROM events WHERE id = $1 AND org_id = $2 FOR SHARE',
+        // The caller's access as it is now (membership, role and teams).
+        const access = await lockDoorAccess(tx, ctx.org.id, ctx.user.id, ANY_MEMBER);
+        // Shares the event row with other imports and waits for a cancellation or a team change.
+        const event = await tx.maybeOne<{ status: string; team_id: string | null }>(
+          'SELECT status, team_id FROM events WHERE id = $1 AND org_id = $2 FOR SHARE',
           [eventId, ctx.org.id],
         );
         if (!event) throw notFound();
+        assertCanSee(access, event.team_id);
         if (event.status === 'cancelled') throw conflict('event_cancelled', 'The event is cancelled');
 
         // The event's ticket types, locked in ascending id order (the stock

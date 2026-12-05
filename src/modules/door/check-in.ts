@@ -6,7 +6,7 @@ import { v } from '../../http/validate';
 import type { TicketRow } from '../../shared/rows';
 import { serializeTicket, serializeTicketWithoutCode } from '../../shared/serializers';
 import { enqueueWebhookEvent } from '../../shared/webhook-events';
-import { loadOrgEvent, lockCallerMembership } from './load';
+import { assertCanSee, loadOrgEvent, lockDoorAccess } from './load';
 
 // Check-in by ticket code. The state change is one conditional UPDATE, so
 // any number of scanners sending the same code at once admit the ticket
@@ -31,8 +31,17 @@ export function registerCheckInRoutes(app: FastifyInstance): void {
       const eventId = ctx.res.event.id;
 
       const ticket = await withTransaction(async (tx) => {
-        // The caller must still be a member with this right when the ticket is marked.
-        await lockCallerMembership(tx, ctx.org.id, ctx.user.id, ANY_MEMBER);
+        // The caller's access as it is now (membership, role and teams), and
+        // the event's team under a share lock, so a removal or a team change
+        // is ordered against this check-in. A code of an event the caller
+        // cannot see is the same 404 as an unknown code.
+        const access = await lockDoorAccess(tx, ctx.org.id, ctx.user.id, ANY_MEMBER);
+        const scoped = await tx.maybeOne<{ team_id: string | null }>(
+          'SELECT team_id FROM events WHERE id = $1 AND org_id = $2 FOR SHARE',
+          [eventId, ctx.org.id],
+        );
+        if (!scoped) throw notFound();
+        assertCanSee(access, scoped.team_id);
         const admitted = await tx.maybeOne<TicketRow>(
           `UPDATE tickets t
               SET status = 'checked_in', checked_in_at = date_trunc('second', now())
