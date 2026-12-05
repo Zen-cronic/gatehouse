@@ -4,12 +4,12 @@ How the build was steered: the current status, then one line per steering moment
 
 ## Status
 
-- **Phase:** Addendum A (teams). The access seam landed at 13:31. Events (13:37) and webhooks (13:40) have landed their parts; the teams module is landing now; door, refunds and orders follow. None of the 669 addendum tests has run against real team routes yet.
-- **Tests:** 128 of 157 test files green on main; the red ones are the addendum files waiting for the team routes.
-- **Base spec since 13:00:** acceptance run 737 of 739; security round 2 with no finding; the ledger scenario balanced over 10 rounds and about a million requests; 200-client stress with no 5xx and no restart. Fixed: covers detected from their first bytes, an empty refund list is a 400, the 11th wrong login is the first 429. Queued to land: the event cancellation that timed out under order traffic, and five smaller orders fixes.
-- **Decisions changed today after weighing independent readings:** D12 (login limit), D31 (refund list shape), D34 (waitlist promotion until the event starts), D1a (unknown user on the add-member routes), D38 restored (cover detection).
-- **Not in this repository any more:** the demo web site, moved to its own folder at 13:35 so the scored tree holds only reviewed code.
-- **Next:** land the teams module, run the addendum tests for the first time, fix what they show, then the reviews, the team security matrix (S13 to S18) and the team load scenarios (P11 to P14, C14 to C20).
+- **Phase:** Addendum A is fully on main since 14:00 and under verification. Addendum B (promo codes, fees and tax, reserved seats, transfers) arrived about 13:50 and is being built by four owner agents, one per part.
+- **Tests:** 161 of 170 test files green on main at 14:00. Every Addendum A file passes; the red files are Addendum B tests waiting for their code and two files changed for decisions whose code is landing.
+- **Addendum A verification running:** the team security matrix (S13 to S18), the team load scenarios (P11 to P14, C14 to C20), a second reviewer on the access seam with live requests, the acceptance run on the addendum, and an outside audit of the tests against the addendum (read, acted on).
+- **Addendum B:** targets 15:00 fees and tax, 15:15 transfers, 15:30 promo codes, 16:00 reserved seats. Each owner writes its own load and security scenarios and starts its own verification by another model and by the Codex CLI. Freeze 16:15, one final commit targeted 16:45.
+- **Decisions changed today after independent readers disagreed with us:** D12, D31 (twice, now the spec's own order), D34, D38 restored, D1a, A1.
+- **Next:** land fees and tax, read the Addendum A security, load, review and acceptance reports, and tell the operator when Addendum A meets its done checklist.
 
 ## Log
 
@@ -75,4 +75,11 @@ How the build was steered: the current status, then one line per steering moment
 | 13:38 | Orders builder | Its fix for the cancellation that timed out under order traffic: order transactions and event changes queue per event in arrival order. 500 after 20 s before, 200 in under a second after, and order throughput rose. Its first landing had been refused by another module's timing test that read the host clock; that test went back to its owner as first priority. |
 | 13:40 | Lead session | Read a report it had missed for an hour (the outside contract tester's, finished 12:34). Two of its three findings were already fixed; the third was the third independent reader to expect 404 for an unknown user with a bad role, so a narrow exception was recorded (D1a). |
 | 13:42 | Lead session | The landing queue is now the bottleneck: each landing takes about five minutes and six builders share it. Held one waiting landing back so the teams module, which every addendum test needs, went next. |
+| 13:47 | Lead session | First run of the addendum tests against real team routes, minutes after the teams module landed: all 128 team-route tests passed, and every failure in the rest traced to a part that had not landed yet, none to a part that had. |
+| 13:50 | Operator | Passed on Addendum B and asked for a plan and a start. The lead wrote the plan as a file, because entering plan mode an hour earlier had paused every builder. |
+| 13:52 | Lead session | A long-running builder handed back three times with work unfinished. Replaced it with a fresh agent briefed from its own resume notes and saved patch; the part landed at 14:00 with no code change needed. From then on, new work goes to new agents. |
+| 13:55 | Operator | Ruled that each distinct part of a change gets its own owner agent for the whole workflow, and that each owner hands verification to another model and another tool. Split the fees and promo work into two owners; all four owners now write their own load and security scenarios and start their own verifiers. The same rule went into the harness's feature workflow. |
+| 14:00 | Operator | Ruled that all four parts of Addendum B must ship and that speed counts. The lead removed the planned drop points, moved verification beside the build, and set one final commit as the goal so the scored commit time is as early as possible. |
+| 14:02 | Fees and tax owner | Stopped before building further to report that the addendum's two new ledger summary fields could not land while a dozen existing tests compared the summary to exactly three fields. The test writers who own those files loosened the comparison first. |
+| 14:05 | Lead session | Two outside audits of our tests against the spec came back. Changed the refund check order to the spec's own order (D31) after the fifth independent reader, including a second implementation, put the 400 before the 409; the lead had defended the other order twice. Also moved the add-member lookup ahead of the caller's 403 (A1). Seven test gaps went to the test writers. |
 
