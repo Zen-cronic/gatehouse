@@ -2,7 +2,7 @@
 
 Gatehouse is a multi-tenant event-ticketing API built to [`SPEC.md`](SPEC.md) and its two addenda: organizations create events and sell tickets, buyers order and pay, staff check people in, and webhooks report what happened. It is one Node 24 process (TypeScript, Fastify 5, the `pg` driver) in front of PostgreSQL 17, started by Docker Compose.
 
-## Run it
+## Getting started
 
 From a fresh clone, with no `.env` file and no other setup:
 
@@ -25,7 +25,7 @@ No credential is written in the repository. A one-shot `init` service generates 
 
 A five-minute `curl` tour (register, org, event, order, pay, tickets) is in [`docs/WALKTHROUGH.md`](docs/WALKTHROUGH.md).
 
-## What is built
+## Features
 
 | Part | Code | Tests | Status on `main` |
 |---|---|---|---|
@@ -42,15 +42,15 @@ A five-minute `curl` tour (register, org, event, order, pay, tickets) is in [`do
 
 The status is the landing gate's result (`harness/scripts/land.sh`): it runs every test file on its own against a rebuilt stack before a change reaches `main`. The count at the last landing is at the top of [`TIMELINE.md`](TIMELINE.md). `tests/regression/` holds one file per bug found in review.
 
-## How it fits together
+## Architecture
 
 ```mermaid
 flowchart LR
   client["Client"]
   subgraph apiBox["api container, port 8080"]
     pipeline["Request pipeline: 401, 404, 403, 400, then the handler"]
-    mods["Modules: auth, orgs, events, orders, refunds, door, webhooks, teams, promo, transfers"]
-    loops["Background loops: hold sweeper, waitlist catch-up, webhook worker, cleanup"]
+    mods["Modules: auth, orgs, events, orders, refunds, door, webhooks, teams, promo, seats, transfers"]
+    loops["Background loops: hold sweeper in batches per event, waitlist catch-up, webhook worker, cleanup"]
   end
   subgraph dbBox["db container"]
     pg[("PostgreSQL 17")]
@@ -68,7 +68,7 @@ Stock, team access, the webhook outbox and the background loops are shared code 
 Money is integer cents, and stock and money change under row locks taken in one fixed order.
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) has the detailed diagrams (start-up, the pipeline, buying a ticket, order states, stock, webhooks, team access, the data model) and a section per module.
 
-## Where to look
+## Documentation
 
 | Question | Answer |
 |---|---|
@@ -90,7 +90,7 @@ Money is integer cents, and stock and money change under row locks taken in one 
 | What happened when, and what is the current status? | [`TIMELINE.md`](TIMELINE.md) |
 | Everything else: tests by folder, results by report, architecture by topic, the full test commands | [`docs/README.md`](docs/README.md) |
 
-## Run the tests
+## Testing
 
 ```sh
 docker compose up -d --wait --build   # the stack the tests talk to
@@ -98,4 +98,4 @@ npm test                              # every functional test, over HTTP, agains
 npm run typecheck                     # tsc with no output
 ```
 
-The tests are black-box `node:test` files. The hold-expiry and webhook-delivery files skip themselves on the default settings; they need a short hold and an allowed webhook host. Those commands, and the ones for the load and security runs, are in [Running the tests in full](docs/README.md#running-the-tests-in-full).
+The tests are black-box `node:test` files. The hold-expiry and webhook-delivery files skip themselves on the default settings; they need a short hold and an allowed webhook host. Those commands, and the ones for the load and security runs, are in [Testing](docs/README.md#testing).

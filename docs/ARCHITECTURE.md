@@ -56,6 +56,9 @@ flowchart TB
     door
     webhooks
     teams
+    promo
+    seats
+    transfers
   end
   subgraph shared["src/shared seams"]
     stock["stock.ts"]
@@ -66,7 +69,7 @@ flowchart TB
     ser["serializers.ts"]
   end
   subgraph bg["background loops"]
-    sweeper["order-expiry, every 200 ms"]
+    sweeper["order-expiry, every 200 ms, in batches per event"]
     catchup["waitlist-catch-up, every 1 s"]
     worker["webhook-delivery, LISTEN and a 1 s poll"]
     cleanup["auth-cleanup and idempotency-key-purge, every 60 s"]
@@ -77,10 +80,17 @@ flowchart TB
   pipeline --> modules
   modules --> shared
   refunds -->|"lock helpers, transitionOrder, releaseLapsedHolds"| orders
-  events -->|"queueOnEvent, releaseLapsedHolds"| orders
-  door -->|releaseLapsedHolds| orders
+  events -->|"lock helpers, releaseLapsedHolds"| orders
+  door -->|"queueOnEvent, releaseLapsedHolds"| orders
+  transfers -->|lockEvent| orders
+  seats -->|settleLapsedHoldsOfEvent| orders
   refunds -->|setEventCancelHandler| events
+  orders -->|"lock, check and record a code"| promo
+  promo -->|"lock helpers, holds, the discount type"| orders
+  orders -->|"claim, hold and sell seats"| seats
+  events -->|"create seats, read labels"| seats
   stock -.->|"promoter set by orders"| orders
+  stock -.->|"seat releaser set by seats"| seats
   loops --> bg
   pipeline --> pool
   modules --> pool
@@ -88,7 +98,7 @@ flowchart TB
   bg --> pool
 ```
 
-One Node process. Every route goes through the pipeline in `src/http/route.ts`, and modules talk to each other through the seams in `src/shared/` rather than directly. The four real imports between modules are drawn: `refunds`, `events` and `door` use the lock and hold helpers that `src/modules/orders/index.ts` exports, and `refunds` gives `events` the work an event cancellation does (`src/modules/events/cancellation.ts`). Loops are registered with `registerLoop` by `orders` (three), `auth` and `webhooks` (`src/modules/webhooks/worker.ts`), and `src/server.ts` starts them after the server listens.
+One Node process. Every route goes through the pipeline in `src/http/route.ts`, and modules talk to each other through the seams in `src/shared/` rather than directly. Every real import between modules is drawn. `refunds`, `events`, `door`, `transfers` and `seats` use the lock and hold helpers that `src/modules/orders/index.ts` exports, and `refunds` gives `events` the work an event cancellation does (`src/modules/events/cancellation.ts`). Orders and promo import each other: checkout locks, checks and records a code through `src/modules/promo/redeem.ts`, which uses the order locks, holds and the discount type of `src/modules/orders/pricing.ts`. `orders` and `events` call the seat store and labels in `src/modules/seats/`, and `seats` gives the stock seam its seat releaser, as `orders` gives it the waitlist promoter. Loops are registered with `registerLoop` by `orders` (three), `auth` and `webhooks` (`src/modules/webhooks/worker.ts`), and `src/server.ts` starts them after the server listens.
 
 ### 3. The request pipeline
 
@@ -97,8 +107,8 @@ flowchart TB
   req(["Request: headers in, body not read yet"])
   s1{"Stage 1: bearer token in sessions? userRoute and orgRoute"}
   s2a{"Stage 2: every path id well formed?"}
-  s2b{"orgRoute: org exists and caller is a member?"}
-  acc["orgRoute: loadMemberAccess puts team access in ctx.access"]
+  s2b{"orgRoute: loadMemberAccess, one statement reads the org, the caller's role and teams. A member?"}
+  acc["orgRoute: role and team access go into ctx.access"]
   s2c{"load: every resource the path names exists and is visible?"}
   s3a{"Stage 3: orgRoute, caller's role in roles?"}
   s3b{"authorize passes?"}
@@ -151,13 +161,15 @@ sequenceDiagram
     O-->>C: the stored response, exactly as first sent
   else a new key
     O->>DB: lockEvent, a place in the event's queue (advisory lock, shared), then the event row FOR SHARE
-    O->>DB: lock the ticket types in ascending id, FOR UPDATE
-    O->>O: max_per_order (400), key reused for another body (409), sales window by the clock after the locks (409)
-    O->>DB: release lapsed holds, serve the waitlist first
-    O->>DB: reserveStock into held, or 409 sold_out
-    O->>DB: insert the order (pending, expires_at) and its order_items
-    O->>DB: store the response under the key, COMMIT
-    O-->>C: 201 with the pending order
+    O->>DB: lock the ticket types in ascending id, FOR UPDATE, then the promo code row if one is named
+    O->>O: seats named for seated types, max_per_order, promo code valid (400), key reused for another body (409), sales window by the clock after the locks (409)
+    O->>DB: release lapsed holds, promo code used or exhausted (409), serve the waitlist first
+    O->>O: priceOrder: price, fee and tax per ticket fixed now, discount from the promo code
+    O->>DB: claim the named seats, reserveStock into held, or 409 seat_unavailable or sold_out
+    O->>DB: insert the order (pending, expires_at, five totals), its order_items with per-unit amounts, hold the seats, record the redemption
+    O->>DB: store the response under the key, COMMIT without waiting for the disk (frees the ticket type locks)
+    O->>DB: flush: wait until the commit is on disk (E11)
+    O-->>C: 201 with the pending order, only after the flush
   end
   C->>P: POST /api/orders/:orderId/pay with card_number
   P->>O: payOrder, only the buyer (else 403)
@@ -168,15 +180,16 @@ sequenceDiagram
     O->>DB: BEGIN, lockEvent, lock the ticket types, lock the order row
     O->>DB: transitionOrder pending to paid, only while the hold is live (else expire it and 409)
     O->>DB: commitHeldStock, held becomes sold
-    O->>DB: issueTickets
+    O->>DB: issueTickets, each copies its line's amounts, held seats become sold
     O->>DB: recordPayment, one payment row in ledger_entries
     O->>DB: enqueueWebhookEvent order.paid, in the same transaction
     O->>DB: COMMIT
     O-->>C: 200 with the paid order and its tickets
   end
+  Note over O,DB: An unpaid hold lapses at expires_at. The order-expiry loop reads lapsed orders 2,000 at a time and expires them event by event, at most 500 per short transaction, giving stock and seats back.
 ```
 
-Both steps take their locks in one fixed order (idempotency key, event queue and row, ticket types by ascending id, order row), so two transactions never wait on each other. A free order skips the hold: `placeOrder` reserves into `sold`, issues the tickets and queues `order.paid` at once, with no ledger entry. Payment, tickets, the ledger entry and the webhook event commit together or not at all, so a parallel second pay gets 409 and nothing is charged twice. See `src/modules/orders/checkout.ts`, `place.ts`, `payment.ts`, `locks.ts` and `ledger.ts`.
+Both steps take their locks in one fixed order (idempotency key, event queue and row, ticket types by ascending id, at most one promo code row, order row), so two transactions never wait on each other. A free order (total 0, after any discount) skips the hold: `placeOrder` reserves into `sold`, issues the tickets and queues `order.paid` at once, with no ledger entry. Order creation is the one transaction that commits without waiting for the disk and then waits for it before answering, so the ticket type locks pass to the next order sooner and nothing a client was told can be lost (`src/db/transaction.ts`, E11). Payment, tickets, the ledger entry and the webhook event commit together or not at all, so a parallel second pay gets 409 and nothing is charged twice. See `src/modules/orders/checkout.ts`, `place.ts`, `pricing.ts`, `payment.ts`, `locks.ts`, `holds.ts` and `ledger.ts`, `src/modules/promo/redeem.ts` and `src/modules/seats/store.ts`.
 
 ### 5. Order states
 
@@ -217,10 +230,12 @@ flowchart LR
   catchupLoop -.-> wait
   wait -->|yes| first
   wait -->|no| avail
-  first -->|"price above 0, pending with a hold"| held
+  first -->|"total above 0, pending with a hold"| held
   first -->|"free, paid at once"| sold
   held -->|"event cancelled, no promotion"| avail
   sold -->|"event cancelled, no promotion"| avail
+  seatRows["Seated ticket type: one seats row per unit, available, held or sold with the counters, freed by releaseStock"]
+  held -.- seatRows
 ```
 
 Stock is two counters on each `ticket_types` row, and the CHECK `ticket_types_stock_check` refuses an oversell. Every unit given back goes through `releaseStock` in `src/shared/stock.ts`, which calls the waitlist promoter in the same transaction, so a released unit goes to the first person waiting before anyone can buy it; checkout also serves the waitlist before it reserves. Event cancellation is the one release that skips promotion: it clears the waitlist instead. The promoter and the catch-up loop are in `src/modules/orders/promoter.ts`, and the expiry paths in `src/modules/orders/holds.ts`.
@@ -233,6 +248,7 @@ sequenceDiagram
   participant DB as PostgreSQL
   participant W as Delivery worker
   participant R as Receiver
+  Note over A,DB: Types: order.paid, order.refunded, ticket.checked_in, waitlist.promoted, event.cancelled, ticket.transferred
   A->>DB: BEGIN, the action's own writes
   A->>DB: enqueueWebhookEvent, one webhook_events row and one webhook_deliveries row per subscribed webhook
   A->>DB: pg_notify, then COMMIT (the event commits or rolls back with the action)
@@ -259,7 +275,7 @@ The event is written in the action's own transaction (the outbox in `src/shared/
 ```mermaid
 flowchart TB
   req(["orgRoute request from a member"])
-  pipe["Pipeline: loadMemberAccess into ctx.access, again after a held-back body"]
+  pipe["Pipeline: loadMemberAccess, role and teams in one statement, into ctx.access, again after a held-back body"]
   owner{"Role is owner?"}
   inTeam{"Staff in at least one team?"}
   ownerAll["Owner: sees and manages everything"]
@@ -267,7 +283,7 @@ flowchart TB
   cov["Covered: events with no team, or a team in the subtree of one of the caller's teams"]
   led["Led: events of a team in the subtree of a team the caller leads"]
   write["Every write: lockAccess first, reads the role and teams again under a lock"]
-  covers["Needs covers, else 404: events, the org's orders, door routes, seeing an order to refund"]
+  covers["Needs covers, else 404: events, promo codes, the org's orders, door routes, seeing an order to refund"]
   leads["Needs leads, else 403: refunds, ledger, webhooks, team members, sub-teams, moving an event between teams"]
   req --> pipe --> owner
   owner -->|yes| ownerAll
@@ -318,6 +334,15 @@ erDiagram
   webhooks ||--o{ webhook_deliveries : "receives"
   webhook_deliveries ||--o{ webhook_delivery_attempts : "tried in"
   users ||--o{ idempotency_keys : "owns"
+  ticket_types ||--o{ seats : "has, when seated"
+  orders |o--o{ seats : "holds"
+  order_items ||--o{ order_seats : "names"
+  seats ||--o{ order_seats : "named in"
+  seats |o--o| tickets : "sold as"
+  events ||--o{ promo_codes : "has"
+  promo_codes ||--o{ promo_redemptions : "redeemed in"
+  orders ||--o| promo_redemptions : "uses"
+  users ||--o{ promo_redemptions : "redeems"
 
   users {
     uuid id PK
@@ -364,6 +389,7 @@ erDiagram
     uuid team_id FK "null for no team"
     text status
     timestamptz starts_at
+    integer tax_rate_bps
   }
   event_covers {
     uuid event_id PK, FK
@@ -373,6 +399,9 @@ erDiagram
   ticket_types {
     uuid id PK
     uuid event_id FK
+    integer price_cents
+    integer fee_cents
+    boolean seated
     integer quantity
     integer held
     integer sold
@@ -382,7 +411,11 @@ erDiagram
     uuid user_id FK
     uuid event_id FK
     text status
-    bigint total_cents
+    bigint subtotal_cents
+    bigint discount_cents
+    bigint fees_cents
+    bigint tax_cents
+    bigint total_cents "subtotal minus discount plus fees and tax"
     timestamptz expires_at
   }
   order_items {
@@ -390,6 +423,9 @@ erDiagram
     uuid ticket_type_id PK, FK
     integer quantity
     integer unit_price_cents
+    integer unit_discount_cents
+    integer unit_fee_cents
+    integer unit_tax_cents
   }
   tickets {
     uuid id PK
@@ -397,12 +433,22 @@ erDiagram
     uuid ticket_type_id FK
     text code
     text status
+    text holder_email
+    integer price_cents
+    integer discount_cents
+    integer fee_cents
+    integer tax_cents
+    integer refunded_cents "set when void"
+    integer transfer_count "0 to 3"
+    uuid seat_id FK "null when not seated"
     uuid refund_id FK
   }
   refunds {
     uuid id PK
     uuid order_id FK
     bigint amount_cents
+    bigint fees_cents
+    bigint tax_cents
     text reason
   }
   ledger_entries {
@@ -411,6 +457,8 @@ erDiagram
     uuid refund_id FK
     text type "payment or refund"
     bigint amount_cents
+    bigint fees_cents
+    bigint tax_cents
   }
   waitlist_entries {
     uuid id PK
@@ -452,9 +500,36 @@ erDiagram
     text fingerprint
     jsonb response_body
   }
+  seats {
+    uuid id PK
+    uuid ticket_type_id FK
+    text label
+    text status "available, held or sold"
+    uuid order_id FK
+    uuid ticket_id FK
+  }
+  order_seats {
+    uuid order_id PK, FK
+    uuid seat_id PK, FK
+    uuid ticket_type_id FK
+  }
+  promo_codes {
+    uuid id PK
+    uuid event_id FK
+    text code
+    text discount_type "percent or amount"
+    bigint discount_value
+    bigint max_redemptions
+  }
+  promo_redemptions {
+    uuid order_id PK, FK
+    uuid promo_code_id FK
+    uuid user_id FK
+    timestamptz released_at
+  }
 ```
 
-Every table here is created in `migrations/0001_initial_schema.sql`, except `teams` and `team_memberships` and the `team_id`, `created_by` and `scope` columns, which `migrations/0600_teams.sql` adds. A team and a team membership point at their org together with their own id, so a row can never reach a team of another org. `ledger_entries` is append-only by trigger, holds at most one `payment` per order and one entry per refund, and the API's role may only read and insert it. `login_attempts` stands alone: failed logins by email, for the login limit.
+Every table here is created in `migrations/0001_initial_schema.sql`, except `teams` and `team_memberships` and the `team_id`, `created_by` and `scope` columns, which `migrations/0600_teams.sql` adds, and the Addendum B parts: the fee, tax, discount and refunded amounts (`0700_fees_and_tax.sql`), `promo_codes` and `promo_redemptions` (`0710_promo_codes.sql`), `seats`, `order_seats` and the ticket's seat (`0720_reserved_seats.sql`), and `transfer_count` (`0730_ticket_transfers.sql`). A ticket's amounts are copied from its order line when it is issued, and an order's five totals are the sums of the same per-ticket amounts (`src/modules/orders/pricing.ts`). A team and a team membership point at their org together with their own id, so a row can never reach a team of another org. `ledger_entries` is append-only by trigger, holds at most one `payment` per order and one entry per refund, and the API's role may only read and insert it. `login_attempts` stands alone: failed logins by email, for the login limit.
 
 ## Layout
 
