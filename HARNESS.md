@@ -18,6 +18,7 @@ How coding agents build this repo: where the harness files are, which agents and
 | `TIMELINE.md` | The lead's steering log and current status |
 | `DECISIONS.md`, `docs/decisions/` | Judgment calls where the spec is silent |
 | `docs/trace/` | Requirements mapped to tests |
+| `docs/TEST-PLAN.md` | The load, stress and security scenarios with pass criteria, and which model or harness runs each and when |
 
 The harness was copied in from https://github.com/Zen-cronic/agent-harness with `install.sh vendor <repo> event`, before the first project file. Its version is in `harness/HARNESS_VERSION`.
 
@@ -35,8 +36,8 @@ Every brief names the piece it runs under. All of them are in this repo.
 | A failed attempt, three times | skill `attempts-log`, `ATTEMPTS.md` |
 | A change to the spec (addendum) | skill `change-request` |
 | Acceptance against the running API | agent `acceptance-judge` |
-| Security pass | skill `security-pass` |
-| Load pass | skill `load-pass` |
+| Attack runs, as modules land and at the end | skill `security-pass`, `docs/TEST-PLAN.md` |
+| Load and stress runs, as modules land and at the end | skill `load-pass`, `docs/TEST-PLAN.md` |
 | Fresh-clone start | skill `compose-check`, `harness/scripts/compose-check.sh` |
 | Docs | skill `docs-pass` |
 | Before the repo goes public | `harness/scripts/check-clean.sh`, skill `log-scrub` |
