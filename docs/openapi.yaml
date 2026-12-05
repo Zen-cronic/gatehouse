@@ -41,6 +41,7 @@ tags:
   - name: refunds
   - name: waitlist
   - name: door
+  - name: transfers
   - name: webhooks
 
 paths:
@@ -932,16 +933,20 @@ paths:
     get:
       tags: [orders]
       operationId: listMyOrders
-      summary: The caller's orders
+      summary: The caller's orders, each with its tickets
+      description: |
+        Each item is an order plus every ticket of that order. A ticket that
+        someone else now holds after a transfer is listed without its `code`
+        (B13).
       parameters:
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
       responses:
         '200':
-          description: A page of orders.
+          description: A page of orders with their tickets.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/OrderList' }
+              schema: { $ref: '#/components/schemas/MyOrderList' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
 
@@ -961,6 +966,61 @@ paths:
               schema: { $ref: '#/components/schemas/TicketList' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /api/tickets/{ticketId}:
+    parameters:
+      - $ref: '#/components/parameters/TicketId'
+    get:
+      tags: [transfers]
+      operationId: getTicket
+      summary: One ticket (its current holder only)
+      description: |
+        Anyone who is not the current holder gets 404: the buyer once the
+        ticket is passed on, the org's owners and staff, and everyone else.
+      responses:
+        '200':
+          description: The ticket with its `code`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TicketEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/tickets/{ticketId}/transfer:
+    parameters:
+      - $ref: '#/components/parameters/TicketId'
+    post:
+      tags: [transfers]
+      operationId: transferTicket
+      summary: Pass a ticket on to another email (its current holder only)
+      description: |
+        The ticket's holder becomes `to_email` and `transfer_count` goes up by
+        one. The answer leaves out `code`, because the caller no longer holds
+        the ticket (B13). A conflict is checked in this order: `ticket_void`,
+        `ticket_checked_in`, `transfer_closed`, `transfer_limit_reached` (B12).
+        Sends a `ticket.transferred` webhook. A bad address or the caller's own
+        address is 400; anyone who is not the holder gets 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [to_email]
+              additionalProperties: false
+              properties:
+                to_email: { $ref: '#/components/schemas/Email' }
+      responses:
+        '200':
+          description: The transferred ticket, without its `code`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TicketEnvelope' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
 
   /api/orgs/{orgId}/orders:
     parameters:
@@ -1471,6 +1531,11 @@ components:
       in: path
       required: true
       schema: { $ref: '#/components/schemas/Id' }
+    TicketId:
+      name: ticketId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
     TeamId:
       name: teamId
       in: path
@@ -1533,7 +1598,7 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     Conflict:
-      description: A state conflict; the code names it (for example `sold_out`, `slug_taken`, `last_owner`, `team_not_empty`, `already_member`).
+      description: A state conflict; the code names it (for example `sold_out`, `slug_taken`, `last_owner`, `team_not_empty`, `already_member`, `transfer_closed`, `transfer_limit_reached`).
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -1637,6 +1702,8 @@ components:
                 - already_on_waitlist
                 - already_checked_in
                 - ticket_void
+                - transfer_closed
+                - transfer_limit_reached
                 - team_too_deep
                 - team_cycle
                 - team_not_empty
@@ -2141,6 +2208,65 @@ components:
         tickets:
           type: array
           items: { $ref: '#/components/schemas/Ticket' }
+    MyOrder:
+      description: An order plus its tickets (Addendum B).
+      type: object
+      required:
+        - id
+        - user_id
+        - event_id
+        - status
+        - items
+        - subtotal_cents
+        - discount_cents
+        - fees_cents
+        - tax_cents
+        - total_cents
+        - expires_at
+        - card_last4
+        - created_at
+        - tickets
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        user_id: { $ref: '#/components/schemas/Id' }
+        event_id: { $ref: '#/components/schemas/Id' }
+        status:
+          type: string
+          enum: [pending, paid, cancelled, expired, partially_refunded, refunded]
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/OrderItem' }
+        subtotal_cents: { type: integer, minimum: 0, description: Ticket prices before any discount (Addendum B). }
+        discount_cents: { type: integer, minimum: 0 }
+        fees_cents: { type: integer, minimum: 0 }
+        tax_cents: { type: integer, minimum: 0 }
+        total_cents:
+          type: integer
+          minimum: 0
+          description: '`subtotal_cents - discount_cents + fees_cents + tax_cents`. Each amount is the sum over the tickets, fixed when the order is created.'
+        expires_at:
+          description: When the hold lapses; null for an order created paid (D24).
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        card_last4:
+          type: [string, 'null']
+          pattern: '^\d{4}$'
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+        tickets:
+          description: Every ticket of the order; a ticket someone else now holds has no `code` (B13).
+          type: array
+          items: { $ref: '#/components/schemas/Ticket' }
+    MyOrderList:
+      type: object
+      required: [items, next_cursor]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/MyOrder' }
+        next_cursor: { $ref: '#/components/schemas/NextCursor' }
     OrderList:
       type: object
       required: [items, next_cursor]
@@ -2161,7 +2287,6 @@ components:
         - seat
         - holder_email
         - holder_name
-        - code
         - status
         - price_cents
         - price_paid_cents
@@ -2170,6 +2295,7 @@ components:
         - refunded_cents
         - checked_in_at
         - created_at
+        - transfer_count
       additionalProperties: false
       properties:
         id: { $ref: '#/components/schemas/Id' }
@@ -2189,7 +2315,11 @@ components:
         holder_name: { type: string }
         code:
           type: string
-          description: At least 128 random bits. Shown to the buyer, the holder and the org's owners and staff only (D30).
+          description: |
+            At least 128 random bits. Shown to the holder and the org's owners
+            and staff only (D30). Left out of the transfer answer, and left out
+            for the buyer on `GET /api/orders/{orderId}` and `GET /api/me/orders`
+            once someone else holds the ticket (B13).
         status:
           type: string
           enum: [valid, void, checked_in]
@@ -2209,6 +2339,13 @@ components:
             - $ref: '#/components/schemas/Timestamp'
             - type: 'null'
         created_at: { $ref: '#/components/schemas/Timestamp' }
+        transfer_count: { type: integer, minimum: 0, maximum: 3, description: How many times the ticket was passed on (B12). }
+    TicketEnvelope:
+      type: object
+      required: [ticket]
+      additionalProperties: false
+      properties:
+        ticket: { $ref: '#/components/schemas/Ticket' }
     TicketList:
       type: object
       required: [items, next_cursor]
@@ -2226,9 +2363,9 @@ components:
         - order_id
         - event_id
         - ticket_type_id
+        - seat
         - holder_email
         - holder_name
-        - code
         - status
         - price_cents
         - price_paid_cents
@@ -2237,6 +2374,7 @@ components:
         - refunded_cents
         - checked_in_at
         - created_at
+        - transfer_count
         - ticket_type_name
       additionalProperties: false
       properties:
@@ -2247,6 +2385,11 @@ components:
             - type: 'null'
         event_id: { $ref: '#/components/schemas/Id' }
         ticket_type_id: { $ref: '#/components/schemas/Id' }
+        seat:
+          description: The seat label as created, or null for a ticket of an unseated ticket type.
+          oneOf:
+            - $ref: '#/components/schemas/SeatLabel'
+            - type: 'null'
         holder_email: { type: string }
         holder_name: { type: string }
         code: { type: string }
@@ -2269,6 +2412,7 @@ components:
             - $ref: '#/components/schemas/Timestamp'
             - type: 'null'
         created_at: { $ref: '#/components/schemas/Timestamp' }
+        transfer_count: { type: integer, minimum: 0, maximum: 3, description: How many times the ticket was passed on (B12). }
         ticket_type_name: { type: string }
 
     Refund:
@@ -2322,7 +2466,10 @@ components:
 
     WebhookEventType:
       type: string
-      enum: [order.paid, order.refunded, ticket.checked_in, waitlist.promoted, event.cancelled]
+      description: |
+        `ticket.transferred` carries `data` of `{ticket, from_email, to_email}`;
+        its ticket has no `code`.
+      enum: [order.paid, order.refunded, ticket.checked_in, waitlist.promoted, event.cancelled, ticket.transferred]
     Webhook:
       type: object
       required: [id, org_id, url, events, created_at]
