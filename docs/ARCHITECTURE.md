@@ -216,7 +216,7 @@ withTransaction(async (tx) => { ... }, options?)    // BEGIN ... COMMIT; a throw
 isUniqueViolation(err, 'orgs_slug_key')             // to turn a unique index into a 409
 ```
 
-`withTransaction` runs the callback again from the start after a deadlock (40P01) or a serialization failure (40001), up to 6 tries. The callback must therefore only touch the database. `bigint` columns arrive as JavaScript numbers and timestamps as `Date`. A `bigint` past 2^53 - 1 makes the query fail instead of being rounded (`src/db/int8.ts`). `SUM` over a `bigint` column returns `numeric`, which arrives as a string: write `SUM(amount_cents)::bigint` to get a checked number. Validate `price_cents`, `quantity` and `max_per_order` against `MAX_PRICE_CENTS`, `MAX_TICKET_QUANTITY` and `MAX_PER_ORDER` from `src/shared/limits.ts`; those caps keep every total exact.
+`withTransaction` runs the callback again from the start after a deadlock (40P01) or a serialization failure (40001), up to 6 tries. The callback must therefore only touch the database. If you take a connection yourself with `getPool().connect()`, release it exactly once, and with `release(true)` after any failure; a lost connection rejects the statement in progress and never ends the process (F50). `bigint` columns arrive as JavaScript numbers and timestamps as `Date`. A `bigint` past 2^53 - 1 makes the query fail instead of being rounded (`src/db/int8.ts`). `SUM` over a `bigint` column returns `numeric`, which arrives as a string: write `SUM(amount_cents)::bigint` to get a checked number. Validate `price_cents`, `quantity` and `max_per_order` against `MAX_PRICE_CENTS`, `MAX_TICKET_QUANTITY` and `MAX_PER_ORDER` from `src/shared/limits.ts`; those caps keep every total exact.
 
 ### Logging
 
