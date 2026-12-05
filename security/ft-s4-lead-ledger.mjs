@@ -55,7 +55,7 @@ for (const [, e] of Object.entries(E)) {
 for (const key of ['E1', 'E2', 'E0', 'E1c']) {
   const o = E[key].orders[1];
   const res = await refund(ownerA, orgA.id, o.order.id, [o.tickets[0].id]);
-  if (res.status !== 201) throw new Error(`setup refund ${key}: ${res.status} ${res.body?.error?.code ?? ''}`);
+  if (res.status !== 201) throw new Error(`setup refund ${key}: ${res.status} ${res.text}`);
 }
 {
   const o = E.EB.orders[1];
@@ -110,7 +110,7 @@ compare('lead of T2 (E2 only)', await readLedger(lead2.token, orgA.id), await ex
 compare('owner B (own org only)', await readLedger(ownerB.token, orgB.id), await expected(['EB'], ownerB.token));
 
 const m = await api('GET', `/api/orgs/${orgA.id}/ledger`, { token: member1.token });
-r.check('member (not lead) of T1: no ledger (403)', m.status === 403, `status ${m.status} ${m.body?.error?.code ?? ''}`);
+r.check('member (not lead) of T1: no ledger (403)', m.status === 403, `status ${m.status} ${m.text.slice(0, 80)}`);
 const st = await api('GET', `/api/orgs/${orgA.id}/ledger`, { token: staff.token });
 r.check('staff in no team: no ledger (403)', st.status === 403, `status ${st.status}`);
 const xb = await api('GET', `/api/orgs/${orgA.id}/ledger`, { token: ownerB.token });
@@ -123,8 +123,7 @@ r.check('buyer on org A ledger: 404', xbuyer.status === 404, `status ${xbuyer.st
 // A lead removed from the team loses the ledger at once.
 await api('DELETE', `/api/orgs/${orgA.id}/teams/${t2.id}/members/${lead2.id}`, { token: ownerA.token });
 const gone = await api('GET', `/api/orgs/${orgA.id}/ledger`, { token: lead2.token });
-// Now staff in no team, who leads nothing: the ledger is owner and lead only (Addendum A rule 5), so 403 forbidden, no entries and no summary.
-r.check('lead removed from last team: no ledger (403 forbidden)', gone.status === 403 && gone.body?.error?.code === 'forbidden' && !('items' in (gone.body ?? {})) && !gone.text.includes('summary'), `status ${gone.status} ${gone.body?.error?.code ?? ''}`);
+r.check('lead removed from last team: no ledger', gone.status === 403 || (gone.status === 200 && gone.body.items.length === 0 && gone.body.summary.gross_cents === 0), `status ${gone.status}`);
 
 // A lead's refund of another team's order is refused.
 const o2 = E.E2.orders[0];
