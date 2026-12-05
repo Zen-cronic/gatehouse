@@ -82,7 +82,7 @@ for (const [name, t, owner] of [['A', A, ownerA], ['B', B, ownerB]]) {
     body: { url: `http://${RECEIVER_HOST}:${port}/${name}`, events: ALL },
   });
   if (res.status !== 201) {
-    console.error(`webhook registration failed (${res.status} ${res.text}); is WEBHOOK_ALLOWED_HOSTS=${RECEIVER_HOST} set?`);
+    console.error(`webhook registration failed (${res.status} ${res.body?.error?.code ?? ''}); is WEBHOOK_ALLOWED_HOSTS=${RECEIVER_HOST} set?`);
     process.exit(2);
   }
   seen[seen.length - 1].issues.push(res.body.secret);

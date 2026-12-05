@@ -68,7 +68,7 @@ export async function runTeamMatrix(out = defaultOut()) {
   const describe = (res) => `${res.status}${res.body?.error?.code ? ` ${res.body.error.code}` : ''}`;
 
   function expect(step, res, status) {
-    if (res.status !== status) throw new Error(`team setup "${step}" expected ${status}, got ${res.status}: ${res.text.slice(0, 300)}`);
+    if (res.status !== status) throw new Error(`team setup "${step}" expected ${status}, got ${res.status} ${res.body?.error?.code ?? ''}`);
     return res.body;
   }
   async function register(name) {

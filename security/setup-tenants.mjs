@@ -55,7 +55,7 @@ export function localTime(days, hour) {
 
 function expect(step, res, status) {
   if (res.status !== status) {
-    throw new Error(`setup step "${step}" expected ${status}, got ${res.status}: ${res.text.slice(0, 300)}`);
+    throw new Error(`setup step "${step}" expected ${status}, got ${res.status} ${res.body?.error?.code ?? ''}`);
   }
   return res.body;
 }

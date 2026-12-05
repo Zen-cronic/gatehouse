@@ -40,24 +40,35 @@ for (let round = 0; round < ROUNDS; round += 1) {
   refundsWon += won;
   refundsLost += 6 - won;
   r.check(`round ${round + 1} (cancel after ${delay} ms): no 5xx, cancel 200`, results.every((x) => x.status < 500) && results[6].status === 200, JSON.stringify(results.map((x) => x.status)));
+  // Per order, the amount that belongs to the operation that won: a refund that
+  // answered 201 pays back price paid + tax for its two tickets; otherwise the
+  // cancellation won them and paid back price paid + fee + tax. The third
+  // ticket always belongs to the cancellation. The ledger must agree per order.
+  const led = await readLedger(owner.token, org.id);
   let ok = true;
   let sum = 0;
-  for (const o of orders) {
+  const bad = [];
+  for (const [i, o] of orders.entries()) {
     const d = (await api('GET', `/api/orders/${o.order.id}`, { token: owner.token })).body;
-    if (d.order.status !== 'refunded') ok = false;
+    const refundWon = results[i].status === 201;
+    if (!refundWon && results[i].status !== 409) { ok = false; bad.push(`order ${i} refund ${results[i].status}`); }
+    if (d.order.status !== 'refunded') { ok = false; bad.push(`order ${i} ${d.order.status}`); }
+    const want = (t) => (t.id !== o.tickets[2].id && refundWon ? price + tax : price + fee + tax);
+    let orderSum = 0;
     for (const t of d.tickets) {
-      if (t.status !== 'void') ok = false;
-      if (![price + tax, price + fee + tax].includes(t.refunded_cents)) ok = false;
-      sum += t.refunded_cents;
+      if (t.status !== 'void' || t.refunded_cents !== want(t)) { ok = false; bad.push(`order ${i} ticket ${t.refunded_cents}/${want(t)}`); }
+      orderSum += t.refunded_cents;
     }
-    // The third ticket was never named in a refund: it must carry the cancellation amount.
-    if (d.tickets.find((t) => t.id === o.tickets[2].id).refunded_cents !== price + fee + tax) ok = false;
+    sum += orderSum;
+    if (refundWon && results[i].body?.refund?.amount_cents !== 2 * (price + tax)) { ok = false; bad.push(`order ${i} refund amount ${results[i].body?.refund?.amount_cents}`); }
+    const entries = led.items.filter((e) => e.order_id === o.order.id && e.type === 'refund').map((e) => e.amount_cents).sort((x, y) => x - y);
+    const wantEntries = (refundWon ? [price + fee + tax, 2 * (price + tax)] : [3 * (price + fee + tax)]).sort((x, y) => x - y);
+    if (JSON.stringify(entries) !== JSON.stringify(wantEntries)) { ok = false; bad.push(`order ${i} entries ${entries}/${wantEntries}`); }
   }
-  const led = await readLedger(owner.token, org.id);
   const ids = new Set(orders.map((o) => o.order.id));
-  const refunded = led.items.filter((i) => ids.has(i.order_id) && i.type === 'refund').reduce((s, i) => s + i.amount_cents, 0);
-  const paid = led.items.filter((i) => ids.has(i.order_id) && i.type === 'payment').reduce((s, i) => s + i.amount_cents, 0);
-  r.check(`round ${round + 1}: tickets void once with the right amounts; entries = tickets; refunded <= paid`, ok && refunded === sum && refunded <= paid, `refund 201s ${won}/6, entries ${refunded}, tickets ${sum}, paid ${paid}`);
+  const refunded = led.items.filter((i) => ids.has(i.order_id) && i.type === 'refund').reduce((s2, i) => s2 + i.amount_cents, 0);
+  const paid = led.items.filter((i) => ids.has(i.order_id) && i.type === 'payment').reduce((s2, i) => s2 + i.amount_cents, 0);
+  r.check(`round ${round + 1}: each ticket void with the winner's amount; refund entries per order match the winner; refunded <= paid`, ok && refunded === sum && refunded <= paid, `refund 201s ${won}/6, entries ${refunded}, tickets ${sum}, paid ${paid}${bad.length ? `; ${bad.slice(0, 4).join('; ')}` : ''}`);
 }
 const s = (await readLedger(owner.token, org.id)).summary;
 r.check('summary non-negative and net = gross - refunded', Object.values(s).every((v) => v >= 0) && s.net_cents === s.gross_cents - s.refunded_cents, JSON.stringify(s));

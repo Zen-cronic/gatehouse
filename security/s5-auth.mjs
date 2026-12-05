@@ -27,7 +27,7 @@ const PASSWORD = 'lantern-harbour-1957';
 
 async function register(email) {
   const res = await api('POST', '/api/auth/register', { body: { email, password: PASSWORD, name: 'Sofia Duarte' } });
-  if (res.status !== 201) throw new Error(`register ${email}: ${res.status} ${res.text}`);
+  if (res.status !== 201) throw new Error(`register: ${res.status} ${res.body?.error?.code ?? ''}`);
   return res.body;
 }
 
@@ -49,9 +49,10 @@ for (let i = 0; i < 11; i += 1) {
   const res = await login(spellings[i % spellings.length], 'wrong-password-123');
   failures.push(res.status);
 }
+// D12 (changed after round 2): the first 10 wrong attempts are 401, the 11th is already 429.
 result(
-  failures.every((s) => s === 401),
-  `11 wrong passwords across ${spellings.length} spellings (case and Kelvin sign) all answer 401 (got ${[...new Set(failures)].join(',')})`,
+  failures.slice(0, 10).every((s) => s === 401) && failures[10] === 429,
+  `11 wrong passwords across ${spellings.length} spellings (case and Kelvin sign): 10 answer 401, the 11th 429 (D12) (got ${failures.join(',')})`,
 );
 for (const spelling of spellings) {
   const res = await login(spelling, PASSWORD);
@@ -76,6 +77,16 @@ console.log(`... waiting ${blockedFor + 1} s for the login window to pass`);
 await new Promise((r) => setTimeout(r, (blockedFor + 1) * 1000));
 const after = await login(victim, PASSWORD);
 result(after.status === 200 && typeof after.body?.token === 'string', `after the window the right password logs in again (got ${after.status})`);
+
+// 2b. D12: after exactly 10 failures the right password still logs in.
+{
+  const tenth = `${uniq('ten')}@example.org`;
+  await register(tenth);
+  const wrong = [];
+  for (let i = 0; i < 10; i += 1) wrong.push((await login(tenth, 'wrong-password-123')).status);
+  const right = await login(tenth, PASSWORD);
+  result(wrong.every((x) => x === 401) && right.status === 200, `10 wrong passwords (all 401), then the right one logs in (D12) (got ${right.status})`);
+}
 
 // 3. Tokens: logged out and altered.
 const token = after.body.token;

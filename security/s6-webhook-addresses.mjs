@@ -97,7 +97,7 @@ for (const url of urls) {
   const res = await register(url);
   const ok = res.status === 400 && res.body?.error?.code === 'validation_error';
   if (ok) refused += 1;
-  else result(false, `${JSON.stringify(url)} was not refused (got ${res.status} ${res.text.slice(0, 120)})`);
+  else result(false, `${JSON.stringify(url)} was not refused (got ${res.status})`);
 }
 result(refused === urls.length, `${refused} of ${urls.length} blocked URL forms refused with 400 validation_error`);
 
