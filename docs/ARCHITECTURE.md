@@ -1194,14 +1194,14 @@ Reserved seats (Addendum B, part 3): `src/modules/seats/`, migration `0720_reser
 |---|---|
 | `labels.ts` | The label rule (1 to 10 ASCII letters, digits and hyphens; the key is the label in lower case), the body schemas for `seats`, and `readSeatRequest`, which turns order items into quantities plus the seats asked for |
 | `store.ts` | The seat rows: `createSeats`, `seatsOfLine` (labels to rows, the 400s), `claimSeats` (lock and check), `holdSeats`, `seatsOfOrder`, `sellSeatsOfOrder`, `freeSeats`, `nextFreeSeat` |
-| `index.ts` | `GET /api/events/{eventId}/ticket-types/{ttId}/seats` (one statement a page; the event's lapsed holds are released first only when a seat on the page has one), and the registration of `freeSeats` with the stock seam |
+| `index.ts` | `GET /api/events/{eventId}/ticket-types/{ttId}/seats` (one statement a page; when a seat on the page has a lapsed hold, the event's lapsed holds are released and the page is read again in one transaction under the ticket type locks), and the registration of `freeSeats` with the stock seam |
 
 Tables: `seats` (one row per seat: `position`, `label`, `label_key`, `status`, `order_id`, `ticket_id`), `order_seats` (the seats an order line asked for), and the columns `ticket_types.seated`, `tickets.seat_id` and `tickets.seat`.
 
 How a seat moves:
 
 - **Create.** `POST .../ticket-types` with `seats` writes the ticket type with `seated = true` and `quantity` equal to the number of labels, then the seat rows, in one transaction.
-- **Order.** Checkout turns the labels into seat rows (an unknown one is a 400), and `placeOrder` claims them after the lapsed holds are released and the waitlist is served: `claimSeats` locks the rows in ascending position and all must be `available`, else 409 `seat_unavailable` and the rollback undoes everything. `reserveStock` raises the counter as for any line, and `holdSeats` gives the rows to the new order.
+- **Order.** Checkout turns the labels into seat rows (an unknown one is a 400), and `placeOrder` claims them after the lapsed holds are released and the waitlist is served: `claimSeats` locks the rows in ascending position and all must be `available`, else 409 `seat_unavailable` and the rollback undoes everything. The seats of every line are claimed before any counter is raised, so a taken seat decides the answer even beside a sold-out line. `reserveStock` then raises the counter as for any line, and `holdSeats` gives the rows to the new order.
 - **Pay.** `issueTickets` gives each ticket of a seated line one of the line's seats, and `sellSeatsOfOrder` marks them `sold` to those tickets. A free order does both at creation.
 - **Release.** `releaseStock` calls `freeSeats`, which frees the seats whose order is no longer pending or whose ticket is void, and must free exactly the units released. The promoter then runs as usual; for a seated type it takes `nextFreeSeat` and places a one-seat order for the first person in line.
 

@@ -833,6 +833,9 @@ paths:
                       A seat that is not available is 409 `seat_unavailable`
                       and nothing is held.
                     required: [ticket_type_id]
+                    oneOf:
+                      - required: [quantity]
+                      - required: [seats]
                     additionalProperties: false
                     properties:
                       ticket_type_id: { $ref: '#/components/schemas/Id' }
@@ -1969,6 +1972,9 @@ components:
       type: object
       description: Send either `quantity` or `seats`. Both or neither is 400.
       required: [name, price_cents]
+      oneOf:
+        - required: [quantity]
+        - required: [seats]
       additionalProperties: false
       properties:
         name: { $ref: '#/components/schemas/Name' }

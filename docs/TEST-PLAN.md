@@ -227,7 +227,7 @@ The spec's rule is "under 50 concurrent clients, p95 latency stays under 500 ms 
 | Id | Scenario | Pass |
 |---|---|---|
 | B3-P1 | The seat map of a 5,000-seat type paged through (limit 100) by 50 clients | p95 under 500 ms |
-| B3-P2 | Seat orders by 50 clients spread over 100 events of 500 seats each, 1 to 2 seats an order, half paid and half cancelled alongside | p95 of order creation under 500 ms |
+| B3-P2 | Seat orders by 50 clients spread over 100 events of 500 seats each, all in one org, 1 to 2 seats an order, half paid and half cancelled alongside | p95 of order creation under 500 ms; every measured order answers 201 |
 | B3-P2h | The same 50 clients on two 5,000-seat ticket types (a hot ticket type) | No limit: recorded. See "Known limit" |
 | B3-P3 | The public event detail of an event with a 5,000-seat type, partly held and sold, 50 clients | p95 under 500 ms |
 | B3-P4 | Unseated order creation, measured as the existing order scenario does, on main's code and on the seats branch on the same stack | Within 25% of each other |
@@ -259,8 +259,8 @@ Correctness and performance, on a stack recreated from empty volumes. Rows marke
 | B3-C6 | `load/scenarios/seats-c6-cancel-mid-sale.mjs` | Correctness 30 of 30 rounds in three runs. The 2 s limit: 10 of 10, then 9 of 10 twice (one order at 2,103 ms, one event cancellation at 2,505 ms) | 2,505 ms | 47, 16.31 15.85 16.98 |
 | B3-C7 | `ORDER_HOLD_SECONDS=3 node load/scenarios/seats-c7-hold-lapse.mjs` on a stack with a 3 s hold | 10 of 10 rounds (final): 100 lapsed orders read `expired`, 30 late payments all 409 `invalid_order_state`, each lapsed seat to at most one new order. A first run failed 1 round because the script waited 3.6 s for a hold that lasts up to 4 s; the script was corrected | 293 ms | 48, 13.84 15.08 16.33 |
 | B3-C8 | `SEATS=30 BUYERS=50 MIN_SEATS=2 MAX_SEATS=2 ID=SEATS-C8 node load/scenarios/seats-c3-sellout-50.mjs` | 10 of 10 rounds; 300 seats sold, none twice (final) | 348 ms | 46, 12.75 15.31 16.84 |
-| B3-P1 | `node load/seats-perf.mjs P1` | p50 12, p95 20, p99 27 ms; 3,586 requests a second; pass | 1,003 ms | 46, 13.98 18.83 18.60 |
-| B3-P2 | `EVENTS=100 SEATS=500 node load/seats-perf.mjs P2` | p50 44, p95 109, p99 217 ms; 419 orders a second; pass | 1,255 ms | 40, 17.55 18.91 18.63 |
+| B3-P1 | `node load/seats-perf.mjs P1` | p50 12, p95 20, p99 27 ms; 3,586 requests a second; pass. After the seat map change of 15:58 (release and read in one transaction when a page shows a lapsed seat): p50 10, p95 16, p99 19 ms; 4,608 requests a second | 1,003 ms; 55 ms after the change | 46, 13.98 18.83 18.60; after the change 30, 9.12 11.11 12.24 |
+| B3-P2 | `EVENTS=100 SEATS=500 node load/seats-perf.mjs P2` | In one org, at 15:59: p50 32, p95 59, p99 188 ms; 626 orders a second, all 34,527 measured orders 201; pass. By the end the org held 104 events, 17,341 paid orders and as many ledger entries. An earlier run, at 14:54, had made an org for each event (the review of the landing found it): p95 109 ms, 419 orders a second | 1,062 ms | 30, 13.03 11.85 12.44 |
 | B3-P2h | `node load/seats-perf.mjs P2` (two 5,000-seat types) | p50 129, p95 1,123, p99 2,340 ms; 84 orders a second; recorded | 4,304 ms | 40, 19.85 19.19 18.74 |
 | B3-P3 | `node load/seats-perf.mjs P3` | p50 13, p95 25, p99 38 ms; 3,276 requests a second; pass | 332 ms | 41, 17.09 18.52 18.52 |
 | B3-P4 | `RAMP_S=5 STEADY_S=20 node load/seats-perf.mjs P4`, main's build and the branch's build taken in turn on the same stack, three times, 14:58 to 15:01 | Main: 628, 338, 578 orders a second, p95 200, 334, 198 ms. Branch: 645, 515, 478 orders a second, p95 152, 225, 225 ms. No difference beyond the spread between runs; pass | | 41 to 47, 10.37 to 15.51 |
@@ -270,6 +270,8 @@ Security: 220 of 220 checks pass (`reports/security/seats-1410.md`), B3-S1 to B3
 Tests: the nine files of `tests/seats/` and the four `tests/regression/seats-*` files, 142 tests, all pass on the integrated build: 136 on the default hold and the six hold-expiry tests on a stack with a 3 s hold.
 
 The first load pass (`reports/load/seats-1421.md`, 14:05 to 14:21) held every invariant in 100 of 100 rounds and missed the 2 s limit in B3-C3 and B3-C4 (answers of 4 to 9 s) while the security run and a test run shared the stack. A rerun at 14:37 to 14:46 was discarded: 113,889 lapsed unpaid orders from the B3-P4 runs were waiting for the sweeper, and every order creation reads the lapsed set first. Load figures are only comparable on a stack with no such backlog; the runs above start from an empty database.
+
+The review of the landing (range 8e07aa0 to b441b33, by the second model that `land.sh` starts; nine findings, all accepted) led to three code changes and four changes to these scripts: a sell-out scenario now fails unless every seat is sold (B3-C3, B3-C8), a performance run fails unless every measured request got its expected status, B3-P2 keeps its events in one org, and a failed security check prints the status and error code of a response, never its body. After them: the seat tests and the orders tests pass (282 tests, 268 on the default hold, the six hold-expiry seat tests on a 3 s hold), the seven security scripts pass 220 of 220 checks, and B3-C3, B3-C7 and B3-C8 pass.
 
 #### The four contention cases the contract run left untested
 
@@ -290,7 +292,7 @@ Every order, payment and cancellation of one ticket type runs one after the othe
 |---|---|---|---|---|
 | Two seated ticket types of 5,000 seats, 14:25 | 67 | 222 ms | 959 ms | 1,626 ms |
 | Two ordinary ticket types, 14:26 | 80 | 172 ms | 878 ms | 1,537 ms |
-| One hundred seated ticket types of 500 seats (B3-P2), 14:54 | 419 | 44 ms | 109 ms | 217 ms |
+| One hundred seated ticket types of 500 seats in one org (B3-P2), 15:59 | 626 | 32 ms | 59 ms | 188 ms |
 
 During the first two rows 23 to 25 of the 50 requests were waiting for the row lock at any moment and the database's CPU was at 48%; the machine's load averages were not recorded for those two runs (a later pair, with 42 containers and load averages of 16.96 16.67 15.69, gave 56 and 59 orders a second). Seats add about one fifth to the time under the lock (four more statements an order). The spec's rule spreads 50 clients over an org with 100 events, and B3-P2 meets it. A sale where hundreds of buyers want seats of one ticket type at the same second is served correctly and in arrival order, with answers of 1 to 3 s at 200 buyers at once on this machine. Changing that means changing the stock lock for every ticket type, which this part does not do.
 
