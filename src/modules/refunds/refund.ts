@@ -23,13 +23,15 @@ import { insertRefunds, unitsByTicketType, voidTickets, writeRefundEntries } fro
 
 // The refund route: POST /api/orgs/{orgId}/orders/{orderId}/refunds.
 
+const NOT_REFUNDABLE = 'Only a paid or partially refunded order can be refunded';
+
 const ticketIdList = v.array(v.string({ max: 100 }), { min: 1, max: 100_000 });
 
 /**
  * `ticket_ids` is a list of at least one string, with no id named twice
  * (ids compare without regard to letter case). Those are faults of the
  * body's shape: 400 before the order is looked at (D31). Whether each id is
- * a ticket of the order is checked later, before the order's state. An id is
+ * a ticket of the order is checked later, for an order that has tickets. An id is
  * at most 100 characters; one request can name every ticket a 1 MB body has
  * room for. The ids are returned lower-cased, in the order given.
  */
@@ -81,9 +83,13 @@ interface LockedTicket extends TicketAmounts {
  *   3b. the rest of the locks, in the orders module's order: the order's
  *      ticket types in ascending id, the order row. Everything below is read
  *      after these locks are held.
+ *   3c. an order that has no tickets at all (`pending`, `cancelled`,
+ *      `expired`): 409 `invalid_order_state`, whatever the list names. No
+ *      list could be valid for it, so its state answers first.
  *   4. a ticket that is not part of this order: 400
  *   5. a key that was used for a different request: 409 `idempotency_conflict`
- *   6. the order must be `paid` or `partially_refunded`: 409 `invalid_order_state`
+ *   6. the order must be `paid` or `partially_refunded`: 409
+ *      `invalid_order_state` (here that is a `refunded` order)
  *   7. the tickets in the order given; the first one that is void decides
  *      409 `already_refunded`, the first checked in 409 `ticket_checked_in`
  *   8. the work: one refund row for the tickets' price paid and tax (fees
@@ -125,6 +131,12 @@ export async function refundTickets(request: RefundRequest): Promise<RefundResul
     const order = await lockOrder(tx, request.orderId);
     if (!order || order.org_id !== request.orgId || order.event_id !== request.eventId) throw notFound();
 
+    // An order that was never paid has no tickets, so every list would fail
+    // the next check and the state's 409 could never be reached for it (D31).
+    if (order.status === 'pending' || order.status === 'cancelled' || order.status === 'expired') {
+      throw conflict('invalid_order_state', NOT_REFUNDABLE);
+    }
+
     if (!ticketIds.every((id) => isUuid(id))) throw validationError('ticket_ids names a ticket that is not part of this order');
 
     // The rows are locked, so a check-in running now is either seen here or
@@ -142,7 +154,7 @@ export async function refundTickets(request: RefundRequest): Promise<RefundResul
       throw conflict('idempotency_conflict', 'This Idempotency-Key was used for a different request');
     }
     if (order.status !== 'paid' && order.status !== 'partially_refunded') {
-      throw conflict('invalid_order_state', 'Only a paid or partially refunded order can be refunded');
+      throw conflict('invalid_order_state', NOT_REFUNDABLE);
     }
     const byId = new Map(found.map((ticket) => [ticket.id, ticket]));
     const tickets = ticketIds.map((id) => byId.get(id) as LockedTicket);

@@ -1,10 +1,12 @@
-// Regression (D31): the refund checks run in the spec's order, every 400
-// before any 409. A ticket that is not part of the order is 400 whatever
-// state the order is in, a used key with a different list is 409
+// Regression (D31): for an order that has tickets, the refund checks run in
+// the spec's order, every 400 before any 409: a ticket that is not part of
+// the order is 400, a used key with a different list is 409
 // idempotency_conflict before the order's state is looked at, and
 // invalid_order_state is still what a fully refunded order answers to a
-// new request. Identical requests with one key sent at the same instant
-// all get the one 201.
+// new request. An order that has no tickets at all (pending, cancelled)
+// answers 409 invalid_order_state for any well-formed list (changed
+// 2026-12-05: it used to be 400 for a ticket that is not part of the order).
+// Identical requests with one key sent at the same instant all get the one 201.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { api, brief, expectError, uniq } from '../helpers/api.mjs';
@@ -13,7 +15,7 @@ import { refund, getOrder, ledgerAll, paidOrderSetup } from '../helpers/refunds.
 
 const UNKNOWN = '00000000-0000-4000-8000-000000000000';
 
-test('a ticket that is not part of the order is 400 on a pending and a cancelled order', async () => {
+test('a ticket that is not part of the order is 409 invalid_order_state on a pending and a cancelled order', async () => {
   const s = await paidOrderSetup({ quantity: 1, stock: 10 });
   const buyer = await registerUser();
   const line = [{ ticket_type_id: s.ticketType.id, quantity: 1 }];
@@ -25,9 +27,9 @@ test('a ticket that is not part of the order is 400 on a pending and a cancelled
   assert.equal(cancelled.status, 200, brief(cancelled));
 
   for (const order of [pending.body.order, cancelled.body.order]) {
-    expectError(await refund(s.owner.token, s.org.id, order.id, [UNKNOWN]), 400, 'validation_error');
+    expectError(await refund(s.owner.token, s.org.id, order.id, [UNKNOWN]), 409, 'invalid_order_state');
     // A ticket of another order of the same event.
-    expectError(await refund(s.owner.token, s.org.id, order.id, [s.tickets[0].id]), 400, 'validation_error');
+    expectError(await refund(s.owner.token, s.org.id, order.id, [s.tickets[0].id]), 409, 'invalid_order_state');
   }
 });
 
