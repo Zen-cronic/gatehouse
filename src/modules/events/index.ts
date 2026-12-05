@@ -10,7 +10,7 @@ import type { EventRow, Role, TicketTypeRow } from '../../shared/rows';
 import { serializeEvent, serializeTicketType } from '../../shared/serializers';
 import { stockIncreased } from '../../shared/stock';
 import { enqueueWebhookEvent } from '../../shared/webhook-events';
-import { lockEventTicketTypes, releaseLapsedHolds } from '../orders';
+import { lockEventTicketTypes, queueOnEvent, releaseLapsedHolds } from '../orders';
 import { runEventCancelHandler } from './cancellation';
 import {
   checkSalesWindow,
@@ -133,7 +133,10 @@ async function eventDetail(eventId: string, scope: { access: Access } | 'publish
  * Locks the event row for a change to the event itself. NO KEY UPDATE lets
  * rows that reference the event (orders, tickets) still be inserted.
  */
-function lockEventForUpdate(tx: Tx, eventId: string): Promise<EventRow> {
+async function lockEventForUpdate(tx: Tx, eventId: string): Promise<EventRow> {
+  // First in line ahead of later orders, so a steady stream of them cannot
+  // keep this change waiting (see queueOnEvent in the orders module).
+  await queueOnEvent(tx, eventId, 'exclusive');
   return tx.one<EventRow>('SELECT * FROM events WHERE id = $1 FOR NO KEY UPDATE', [eventId]);
 }
 
