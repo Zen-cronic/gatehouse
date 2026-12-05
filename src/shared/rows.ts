@@ -15,6 +15,7 @@ export const WEBHOOK_EVENT_TYPES = [
   'ticket.checked_in',
   'waitlist.promoted',
   'event.cancelled',
+  'ticket.transferred',
 ] as const;
 export type WebhookEventType = (typeof WEBHOOK_EVENT_TYPES)[number];
 
@@ -145,6 +146,8 @@ export interface TicketRow {
   checked_in_at: Date | null;
   voided_at: Date | null;
   refund_id: string | null;
+  /** How many times the ticket has been passed on (Addendum B), 0 to 3. */
+  transfer_count: number;
   created_at: Date;
 }
 

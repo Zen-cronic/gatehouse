@@ -3,7 +3,7 @@ import { db } from '../../db/pool';
 import { forbidden, notFound } from '../../http/errors';
 import { ANY_MEMBER, ok, orgRoute, replay, userRoute } from '../../http/route';
 import { registerLoop } from '../../shared/loops';
-import { serializeOrder, serializeTicket } from '../../shared/serializers';
+import { serializeOrder, serializeTicket, serializeTicketWithoutCode } from '../../shared/serializers';
 import { setWaitlistPromoter } from '../../shared/stock';
 import { createOrder, createOrderBody, hasStoredOrder } from './checkout';
 import { sweepExpiredOrders } from './holds';
@@ -104,7 +104,15 @@ export function register(app: FastifyInstance): void {
     load: (ctx) => loadVisibleOrder(ctx.user, ctx.params.orderId as string),
     handler: async (ctx) => {
       const { order, tickets } = await readOrderWithTickets(ctx.res, ctx.user);
-      return ok({ order: serializeOrder(order), tickets: tickets.map(serializeTicket) });
+      // Addendum B: after a transfer only the new holder and the org's owners
+      // and staff see the ticket's code. The buyer still sees the ticket and
+      // its holder_email. A ticket never transferred is shown as before.
+      const showCode = (ticket: (typeof tickets)[number]): boolean =>
+        ctx.res.access !== null || ticket.transfer_count === 0 || ticket.holder_email === ctx.user.email.toLowerCase();
+      return ok({
+        order: serializeOrder(order),
+        tickets: tickets.map((ticket) => (showCode(ticket) ? serializeTicket(ticket) : serializeTicketWithoutCode(ticket))),
+      });
     },
   });
 

@@ -205,6 +205,7 @@ export function serializeTicket(row: TicketRow) {
     status: row.status,
     ...ticketAmounts(row),
     checked_in_at: toIso(row.checked_in_at),
+    transfer_count: row.transfer_count,
     created_at: toIsoRequired(row.created_at),
   };
 }
@@ -221,6 +222,7 @@ export function serializeTicketWithoutCode(row: Omit<TicketRow, 'code'>): Omit<S
     status: row.status,
     ...ticketAmounts(row),
     checked_in_at: toIso(row.checked_in_at),
+    transfer_count: row.transfer_count,
     created_at: toIsoRequired(row.created_at),
   };
 }

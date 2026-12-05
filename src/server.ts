@@ -11,6 +11,7 @@ import { register as registerOrders } from './modules/orders';
 import { register as registerOrgs } from './modules/orgs';
 import { register as registerRefunds } from './modules/refunds';
 import { register as registerTeams } from './modules/teams';
+import { register as registerTransfers } from './modules/transfers';
 import { register as registerWebhooks } from './modules/webhooks';
 import { startLoops, stopLoops } from './shared/loops';
 import { FaultBudget } from './shared/process-faults';
@@ -32,6 +33,7 @@ function registerModules(app: FastifyInstance): void {
   registerDoor(app);
   registerWebhooks(app);
   registerTeams(app);
+  registerTransfers(app);
 }
 
 async function main(): Promise<void> {

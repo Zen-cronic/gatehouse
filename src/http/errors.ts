@@ -38,6 +38,8 @@ export type ErrorCode =
   | 'already_on_waitlist'
   | 'already_checked_in'
   | 'ticket_void'
+  | 'transfer_closed'
+  | 'transfer_limit_reached'
   // 413
   | 'payload_too_large'
   // 429
@@ -72,7 +74,9 @@ export type ConflictCode =
   | 'not_sold_out'
   | 'already_on_waitlist'
   | 'already_checked_in'
-  | 'ticket_void';
+  | 'ticket_void'
+  | 'transfer_closed'
+  | 'transfer_limit_reached';
 
 export class AppError extends Error {
   constructor(
