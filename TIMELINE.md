@@ -4,11 +4,9 @@ How the build was steered: the current status, then one line per steering moment
 
 ## Status
 
-- **Phase:** Every part of the base spec, Addendum A and Addendum B is on main. Last fixes landing until 16:40; freeze 16:45; one final commit by 17:15 (moved by the operator from 16:15 and 16:45).
-- **Tests:** 244 test files; the last landing ran 244 of 245 green, the one red being an old copy of a journey test fixed on main during that run.
-- **Verification:** acceptance on Addendum B 228 checks (first reported as 237, then 275, from hand counts; corrected from the run outputs) and on response shapes 1,338 checks with no real failure; security round 3 complete with one medium finding fixed; load pass of record with every named route under 500 ms at 50 clients.
-- **Open, due by 16:40:** review fixes for seats and the order path, the transfers follow-up, the upload fixes, one test that passes by chance.
-- **Public:** repository public; demo on Render on always-on instances.
+- **Phase:** Every part of the base spec, Addendum A and Addendum B is on main, 247 of 247 test files green at 16:11. The last review fixes land until 16:40 (transfers email rule, lock query, order path); freeze 16:45; one final commit by 17:15.
+- **Verification:** acceptance runs committed (base 737 of 739, Addendum A 459 of 459, Addendum B 228 with no real failure); security round 3 complete, one medium finding fixed; load pass of record and soak on main with every invariant held and every named route under 500 ms at 50 clients; conformance clean after every landing.
+- **Public:** repository public; demo on Render; CI starts a fresh clone on Linux on every push.
 
 ## Log
 
@@ -122,3 +120,8 @@ How the build was steered: the current status, then one line per steering moment
 | 15:55 | Verification | Acceptance on Addendum B from the spec alone: 237 checks, no real failure. Response shapes: 1,338 checks, none. Security round 3 complete: one medium (the access race) fixed and confirmed, no other finding. Load pass of record: every named route under 500 ms at 50 clients, the one-ticket-type case included. |
 | 15:58 | Lead session | The automatic reviews of the last three landings asked for changes: in seats (an answer order on a cancelled event, which stock error wins, a seat map instant) and on the order path (a promoted buyer could receive an expired order from a large sweep batch; promotions could be issued after the event starts; a failed durability wait answered 500). All routed to their owners with failing-first tests, due by 16:40. A lead lesson: reviews must be read when they arrive, not when an owner gets to them. |
 | 16:08 | Acceptance agent | Corrected its own totals: the Addendum B acceptance run is 228 checks counted from the outputs, 226 passing, the 2 failures its own script mistakes; it had reported 237 and 275 from hand counts. Still no real failure. Its scripts and the earlier base and Addendum A runs are now committed under `acceptance/` with reports under `reports/acceptance/`. |
+| 16:05 | Upload fixer | Landed the last security note: an answer sent while a request body is still arriving (401, 403, 404, 413) now reads at most 16 MiB or 10 seconds more and closes. Security confirmed it: 18 of 18 unauthenticated large uploads closed, a 2 GB body cut after about 28 MiB, memory flat. Escaped error messages are masked before logging. |
+| 16:08 | Acceptance agent | Committed all three spec-only acceptance runs (scripts under `acceptance/`, reports under `reports/acceptance/`) and corrected its own Addendum B total to 228 checks counted from the outputs, none failing for a real reason. |
+| 16:09 | Docs keeper | Caught that the 16:00 transfers landing had put its decision ids back to T, clashing with teams. Lead ruled K stays; the transfers owner renames in its pending landing. |
+| 16:11 | Seats owner | Landed the seats review fixes, 247 of 247 green; conformance confirmed them with 561 checks plus 13 on the changed rules. |
+| 16:14 | Lead session | Security round 3 closed: one medium finding (the access race), fixed and confirmed; no critical, high or low. The load pass of record and a five-minute soak on main held every invariant with no server error; order creation on one ticket type is 231 ms at 50 clients. |
