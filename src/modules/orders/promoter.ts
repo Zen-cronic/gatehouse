@@ -1,0 +1,83 @@
+import type { Tx } from '../../db/pool';
+import type { EventStatus, TicketTypeRow } from '../../shared/rows';
+import { serializeOrder } from '../../shared/serializers';
+import { enqueueWebhookEvent } from '../../shared/webhook-events';
+import { salesOpen } from './locks';
+import { placeOrder } from './place';
+
+interface WaitingUser {
+  entry_id: string;
+  user_id: string;
+  email: string;
+  name: string;
+}
+
+interface PromotionEvent {
+  id: string;
+  org_id: string;
+  status: EventStatus;
+  starts_at: Date;
+  now: Date;
+}
+
+/**
+ * The waitlist promoter, registered with `setWaitlistPromoter`. The stock
+ * seam calls it inside the transaction that has just released stock for a
+ * ticket type (an order cancelled or expired, a refund, a quantity raise),
+ * so the caller already holds that ticket type's row lock.
+ *
+ * While units remain and people are waiting, the first in line gets an
+ * order for one ticket at the current price: `pending` with a normal hold,
+ * or `paid` with its ticket when the price is 0. They leave the waitlist and
+ * `waitlist.promoted` is queued, all in the caller's transaction. Nothing
+ * happens when the waitlist is empty or sales are closed (D34), so released
+ * stock is on public sale only once nobody is waiting.
+ */
+export async function promoteWaitlist(tx: Tx, ticketTypeId: string): Promise<void> {
+  // The common case, answered from the index: nobody is waiting.
+  const waiting = await tx.maybeOne('SELECT 1 FROM waitlist_entries WHERE ticket_type_id = $1 LIMIT 1', [ticketTypeId]);
+  if (!waiting) return;
+
+  const ticketType = await tx.maybeOne<TicketTypeRow>('SELECT * FROM ticket_types WHERE id = $1 FOR UPDATE', [
+    ticketTypeId,
+  ]);
+  if (!ticketType) return;
+  const event = await tx.maybeOne<PromotionEvent>(
+    'SELECT id, org_id, status, starts_at, statement_timestamp() AS now FROM events WHERE id = $1',
+    [ticketType.event_id],
+  );
+  if (!event || !salesOpen(ticketType, event, event.now)) return;
+
+  let free = ticketType.quantity - ticketType.held - ticketType.sold;
+  while (free > 0) {
+    // Oldest first. A row someone is deleting right now (leaving the list)
+    // is waited for and then skipped, so the loop asks again until the
+    // units or the list run out.
+    const next = await tx.rows<WaitingUser>(
+      `SELECT w.id AS entry_id, w.user_id, u.email, u.name
+         FROM waitlist_entries w
+         JOIN users u ON u.id = w.user_id
+        WHERE w.ticket_type_id = $1
+        ORDER BY w.seq
+        LIMIT $2
+          FOR UPDATE OF w`,
+      [ticketTypeId, free],
+    );
+    if (next.length === 0) return;
+    for (const person of next) {
+      const { order } = await placeOrder(tx, {
+        buyer: { id: person.user_id, email: person.email, name: person.name },
+        event,
+        lines: [{ ticketType, quantity: 1 }],
+        source: 'waitlist',
+      });
+      await tx.query('DELETE FROM waitlist_entries WHERE id = $1', [person.entry_id]);
+      await enqueueWebhookEvent(tx, {
+        orgId: event.org_id,
+        type: 'waitlist.promoted',
+        data: { order: serializeOrder(order) },
+      });
+      free -= 1;
+    }
+  }
+}
