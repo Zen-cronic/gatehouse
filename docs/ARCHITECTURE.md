@@ -1058,6 +1058,8 @@ Locks, in one order for every transaction that takes the org's tree lock and mem
 
 No row is taken shared and upgraded later. Two team writes therefore never wait on each other: two leads adding each other to a team, or an owner adding a lead to a team while that lead creates a child team, used to be a deadlock that the database broke after a second. The org member routes (`src/modules/orgs/index.ts`) lock the owner rows and then the target's row without the tree lock; a crossing with those is still a deadlock for the database, and `withTransaction` runs the loser again.
 
+Tree writes of one org wait for their turn in the API process, not in the database (`treeWrite` in `index.ts`, added 2026-12-05): they queue in arrival order and at most two are in the database at a time, the one that holds the tree lock and the one that gets it next. A waiting tree write therefore holds no pool connection, and a write of another module, which takes the tree lock shared and is granted it in arrival order, waits behind at most those two and not behind the whole line. The tree lock itself is unchanged and still decides correctness; the queue only limits who waits for it. One tree write holds the lock for about 5 ms, of which the statements take 0.3 ms and the commit's flush to disk 2 to 4 ms (up to a second when the disk stalls), so an org still completes at most about 120 to 200 tree writes a second.
+
 ## Transfers module
 
 `src/modules/transfers/` (Addendum B, part 4): `GET /api/tickets/:ticketId` and `POST /api/tickets/:ticketId/transfer`, both user routes for the ticket's current holder only. Judgment calls are in `docs/decisions/transfers.md`.
