@@ -142,3 +142,27 @@ export async function listTicketsOfHolder(email: string, after: number, limit: n
     [email, after, limit + 1],
   );
 }
+
+/**
+ * The tickets of the given orders, oldest first, for their buyer's order
+ * list (Addendum B). `show_code` is false for a ticket that was transferred
+ * and is now held by someone else, unless the caller is a member of the
+ * order's org: only the holder and the org's owners and staff see a code.
+ */
+export async function listTicketsOfBuyerOrders(
+  orderIds: readonly string[],
+  user: AuthUser,
+): Promise<Array<TicketRow & { show_code: boolean }>> {
+  if (orderIds.length === 0) return [];
+  return db.rows<TicketRow & { show_code: boolean }>(
+    `SELECT t.*,
+            (t.transfer_count = 0
+             OR t.holder_email = lower($2)
+             OR EXISTS (SELECT 1 FROM memberships m WHERE m.org_id = o.org_id AND m.user_id = $3)) AS show_code
+       FROM tickets t
+       JOIN orders o ON o.id = t.order_id
+      WHERE t.order_id = ANY ($1::uuid[]) AND o.user_id = $3
+      ORDER BY t.seq`,
+    [orderIds, user.email, user.id],
+  );
+}

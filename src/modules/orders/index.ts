@@ -10,7 +10,7 @@ import { sweepExpiredOrders } from './holds';
 import { purgeOldIdempotencyKeys } from './idempotency';
 import { cancelOrder, payBody, payOrder } from './payment';
 import { promoteWaitlist, serveWaitlists } from './promoter';
-import { listOrdersOfOrg, listOrdersOfUser, listTicketsOfHolder, loadVisibleOrder, readOrderWithTickets } from './read';
+import { listTicketsOfBuyerOrders, listOrdersOfOrg, listOrdersOfUser, listTicketsOfHolder, loadVisibleOrder, readOrderWithTickets } from './read';
 
 // What other modules may use from this one (see docs/ARCHITECTURE.md):
 // the pricing function, the idempotency helpers, the order status
@@ -124,7 +124,19 @@ export function register(app: FastifyInstance): void {
     handler: async (ctx) => {
       const rows = await listOrdersOfUser(ctx.user.id, ctx.page.after, ctx.page.limit);
       const now = new Date();
-      return ok(ctx.paginate(rows, (row) => serializeOrder(row, now)));
+      // Addendum B: each order carries its tickets, under the same code rule
+      // as the order detail.
+      const tickets = await listTicketsOfBuyerOrders(
+        rows.slice(0, ctx.page.limit).map((row) => row.id),
+        ctx.user,
+      );
+      const byOrder = new Map<string, ReturnType<typeof serializeTicket>[]>();
+      for (const { show_code, ...ticket } of tickets) {
+        const list = byOrder.get(ticket.order_id as string) ?? [];
+        list.push(show_code ? serializeTicket(ticket) : (serializeTicketWithoutCode(ticket) as ReturnType<typeof serializeTicket>));
+        byOrder.set(ticket.order_id as string, list);
+      }
+      return ok(ctx.paginate(rows, (row) => ({ ...serializeOrder(row, now), tickets: byOrder.get(row.id) ?? [] })));
     },
   });
 
