@@ -4,7 +4,7 @@ import type { OrgRow, Role } from '../shared/rows';
 import { authenticate, loadMembership } from './auth';
 import type { AuthUser } from './auth';
 import { forbidden, notFound, payloadTooLarge, validationError } from './errors';
-import { readUploadedFile } from './multipart';
+import { MultipartError, readUploadedFile } from './multipart';
 import type { UploadedFile } from './multipart';
 import { buildPage, parsePageRequest } from './pagination';
 import type { Page, PageRequest } from './pagination';
@@ -189,7 +189,13 @@ function decodeJsonBody(req: FastifyRequest): unknown {
 function readUpload(req: FastifyRequest, upload: { field: string; maxFileBytes: number }): UploadedFile {
   const bytes = req.body;
   if (!Buffer.isBuffer(bytes)) throw validationError('The body must be multipart/form-data');
-  const file = readUploadedFile(bytes, req.headers['content-type'], upload.field);
+  let file: UploadedFile;
+  try {
+    file = readUploadedFile(bytes, req.headers['content-type'], upload.field);
+  } catch (err) {
+    if (err instanceof MultipartError) throw validationError(err.message);
+    throw err;
+  }
   if (file.data.length > upload.maxFileBytes) throw payloadTooLarge('The file is too large');
   return file;
 }
