@@ -29,6 +29,7 @@ export const createEventBody = v.object({
   timezone: timeZone,
   starts_at_local: localTime,
   ends_at_local: localTime,
+  team_id: v.optional(v.nullable(v.uuid()), null),
 });
 
 export const updateEventBody = v.object({
@@ -37,6 +38,7 @@ export const updateEventBody = v.object({
   timezone: v.optional(timeZone),
   starts_at_local: v.optional(localTime),
   ends_at_local: v.optional(localTime),
+  team_id: v.optional(v.nullable(v.uuid())),
 });
 
 const name = v.string({ min: 1, max: 200 });

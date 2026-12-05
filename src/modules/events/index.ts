@@ -4,6 +4,8 @@ import type { Queryable, Tx } from '../../db/pool';
 import { withTransaction } from '../../db/tx';
 import { conflict, forbidden, notFound } from '../../http/errors';
 import { ANY_MEMBER, OWNER_ONLY, created, ok, orgRoute, publicRoute } from '../../http/route';
+import { canSee, coveredEventsSql, leads, lockAccess } from '../../shared/access';
+import type { Access } from '../../shared/access';
 import type { EventRow, Role, TicketTypeRow } from '../../shared/rows';
 import { serializeEvent, serializeTicketType } from '../../shared/serializers';
 import { stockIncreased } from '../../shared/stock';
@@ -25,9 +27,13 @@ import {
 export { setEventCancelHandler } from './cancellation';
 export type { EventCancelHandler } from './cancellation';
 
-async function loadEvent(orgId: string, eventId: string): Promise<EventRow> {
-  const event = await db.maybeOne<EventRow>('SELECT * FROM events WHERE id = $1 AND org_id = $2', [eventId, orgId]);
-  if (!event) throw notFound();
+/** Stage 2: the event named by the path, in the path's org, and visible to the caller (rule 8). */
+async function loadEvent(access: Access, eventId: string): Promise<EventRow> {
+  const event = await db.maybeOne<EventRow>('SELECT * FROM events WHERE id = $1 AND org_id = $2', [
+    eventId,
+    access.orgId,
+  ]);
+  if (!event || !canSee(access, event.team_id)) throw notFound();
   return event;
 }
 
@@ -67,17 +73,20 @@ function withFreedUnits(row: TicketTypeRow, freed: Map<string, number>): TicketT
 }
 
 /**
- * Inside a write transaction, before any other lock: share-locks the caller's
- * membership, so the write is ordered against a removal or a role change. A
- * member removed by now gets 404; one whose role no longer allows it, 403.
+ * Inside a write transaction, after `lockAccess` and the event lock: the
+ * caller must still see the event (rule 8: 404) and hold the route's role
+ * (403). `lockAccess` share-locks the caller's membership and the team tree,
+ * so a removal, a role change or a team change waits for this write.
  */
-async function requireRoleNow(tx: Tx, orgId: string, userId: string, roles: readonly Role[]): Promise<void> {
-  const member = await tx.maybeOne<{ role: Role }>(
-    'SELECT role FROM memberships WHERE org_id = $1 AND user_id = $2 FOR SHARE',
-    [orgId, userId],
-  );
-  if (!member) throw notFound();
-  if (!roles.includes(member.role)) throw forbidden();
+function requireEventAccess(access: Access, event: EventRow, roles: readonly Role[]): void {
+  if (!canSee(access, event.team_id)) throw notFound();
+  if (!roles.includes(access.role)) throw forbidden();
+}
+
+/** A team named in a body must be a team of the org (A6). A lookup, not an access rule. */
+async function requireTeamOfOrg(tx: Tx, orgId: string, teamId: string): Promise<void> {
+  const team = await tx.maybeOne('SELECT 1 FROM teams WHERE id = $1 AND org_id = $2', [teamId, orgId]);
+  if (!team) throw notFound();
 }
 
 /**
@@ -85,7 +94,7 @@ async function requireRoleNow(tx: Tx, orgId: string, userId: string, roles: read
  * the same moment. `scope` is the org for the member route, or 'published'
  * for the public route. An event that left the scope since stage 2 is a 404.
  */
-async function eventDetail(eventId: string, scope: { orgId: string; userId: string } | 'published') {
+async function eventDetail(eventId: string, scope: { access: Access } | 'published') {
   return withTransaction(
     async (tx) => {
       // The first statement fixes the snapshot; its start time is the moment
@@ -97,19 +106,15 @@ async function eventDetail(eventId: string, scope: { orgId: string; userId: stri
               `SELECT *, statement_timestamp() AS snapshot_at FROM events WHERE id = $1 AND status = 'published'`,
               [eventId],
             )
-          : await tx.maybeOne<Snapshot>(
-              'SELECT *, statement_timestamp() AS snapshot_at FROM events WHERE id = $1 AND org_id = $2',
-              [eventId, scope.orgId],
-            );
+          : await (() => {
+              // Still a member who may see the event, at the moment of the snapshot (rule 8).
+              const seen = coveredEventsSql(scope.access, 'team_id', 3);
+              return tx.maybeOne<Snapshot>(
+                `SELECT *, statement_timestamp() AS snapshot_at FROM events WHERE id = $1 AND org_id = $2 AND ${seen.sql}`,
+                [eventId, scope.access.orgId, ...seen.params],
+              );
+            })();
       if (!event) throw notFound();
-      if (scope !== 'published') {
-        // Still a member at the moment of the snapshot.
-        const member = await tx.maybeOne('SELECT 1 FROM memberships WHERE org_id = $1 AND user_id = $2', [
-          scope.orgId,
-          scope.userId,
-        ]);
-        if (!member) throw notFound();
-      }
       const ticketTypes = await tx.rows<TicketTypeRow>('SELECT * FROM ticket_types WHERE event_id = $1 ORDER BY seq', [
         eventId,
       ]);
@@ -152,12 +157,29 @@ export function register(app: FastifyInstance): void {
       const body = ctx.body;
       const { startsAt, endsAt } = resolveEventTimes(body.timezone, body.starts_at_local, body.ends_at_local);
       const event = await withTransaction(async (tx) => {
-        await requireRoleNow(tx, ctx.org.id, ctx.user.id, ANY_MEMBER);
+        const access = await lockAccess(tx, ctx.org.id, ctx.user.id);
+        if (!ANY_MEMBER.includes(access.role)) throw forbidden();
+        if (body.team_id !== null) {
+          // A6: another org's team or none at all is 404; staff in teams may
+          // only give the event a team they cover (staff in no team cover all).
+          await requireTeamOfOrg(tx, ctx.org.id, body.team_id);
+          if (!canSee(access, body.team_id)) throw forbidden();
+        }
         return tx.one<EventRow>(
-          `INSERT INTO events (org_id, title, description, timezone, starts_at_local, ends_at_local, starts_at, ends_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+          `INSERT INTO events (org_id, title, description, timezone, starts_at_local, ends_at_local, starts_at, ends_at, team_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
            RETURNING *`,
-          [ctx.org.id, body.title, body.description, body.timezone, body.starts_at_local, body.ends_at_local, startsAt, endsAt],
+          [
+            ctx.org.id,
+            body.title,
+            body.description,
+            body.timezone,
+            body.starts_at_local,
+            body.ends_at_local,
+            startsAt,
+            endsAt,
+            body.team_id,
+          ],
         );
       });
       return created({ event: serializeEvent(event) });
@@ -171,9 +193,11 @@ export function register(app: FastifyInstance): void {
     roles: ANY_MEMBER,
     paginated: true,
     handler: async (ctx) => {
+      // Only the events the caller may see (rule 8), judged in this statement.
+      const seen = coveredEventsSql(ctx.access, 'team_id', 4);
       const rows = await db.rows<EventRow>(
-        'SELECT * FROM events WHERE org_id = $1 AND seq > $2 ORDER BY seq LIMIT $3',
-        [ctx.org.id, ctx.page.after, ctx.page.limit + 1],
+        `SELECT * FROM events WHERE org_id = $1 AND seq > $2 AND ${seen.sql} ORDER BY seq LIMIT $3`,
+        [ctx.org.id, ctx.page.after, ctx.page.limit + 1, ...seen.params],
       );
       return ok(ctx.paginate(rows, serializeEvent));
     },
@@ -184,8 +208,8 @@ export function register(app: FastifyInstance): void {
     method: 'GET',
     path: '/api/orgs/:orgId/events/:eventId',
     roles: ANY_MEMBER,
-    load: async (ctx) => ({ event: await loadEvent(ctx.org.id, ctx.params.eventId as string) }),
-    handler: async (ctx) => ok(await eventDetail(ctx.res.event.id, { orgId: ctx.org.id, userId: ctx.user.id })),
+    load: async (ctx) => ({ event: await loadEvent(ctx.access, ctx.params.eventId as string) }),
+    handler: async (ctx) => ok(await eventDetail(ctx.res.event.id, { access: ctx.access })),
   });
 
   // PATCH /api/orgs/{orgId}/events/{eventId}
@@ -193,13 +217,14 @@ export function register(app: FastifyInstance): void {
     method: 'PATCH',
     path: '/api/orgs/:orgId/events/:eventId',
     roles: ANY_MEMBER,
-    load: async (ctx) => ({ event: await loadEvent(ctx.org.id, ctx.params.eventId as string) }),
+    load: async (ctx) => ({ event: await loadEvent(ctx.access, ctx.params.eventId as string) }),
     body: updateEventBody,
     handler: async (ctx) => {
       const body = ctx.body;
       const updated = await withTransaction(async (tx) => {
-        await requireRoleNow(tx, ctx.org.id, ctx.user.id, ANY_MEMBER);
+        const access = await lockAccess(tx, ctx.org.id, ctx.user.id);
         const event = await lockEventForUpdate(tx, ctx.res.event.id);
+        requireEventAccess(access, event, ANY_MEMBER);
         // D22: the merged result is validated, so a new zone alone keeps the
         // stored local times and moves the UTC times (and can land in a gap).
         const timezone = body.timezone ?? event.timezone;
@@ -210,12 +235,21 @@ export function register(app: FastifyInstance): void {
         const times = timesChanged
           ? resolveEventTimes(timezone, startsLocal, endsLocal)
           : { startsAt: event.starts_at, endsAt: event.ends_at };
+        // Moving the event to another team (A7: the current value is no change).
+        const teamId = body.team_id === undefined ? event.team_id : body.team_id;
+        if (teamId !== event.team_id) {
+          if (teamId !== null) await requireTeamOfOrg(tx, ctx.org.id, teamId);
+          // The owner, or a lead of both the current and the new team; a lead
+          // cannot take the team away, and nobody leads "no team" (A8).
+          const allowed = access.role === 'owner' || (leads(access, event.team_id) && leads(access, teamId));
+          if (!allowed) throw forbidden();
+        }
         // D23: every 400 comes first, then event_cancelled before any other 409.
         refuseIfCancelled(event);
         return tx.one<EventRow>(
           `UPDATE events
               SET title = $2, description = $3, timezone = $4, starts_at_local = $5, ends_at_local = $6,
-                  starts_at = $7, ends_at = $8
+                  starts_at = $7, ends_at = $8, team_id = $9
             WHERE id = $1
             RETURNING *`,
           [
@@ -227,6 +261,7 @@ export function register(app: FastifyInstance): void {
             endsLocal,
             times.startsAt,
             times.endsAt,
+            teamId,
           ],
         );
       });
@@ -240,11 +275,12 @@ export function register(app: FastifyInstance): void {
     path: '/api/orgs/:orgId/events/:eventId/publish',
     roles: ANY_MEMBER,
     emptyBody: true,
-    load: async (ctx) => ({ event: await loadEvent(ctx.org.id, ctx.params.eventId as string) }),
+    load: async (ctx) => ({ event: await loadEvent(ctx.access, ctx.params.eventId as string) }),
     handler: async (ctx) => {
       const published = await withTransaction(async (tx) => {
-        await requireRoleNow(tx, ctx.org.id, ctx.user.id, ANY_MEMBER);
+        const access = await lockAccess(tx, ctx.org.id, ctx.user.id);
         const event = await lockEventForUpdate(tx, ctx.res.event.id);
+        requireEventAccess(access, event, ANY_MEMBER);
         refuseIfCancelled(event);
         if (event.status === 'published') return event;
         const hasTicketType = await tx.maybeOne('SELECT 1 FROM ticket_types WHERE event_id = $1 LIMIT 1', [event.id]);
@@ -264,11 +300,12 @@ export function register(app: FastifyInstance): void {
     path: '/api/orgs/:orgId/events/:eventId/cancel',
     roles: OWNER_ONLY,
     emptyBody: true,
-    load: async (ctx) => ({ event: await loadEvent(ctx.org.id, ctx.params.eventId as string) }),
+    load: async (ctx) => ({ event: await loadEvent(ctx.access, ctx.params.eventId as string) }),
     handler: async (ctx) => {
       const cancelled = await withTransaction(async (tx) => {
-        await requireRoleNow(tx, ctx.org.id, ctx.user.id, OWNER_ONLY);
+        const access = await lockAccess(tx, ctx.org.id, ctx.user.id);
         const event = await lockEventForUpdate(tx, ctx.res.event.id);
+        requireEventAccess(access, event, OWNER_ONLY);
         refuseIfCancelled(event);
         const updated = await tx.one<EventRow>(
           `UPDATE events SET status = 'cancelled', cancelled_at = now() WHERE id = $1 RETURNING *`,
@@ -294,14 +331,15 @@ export function register(app: FastifyInstance): void {
     method: 'POST',
     path: '/api/orgs/:orgId/events/:eventId/ticket-types',
     roles: ANY_MEMBER,
-    load: async (ctx) => ({ event: await loadEvent(ctx.org.id, ctx.params.eventId as string) }),
+    load: async (ctx) => ({ event: await loadEvent(ctx.access, ctx.params.eventId as string) }),
     body: createTicketTypeBody,
     handler: async (ctx) => {
       const body = ctx.body;
       checkSalesWindow(body.sales_start, body.sales_end);
       const ticketType = await withTransaction(async (tx) => {
-        await requireRoleNow(tx, ctx.org.id, ctx.user.id, ANY_MEMBER);
+        const access = await lockAccess(tx, ctx.org.id, ctx.user.id);
         const event = await lockEventForShare(tx, ctx.res.event.id);
+        requireEventAccess(access, event, ANY_MEMBER);
         refuseIfCancelled(event);
         return tx.one<TicketTypeRow>(
           `INSERT INTO ticket_types (event_id, name, price_cents, quantity, max_per_order, sales_start, sales_end)
@@ -320,7 +358,7 @@ export function register(app: FastifyInstance): void {
     path: '/api/orgs/:orgId/events/:eventId/ticket-types/:ttId',
     roles: ANY_MEMBER,
     load: async (ctx) => {
-      const event = await loadEvent(ctx.org.id, ctx.params.eventId as string);
+      const event = await loadEvent(ctx.access, ctx.params.eventId as string);
       return { event, ticketType: await loadTicketType(event.id, ctx.params.ttId as string) };
     },
     body: updateTicketTypeBody,
@@ -330,8 +368,9 @@ export function register(app: FastifyInstance): void {
         // The orders module's lock order: the caller's membership, the event,
         // then every ticket type of the event in ascending id, so the lapsed
         // holds can be released before stock is compared (D29, V6).
-        await requireRoleNow(tx, ctx.org.id, ctx.user.id, ANY_MEMBER);
+        const access = await lockAccess(tx, ctx.org.id, ctx.user.id);
         const event = await lockEventForShare(tx, ctx.res.event.id);
+        requireEventAccess(access, event, ANY_MEMBER);
         const ticketTypeId = ctx.res.ticketType.id;
         const allTicketTypes = await lockEventTicketTypes(tx, event.id);
         // An order holds ticket types of one event only, so with all of them
