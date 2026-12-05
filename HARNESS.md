@@ -228,10 +228,76 @@ The harness hooks in `harness/hooks/` fire only in a coding session started insi
 `.github/workflows/ci.yml` runs on every push to `main` and `ci/**`, on Linux: job `fresh-clone` starts a fresh clone with plain `docker compose up` (no `.env`), waits for `/api/health`, runs `harness/scripts/ci-smoke.sh` (the walkthrough from register to a paid order) and tears the stack down.
 The full test suite is not in CI: it runs in the landing gate on every landing, with the green count recorded per landing in the gate's log. The hosted runner is too slow for one timing assertion, and the full run takes seven minutes there.
 
+## Operator's note
+
+I set the direction and made the calls; agents built and checked the work. The decisions that shaped the result:
+
+- Every part of both addenda had to ship before hand-in. Each part of Addendum B had its own owner agent, which ran its own tests, security checks and load checks, and asked a different model or tool to test it again.
+- Every test, report, review verdict and decision had to be committed here, so a reader can check each claim against a file.
+- I made the repository public once the secret scan was clean, and approved a CI job that proves a fresh clone starts on Linux.
+- When I questioned three recorded limits, I asked for a plan before any fix. The plan showed each fix would cost more than it gained, so they stay recorded with their reasons.
+- I moved the freeze by thirty minutes so the last review fixes could land with their tests.
+- I asked for the README to be a short index, with the detail and the known limits under `docs/`.
+
 ## Steering summary
 
-To be written at the docs pass, from `TIMELINE.md`.
+Written from `TIMELINE.md`. Times are EST on 2026-12-05.
+
+- One lead session coordinated: it wrote the briefs, ruled on findings and kept `TIMELINE.md`. The operator approved this plan at 11:25.
+- A foundation builder went first. Then one builder per part (events, orders, refunds, door, webhooks) worked in its own worktree with its own Docker stack.
+- Test writers worked from the spec and `DECISIONS.md` only, each on a different model from the builder of the same part. `DECISIONS.md` held 42 calls before any code was written (11:30).
+- From 11:50, by the operator's rule, a model that did not write a change reviewed it (Claude Fable 5.2 at high effort, or Codex at xhigh). `land.sh` started the Codex review after every landing, and a verifier reproduced serious findings before a fix was asked for.
+- A landing script took the place of the hooks: no branch reached `main` without a rebuild and a run of every test file. When it starved a builder at 12:36, landings were queued one at a time.
+- Addendum A (teams) came at 13:00. The lead put every team rule in one shared file that every module uses, and recorded 19 readings of the addendum before any brief went out. All 128 team-route tests passed at 13:47, minutes after the teams module landed.
+- Addendum B came at 13:50. Its four parts each had an owner agent, and reserved seats, the last of them, landed at 15:48.
+- At 15:00 the promo owner, reading the automatic review of its own landing, found an access fault in shared code: a caller's membership and teams were read in two statements, so a staff member being removed was treated as unrestricted for one request.
+- A new fixer read membership, role and teams in one statement (15:31), and security round 3 confirmed the fix in 14,250 reads.
+- The order path was measured before it was changed. The profiler found that most of the time under the stock lock was the commit's disk flush (14:42); the seats builder found a backlog of lapsed holds that three agents and the lead had put down to a busy machine (14:55).
+- Both were fixed. Order creation on one ticket type at 50 clients went from 1,319 ms that morning to 231 ms in the load pass of record.
+- The lead recorded its own mistakes too: plan mode paused every builder for about ten minutes (13:02), and checks run in a scratch folder were not committed until the coverage audit found them (15:08).
+
+What the operator decided, as the timeline records it:
+
+- 10:50: a steering summary in place of raw chat logs; 10:53: plan first, then build; 11:27: Node 24 and PostgreSQL 17.
+- 13:35: move the demo web site out of this repository.
+- 13:55: each distinct part of a change gets its own owner agent, which hands verification to another model and another tool.
+- 14:00: all four parts of Addendum B must ship, and speed counts.
+- 15:03: a CI job, which must be green twice by 15:45 or be removed; 15:24: make the repository public at once, as it is.
+- 15:50: keep three recorded limits, each with its reason, after a planning agent read the code and the spec.
+- 15:52: move the freeze from 16:15 to 16:45, with the final commit by 17:15, so the last fixes and verification fit.
 
 ## Checkpoint history
 
-To be filled from the landing log.
+From the landing gate's log (`.git/gate/landings.tsv`). Each row is a landing or a baseline run of every test file on `main`; "Green" is test files passing of those run. The commit is the branch head that landed. Rows that group several landings list them in order.
+
+| Phase | Time | Branch | Commit | Green |
+|---|---|---|---|---|
+| Base spec | 12:00 | baseline on `main` (foundation) | `d8f29a0` | 11/76 |
+| Base spec | 12:01 to 13:49 | `build/door` (6 landings) | `22efc1f`, `6eb027c`, `091c2a2`, `ee60dc7`, `7912321`, `0781be1` | 11/76 to 149/158 |
+| Base spec | 12:04 to 13:21 | `build/events` (4 landings) | `0b933b1`, `eb7d348`, `ad65291`, `efb5288` | 28/76 to 125/149 |
+| Base spec | 12:05 to 13:33 | `build/webhooks` (5 landings; the last carries the login limit, D12) | `3ff323a`, `f685216`, `8e399b5`, `5f21d23`, `0ba2314` | 30/76 to 128/157 |
+| Base spec | 12:15 to 13:00 | `build/orders` (3 landings) | `e7e1b2f`, `f68d650`, `90c888c` | 60/86 to 119/119 |
+| Base spec | 12:37 to 13:28 | `build/refunds` (3 landings) | `049a697`, `e53caa1`, `ca19372` | 101/102 to 125/155 |
+| Base spec | 12:12, 12:44, 12:48 | baselines on `main` | `eb7d348`, `78b8f33`, `ac0feba` | 40/86, 73/100, 102/102 |
+| Addendum A | 13:37 | `build/events` (`team_id`, routes limited to covered events) | `4c7a0fc` | 128/157 |
+| Addendum A | 13:40 | `build/webhooks` (leads manage webhooks) | `c11b037` | 128/157 |
+| Addendum A | 13:53 | `build/refunds` (lead refunds and ledger) | `e616f4f` | 151/158 |
+| Addendum A | 13:56 | `build/orders` (orders limited to events a caller may see) | `12ccb07` | 157/161 |
+| Addendum A | 14:00 | `build/door` (door routes follow the team rules) | `2d8f530` | 161/170 |
+| Addendum A | 14:03 | baseline on `main` | `c856d67` | 138/158 |
+| Addendum B | 14:19, 14:32 | `build/b-pricing` (fees and tax) | `1fdac72`, `2d1aa28` | 176/204, 190/209 |
+| Addendum B | 14:26 | `build/b-transfers` (ticket transfers) | `042186f` | 190/207 |
+| Addendum B | 14:54 | `build/b-promo` (promo codes) | `4135b0b` | 205/216 |
+| Addendum B | 15:48 | `build/b-seats` (reserved seats) | `b441b33` | 231/231 |
+| Review fixes | 14:13 to 16:05 | `build/a-fixes` (4 landings: refund check order test, refused bodies drained, cursor test, bounded drain) | `2bc8281`, `9e646ff`, `cb05c86`, `c15d923` | 166/197 to 246/246 |
+| Review fixes | 14:42 to 16:16 | `build/a-locks` (5 landings: lock order and limits for team writes) | `393aae3`, `0f318fd`, `cedf9e1`, `800f0b2`, `9864daf` | 193/212 to 248/248 |
+| Review fixes | 14:48 | `build/b-transfers` (post-landing review) | `e903cd7` | 194/213 |
+| Review fixes | 15:10 | `build/spec-fixes` | `9aa95d2` | 209/218 |
+| Review fixes | 15:21 | `build/perf` (lapsed-hold backlog) | `3ef2bfd` | 210/219 |
+| Review fixes | 15:31 | `build/seam` (access read in one statement) | `7c64334` | 215/224 |
+| Review fixes | 15:37 | `build/b-promo` | `76379ca` | 217/226 |
+| Review fixes | 15:42 | `build/perf-commit` (lock released before the disk flush) | `5911911` | 218/227 |
+| Review fixes | 16:00, 16:26 | `build/b-transfers` (recipient rule, empty holder name) | `df5446f`, `420efb1` | 245/245, 250/250 |
+| Review fixes | 16:11, 16:31 | `build/b-seats` (two seats reviews) | `93ae708`, `39de516` | 247/247, 250/250 |
+| Review fixes | 16:21 | `build/perf` (order path review fixes) | `e8ff94f` | 249/249 |
+| Review fixes | 16:36 | `build/perf` (after a repeated disk wait, answer 201 only if the order and its key are still there) | `98d2a6f` | 250/250 |
