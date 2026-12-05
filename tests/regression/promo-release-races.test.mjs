@@ -7,7 +7,7 @@ import { before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerUser } from '../helpers/fixtures.mjs';
 import {
-  brief, cancelOrder, getOrder, mustOrder, mustPromo, order, pay, pricedEvent, readPromo, together,
+  brief, buy, cancelEvent, cancelOrder, getOrder, mustOrder, mustPromo, order, pay, pricedEvent, readPromo, together,
 } from '../helpers/pricing.mjs';
 
 const ROUNDS = 10;
@@ -126,4 +126,18 @@ test('two codes on two ticket types, orders and cancels crossing: every request 
     assert.equal((await readPromo(w.owner.token, w, a.id)).redemptions, 0, `round ${round}`);
     assert.equal((await readPromo(w.owner.token, w, b.id)).redemptions, 0, `round ${round}`);
   }
+});
+
+test('an event cancellation releases the redemptions of pending orders and keeps those of paid orders', async () => {
+  const v = await pricedEvent({ types: [{ price_cents: 2000, quantity: 50 }] });
+  const p = await mustPromo(v.owner.token, v);
+  const one = [{ ticket_type_id: v.types[0].id, quantity: 1 }];
+  const pending = await mustOrder(users[0].token, v.event.id, one, { promo: p.code });
+  await buy(users[1].token, v.event.id, one, { promo: p.code });
+  assert.equal((await readPromo(v.owner.token, v, p.id)).redemptions, 2);
+  const cancelled = await cancelEvent(v.owner.token, v.org.id, v.event.id);
+  assert.equal(cancelled.status, 200, brief(cancelled));
+  const read = await getOrder(users[0].token, pending.body.order.id);
+  assert.equal(read.body.order.status, 'cancelled', brief(read));
+  assert.equal((await readPromo(v.owner.token, v, p.id)).redemptions, 1, 'the paid order was refunded, which releases nothing');
 });
