@@ -11,6 +11,7 @@ import type { Access } from '../../shared/access';
 import type { TeamRole, TeamRow, UserRow } from '../../shared/rows';
 import { serializeTeam, serializeTeamMember } from '../../shared/serializers';
 import { findTeam, heightOf, isInCallersSubtree, lineOf, MAX_TEAM_DEPTH, teamCountOf } from './tree';
+import { inTurn } from './tree-write-line';
 
 // The teams module (Addendum A): teams and their members. Who may see and
 // lead what is decided in src/shared/access.ts; this module manages the tree
@@ -73,40 +74,13 @@ async function readTeamUser(tx: Tx, orgId: string, userId: string): Promise<Memb
   return user;
 }
 
-// Tree writes (create, move, delete) of one org wait here, in this process,
-// in arrival order, and at most two of them are in the database at a time:
-// the one that holds the org's tree lock and the one that gets it next. The
-// lock already makes them run one after another; letting all of them wait
-// for it inside the database had two costs. Each waiting write held a
-// connection of the pool, so enough of them left none for the rest of the
-// API. And the lock is granted in arrival order, so a write of another
-// module (which takes it shared) waited behind every tree write in line.
-const TREE_WRITES_IN_DATABASE = 2;
-const treeWriteLines = new Map<string, { inDatabase: number; waiting: Array<() => void> }>();
-
-/** Runs a tree write of an org in its own transaction, once the org's earlier tree writes leave it a place. */
-async function treeWrite<T>(orgId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
-  let line = treeWriteLines.get(orgId);
-  if (!line) {
-    line = { inDatabase: 0, waiting: [] };
-    treeWriteLines.set(orgId, line);
-  }
-  const waiting = line.waiting;
-  if (line.inDatabase < TREE_WRITES_IN_DATABASE) line.inDatabase += 1;
-  // The write that finishes hands its place to the first in line.
-  else await new Promise<void>((resolve) => waiting.push(resolve));
-  try {
-    return await withTransaction(fn);
-  } finally {
-    const next = waiting.shift();
-    if (next) {
-      next();
-    } else {
-      line.inDatabase -= 1;
-      // The map holds only orgs with a tree write in progress.
-      if (line.inDatabase === 0) treeWriteLines.delete(orgId);
-    }
-  }
+/**
+ * Runs a tree write of an org in its own transaction, once the org's earlier
+ * tree writes leave it a place (see tree-write-line.ts). A request whose
+ * client has gone while it waited leaves the line and writes nothing.
+ */
+function treeWrite<T>(orgId: string, clientGone: AbortSignal, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  return inTurn(orgId, clientGone, () => validationError('The client closed the request'), () => withTransaction(fn));
 }
 
 /** The teams module: the seven routes of Addendum A. */
@@ -126,7 +100,7 @@ export function register(app: FastifyInstance): void {
     }),
     handler: async (ctx) => {
       const parentId = ctx.body.parent_team_id ?? null;
-      const team = await treeWrite(ctx.org.id, async (tx) => {
+      const team = await treeWrite(ctx.org.id, ctx.signal, async (tx) => {
         await lockTeamTree(tx, ctx.org.id);
         const access = await lockAccess(tx, ctx.org.id, ctx.user.id);
         if (!isOwner(access) && !isLeadAnywhere(access)) throw forbidden();
@@ -187,7 +161,7 @@ export function register(app: FastifyInstance): void {
     }),
     handler: async (ctx) => {
       const teamId = ctx.res.team.id;
-      const team = await treeWrite(ctx.org.id, async (tx) => {
+      const team = await treeWrite(ctx.org.id, ctx.signal, async (tx) => {
         await lockTeamTree(tx, ctx.org.id);
         const access = await lockAccess(tx, ctx.org.id, ctx.user.id);
         if (!isOwner(access)) throw forbidden();
@@ -231,7 +205,7 @@ export function register(app: FastifyInstance): void {
       const teamId = ctx.res.team.id;
       const notEmpty = () => conflict('team_not_empty', 'The team still has child teams or events');
       try {
-        await treeWrite(ctx.org.id, async (tx) => {
+        await treeWrite(ctx.org.id, ctx.signal, async (tx) => {
           await lockTeamTree(tx, ctx.org.id);
           const access = await lockAccess(tx, ctx.org.id, ctx.user.id);
           if (!isOwner(access)) throw forbidden();
