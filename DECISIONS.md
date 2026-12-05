@@ -146,6 +146,7 @@ Field names are the spec's own. A relation is `<name>_id`. Every object has `id`
 | A17 | "Already in a team of that subtree" | The user must already belong to a team inside the subtree of a team that the caller leads and that contains the target team. | "That subtree" is the lead's own |
 | A18 | First team and last team | Counted over every team of the org. A caller who is not an org owner gets 403 when the add would be the user's first team or the removal would leave them in none, themselves included. | "Only an org owner can" |
 | A19 | Races | Adding or removing a team member locks the target user's org membership row, so two leads cannot both remove "not the last" team of one user. Creating, moving and deleting teams take one lock per org, so depth and cycle checks see a settled tree. | Otherwise a race would hand a staff member the whole org |
+| A20 | `team_id` in an event body, order of checks | The body is validated first (400), then the team is looked up (a team of another org or a missing one is 404 for every caller), then the right to set or change it is checked (403). So a non-owner who names a foreign team on update gets 404, and a create with an invalid body and an uncovered team gets 400. | D1: a lookup named in the body comes after the body's own validation, and 404 comes before 403 |
 
 ## D. Answers from the organizer
 
