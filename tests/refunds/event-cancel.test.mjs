@@ -14,6 +14,7 @@ import {
   ordersFor,
   sum,
   cast,
+  assertSummary,
 } from '../helpers/refunds.mjs';
 
 // One event, set up once: a fully paid order, a partly refunded order, an
@@ -152,7 +153,7 @@ test('R-EC14: a draft event can be cancelled and writes no ledger entry', async 
   assert.equal(res.body.event.status, 'cancelled');
   const { items, summary } = await ledgerAll(t.owner.token, t.org.id);
   assert.equal(items.length, 0);
-  assert.deepEqual(summary, { gross_cents: 0, refunded_cents: 0, net_cents: 0 });
+  assertSummary(summary, { gross_cents: 0, refunded_cents: 0, net_cents: 0 });
 });
 
 test('R-EC15 D32 D33: cancelling an event with a free order adds nothing to refunded_cents', async () => {
@@ -166,5 +167,5 @@ test('R-EC15 D32 D33: cancelling an event with a free order adds nothing to refu
   for (const tk of o.body.tickets) assert.equal(tk.status, 'void');
   const { items, summary } = await ledgerAll(t.owner.token, t.org.id);
   assert.equal(sum(items.filter((e) => e.type === 'refund').map((e) => e.amount_cents)), 0);
-  assert.deepEqual(summary, { gross_cents: 0, refunded_cents: 0, net_cents: 0 });
+  assertSummary(summary, { gross_cents: 0, refunded_cents: 0, net_cents: 0 });
 });

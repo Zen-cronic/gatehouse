@@ -14,6 +14,7 @@ import {
   eventually,
   ledgerAll,
   soldOutSetup,
+  assertSummary,
 } from '../helpers/refunds.mjs';
 
 async function queue(t, n) {
@@ -149,7 +150,7 @@ test('R-WP8 D24 D32: a refunded free ticket promotes the first in line to a paid
   const { items, summary } = await ledgerAll(t.owner.token, t.org.id);
   assert.equal(items.filter((e) => e.type === 'payment').length, 0, 'free orders write no payment entry');
   assert.deepEqual(items.filter((e) => e.type === 'refund').map((e) => e.amount_cents), [0], 'D32: the refund call writes one entry of 0');
-  assert.deepEqual(summary, { gross_cents: 0, refunded_cents: 0, net_cents: 0 });
+  assertSummary(summary, { gross_cents: 0, refunded_cents: 0, net_cents: 0 });
 });
 
 test('R-WP8a: cancelling a paid free order returns 409 invalid_order_state and frees nothing', async () => {

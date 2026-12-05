@@ -3,7 +3,7 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { api, expectError } from '../helpers/api.mjs';
 import { registerUser, setupPublishedEvent, buyTickets, createEvent } from '../helpers/fixtures.mjs';
-import { refund, getLedger } from '../helpers/refunds.mjs';
+import { refund, getLedger, assertSummary } from '../helpers/refunds.mjs';
 
 let s;
 const created = []; // ledger entries in the order they were written: [type, order_id]
@@ -30,7 +30,7 @@ test('R-LP1: the default page returns every entry oldest first with next_cursor 
   assert.deepEqual(Object.keys(res.body).sort(), ['items', 'next_cursor', 'summary']);
   assert.deepEqual(res.body.items.map((e) => [e.type, e.order_id, e.amount_cents]), created);
   assert.equal(res.body.next_cursor, null);
-  assert.deepEqual(res.body.summary, EXPECTED_SUMMARY);
+  assertSummary(res.body.summary, EXPECTED_SUMMARY);
 });
 
 test('R-LP2: limit=2 pages through every entry once, and each page has the whole-org summary', async () => {
@@ -42,7 +42,7 @@ test('R-LP2: limit=2 pages through every entry once, and each page has the whole
     const res = await getLedger(s.owner.token, s.org.id, q);
     assert.equal(res.status, 200, res.text);
     assert.ok(res.body.items.length <= 2);
-    assert.deepEqual(res.body.summary, EXPECTED_SUMMARY, `summary on page ${pages + 1}`);
+    assertSummary(res.body.summary, EXPECTED_SUMMARY, `summary on page ${pages + 1}`);
     seen.push(...res.body.items);
     cursor = res.body.next_cursor;
     pages++;

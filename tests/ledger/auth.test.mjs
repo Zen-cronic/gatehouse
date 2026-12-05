@@ -2,7 +2,7 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { expectError } from '../helpers/api.mjs';
-import { getLedger, paidOrderSetup, cast } from '../helpers/refunds.mjs';
+import { getLedger, paidOrderSetup, cast, assertSummary } from '../helpers/refunds.mjs';
 
 const UNKNOWN = '00000000-0000-4000-8000-000000000000';
 let s;
@@ -67,5 +67,5 @@ test('R-LA13: another org\'s owner reading their own ledger sees none of this or
   const res = await getLedger(people.otherOwner.token, people.otherOrg.id);
   assert.equal(res.status, 200, res.text);
   assert.deepEqual(res.body.items, []);
-  assert.deepEqual(res.body.summary, { gross_cents: 0, refunded_cents: 0, net_cents: 0 });
+  assertSummary(res.body.summary, { gross_cents: 0, refunded_cents: 0, net_cents: 0 });
 });

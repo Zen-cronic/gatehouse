@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerUser, createOrder, payOrder, buyTickets, setupPublishedEvent, createTicketType } from '../helpers/fixtures.mjs';
 import { api } from '../helpers/api.mjs';
-import { refund, getLedger, ledgerAll, sum, paidOrderSetup } from '../helpers/refunds.mjs';
+import { refund, getLedger, ledgerAll, sum, paidOrderSetup, assertSummary } from '../helpers/refunds.mjs';
 
 const TS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const ENTRY_KEYS = ['amount_cents', 'created_at', 'id', 'order_id', 'org_id', 'type'];
@@ -14,7 +14,7 @@ test('R-LE1: a new org has an empty ledger and a zero summary', async () => {
   assert.equal(res.status, 200, res.text);
   assert.deepEqual(res.body.items, []);
   assert.equal(res.body.next_cursor, null);
-  assert.deepEqual(res.body.summary, { gross_cents: 0, refunded_cents: 0, net_cents: 0 });
+  assertSummary(res.body.summary, { gross_cents: 0, refunded_cents: 0, net_cents: 0 });
 });
 
 test('R-LE2: a payment writes one payment entry for the order total', async () => {
@@ -31,7 +31,7 @@ test('R-LE2: a payment writes one payment entry for the order total', async () =
   assert.equal(e.org_id, s.org.id);
   assert.match(e.created_at, TS, 'D3 timestamp');
   assert.ok(Number.isInteger(e.amount_cents));
-  assert.deepEqual(res.body.summary, { gross_cents: 7497, refunded_cents: 0, net_cents: 7497 });
+  assertSummary(res.body.summary, { gross_cents: 7497, refunded_cents: 0, net_cents: 7497 });
 });
 
 test('R-LE3: a pending order and a declined payment write nothing', async () => {
@@ -54,7 +54,7 @@ test('R-LE4 D24: a free order writes no ledger entry', async () => {
   assert.equal(o.body.order.status, 'paid');
   const { items, summary } = await ledgerAll(s.owner.token, s.org.id);
   assert.equal(items.length, 0);
-  assert.deepEqual(summary, { gross_cents: 0, refunded_cents: 0, net_cents: 0 });
+  assertSummary(summary, { gross_cents: 0, refunded_cents: 0, net_cents: 0 });
 });
 
 test('R-LE5: a refund writes one refund entry with a positive amount (D32)', async () => {
@@ -69,7 +69,7 @@ test('R-LE5: a refund writes one refund entry with a positive amount (D32)', asy
   assert.equal(ref.amount_cents, 3333);
   assert.equal(ref.order_id, s.order.id);
   assert.equal(ref.org_id, s.org.id);
-  assert.deepEqual(summary, { gross_cents: 6666, refunded_cents: 3333, net_cents: 3333 });
+  assertSummary(summary, { gross_cents: 6666, refunded_cents: 3333, net_cents: 3333 });
 });
 
 test('R-LE6: the payment entry is unchanged after its order is refunded (append-only)', async () => {

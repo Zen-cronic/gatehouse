@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerUser, buyTickets, setupPublishedEvent } from '../helpers/fixtures.mjs';
-import { refund, getOrder, joinWaitlist, waitlistMe, remaining, ordersFor, eventually, ledgerAll } from '../helpers/refunds.mjs';
+import { refund, getOrder, joinWaitlist, waitlistMe, remaining, ordersFor, eventually, ledgerAll, assertSummary } from '../helpers/refunds.mjs';
 
 test('a refunded free ticket promotes the first in line to a paid order with one ticket', async () => {
   const s = await setupPublishedEvent({ quantity: 1, price_cents: 0 });
@@ -39,5 +39,5 @@ test('a refunded free ticket promotes the first in line to a paid order with one
 
   const { items, summary } = await ledgerAll(s.owner.token, s.org.id);
   assert.equal(items.filter((e) => e.type === 'payment').length, 0, 'free orders write no payment entry');
-  assert.deepEqual(summary, { gross_cents: 0, refunded_cents: 0, net_cents: 0 });
+  assertSummary(summary, { gross_cents: 0, refunded_cents: 0, net_cents: 0 });
 });

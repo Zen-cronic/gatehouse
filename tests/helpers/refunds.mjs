@@ -164,3 +164,22 @@ export async function cast(ownerToken, orgId) {
   const otherOrg = await createOrg(otherOwner.token);
   return { staff, outsider, otherOwner, otherOrg };
 }
+
+// Ledger summary check that holds before and after Addendum B: the three
+// base keys must match exactly; `fees_cents` and `tax_cents` may be absent,
+// and when present are integers equal to the expected value (0 if the test
+// gives none). Any other key fails.
+const SUMMARY_BASE = ['gross_cents', 'refunded_cents', 'net_cents'];
+const SUMMARY_OPTIONAL = ['fees_cents', 'tax_cents'];
+export function assertSummary(actual, expected, message = 'ledger summary') {
+  assert.ok(actual && typeof actual === 'object', `${message}: summary is an object`);
+  for (const k of Object.keys(actual)) {
+    assert.ok(SUMMARY_BASE.includes(k) || SUMMARY_OPTIONAL.includes(k), `${message}: unexpected key ${k}`);
+  }
+  for (const k of SUMMARY_BASE) assert.equal(actual[k], expected[k], `${message}: ${k}`);
+  for (const k of SUMMARY_OPTIONAL) {
+    if (!(k in actual)) continue;
+    assert.ok(Number.isInteger(actual[k]), `${message}: ${k} is an integer`);
+    assert.equal(actual[k], expected[k] ?? 0, `${message}: ${k}`);
+  }
+}

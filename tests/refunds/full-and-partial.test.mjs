@@ -10,6 +10,7 @@ import {
   patchTicketType,
   ledgerAll,
   paidOrderSetup,
+  assertSummary,
 } from '../helpers/refunds.mjs';
 
 const ids = (tickets) => tickets.map((t) => t.id);
@@ -135,5 +136,5 @@ test('R-RF10 D32: refunding a free ticket still writes one refund entry, of 0', 
   const refunds = items.filter((e) => e.type === 'refund');
   assert.equal(refunds.length, 1);
   assert.equal(refunds[0].amount_cents, 0);
-  assert.deepEqual(summary, { gross_cents: 0, refunded_cents: 0, net_cents: 0 });
+  assertSummary(summary, { gross_cents: 0, refunded_cents: 0, net_cents: 0 });
 });
