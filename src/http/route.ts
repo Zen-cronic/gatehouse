@@ -29,6 +29,13 @@ import type { Schema } from './validate';
 // Stages 1 to 3 run before the request body is read. The handler gets its
 // validated input only after they pass, so a route cannot answer a 400 or a
 // 409 to a caller who should have had a 401, 404 or 403.
+//
+// The caller decides when a body arrives, and that can be long after the
+// headers. So when a request carries a body, stages 1 to 3 run a second time
+// once the whole body is in and before any of it is decoded: a token that
+// was logged out, a membership that was removed or a role that was lowered
+// in the meantime gets the same 401, 404 or 403, and the handler works with
+// what is true now, not with what was true when the headers arrived.
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
@@ -167,6 +174,17 @@ function readParams(req: FastifyRequest): Record<string, string> {
   return params;
 }
 
+/**
+ * True when the server had to wait for body bytes that the caller sends when
+ * it chooses. Fastify reads no body on GET and HEAD, and none when the
+ * headers announce none.
+ */
+function waitedForBody(req: FastifyRequest): boolean {
+  if (req.method === 'GET' || req.method === 'HEAD') return false;
+  const length = req.headers['content-length'];
+  return req.headers['transfer-encoding'] !== undefined || (length !== undefined && length !== '0');
+}
+
 function decodeJsonBody(req: FastifyRequest): unknown {
   const contentType = req.headers['content-type'];
   if (typeof contentType !== 'string' || !JSON_CONTENT_TYPE.test(contentType)) {
@@ -233,6 +251,23 @@ function define(app: FastifyInstance, kind: Kind, spec: CommonSpec<never, unknow
   const authorize = spec.authorize as ((ctx: unknown) => void | Promise<void>) | undefined;
   const handler = spec.handler as (ctx: unknown) => Promise<Reply>;
 
+  // Stages 1 to 3. Reads the database as it is at the moment of the call.
+  const runGate = async (req: FastifyRequest): Promise<Gate> => {
+    const user = kind === 'public' ? null : await authenticate(req);
+    const params = readParams(req);
+    const gate: Gate = { params, user, res: undefined };
+    if (kind === 'org' && user) {
+      const membership = await loadMembership(params.orgId as string, user.id);
+      gate.org = membership.org;
+      gate.role = membership.role;
+    }
+    const gateCtx = { req, params, user, org: gate.org, role: gate.role };
+    if (load) gate.res = await load(gateCtx);
+    if (roles && (!gate.role || !roles.includes(gate.role))) throw forbidden();
+    if (authorize) await authorize({ ...gateCtx, res: gate.res });
+    return gate;
+  };
+
   app.route({
     method: spec.method,
     url: spec.path,
@@ -240,25 +275,16 @@ function define(app: FastifyInstance, kind: Kind, spec: CommonSpec<never, unknow
 
     // Stages 1 to 3, before the body is read.
     onRequest: async (req) => {
-      const user = kind === 'public' ? null : await authenticate(req);
-      const params = readParams(req);
-      const gate: Gate = { params, user, res: undefined };
-      if (kind === 'org' && user) {
-        const membership = await loadMembership(params.orgId as string, user.id);
-        gate.org = membership.org;
-        gate.role = membership.role;
-      }
-      const gateCtx = { req, params, user, org: gate.org, role: gate.role };
-      if (load) gate.res = await load(gateCtx);
-      if (roles && (!gate.role || !roles.includes(gate.role))) throw forbidden();
-      if (authorize) await authorize({ ...gateCtx, res: gate.res });
-      gates.set(req, gate);
+      gates.set(req, await runGate(req));
     },
 
     // Stages 4 and 5.
     handler: async (req, reply) => {
-      const gate = gates.get(req);
-      if (!gate) throw new Error('The request skipped the gate');
+      if (!gates.has(req)) throw new Error('The request skipped the gate');
+      // The body is in. If the caller could hold it back, check again now,
+      // before decoding any of it (see the note at the top of this file).
+      if (waitedForBody(req)) gates.set(req, await runGate(req));
+      const gate = gates.get(req) as Gate;
       const body = spec.body ? spec.body.parse(decodeJsonBody(req), '') : undefined;
       const file = spec.upload ? readUpload(req, spec.upload) : undefined;
       const idempotencyKey = spec.idempotencyKey ? readIdempotencyKey(req) : undefined;
