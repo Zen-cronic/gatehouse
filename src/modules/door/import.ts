@@ -6,7 +6,7 @@ import { isStorableText, v } from '../../http/validate';
 import { newTicketCode } from '../../shared/ids';
 import { reserveStock } from '../../shared/stock';
 // Exported by the orders module for this caller: the D29 release of lapsed holds.
-import { releaseLapsedHolds } from '../orders/holds';
+import { releaseLapsedHolds } from '../orders';
 import { CsvSyntaxError, parseCsv } from './csv';
 import { loadOrgEvent } from './load';
 
