@@ -1,10 +1,12 @@
 import { Pool, types } from 'pg';
 import type { PoolClient, QueryResult, QueryResultRow } from 'pg';
 import { getConfig } from '../config';
+import { parseInt8 } from './int8';
 
 // bigint columns (sequence numbers, money sums, counts) arrive as JavaScript
-// numbers. Every value this app stores is far below 2^53.
-types.setTypeParser(types.builtins.INT8, (value) => Number(value));
+// numbers. A value too large to be exact fails the query instead of being
+// rounded (see int8.ts).
+types.setTypeParser(types.builtins.INT8, parseInt8);
 
 let pool: Pool | undefined;
 
