@@ -1,0 +1,31 @@
+// Addendum B routes and fields against docs/openapi.yaml (needs OPENAPI_JSON, see
+// lib.mjs): promo codes, ticket transfers and, once the part is on main, reserved seats.
+import { api, reg, setup, buy, order, key, uniq, conforms as C, summary } from './lib.mjs';
+const { owner, org, event, ticketType } = await setup({ quantity: 20 }); const E = `/api/orgs/${org.id}/events/${event.id}`;
+const P = '/api/orgs/{orgId}/events/{eventId}/promo-codes';
+const pc = await api('POST', `${E}/promo-codes`, { token: owner.token, body: { code: 'early-10', discount_type: 'percent', discount_value: 10, max_redemptions: 5, ticket_type_ids: [ticketType.id], starts_at: '2026-01-01T00:00:00Z', ends_at: '2028-01-01T00:00:00Z' } }); C('promo create', 'POST', P, pc);
+C('promo taken', 'POST', P, await api('POST', `${E}/promo-codes`, { token: owner.token, body: { code: 'EARLY-10', discount_type: 'amount', discount_value: 1 } }));
+C('promo bad body', 'POST', P, await api('POST', `${E}/promo-codes`, { token: owner.token, body: { code: 'x' } }));
+C('promo list', 'GET', P, await api('GET', `${E}/promo-codes`, { token: owner.token }));
+C('promo patch', 'PATCH', `${P}/{promoId}`, await api('PATCH', `${E}/promo-codes/${pc.body.promo_code.id}`, { token: owner.token, body: { active: true, max_redemptions: 3 } }));
+C('promo patch other field', 'PATCH', `${P}/{promoId}`, await api('PATCH', `${E}/promo-codes/${pc.body.promo_code.id}`, { token: owner.token, body: { code: 'OTHER' } }));
+const b = await reg('Bea Buyer'); const r = await reg('Rae Recipient');
+const o = await order(b.token, event.id, [{ ticket_type_id: ticketType.id, quantity: 2 }], key(), { promo_code: 'early-10' }); C('order with a code', 'POST', '/api/events/{eventId}/orders', o);
+C('order with an unknown code', 'POST', '/api/events/{eventId}/orders', await order(b.token, event.id, [{ ticket_type_id: ticketType.id, quantity: 1 }], key(), { promo_code: 'nope-nope' }));
+C('order, code already used', 'POST', '/api/events/{eventId}/orders', await order(b.token, event.id, [{ ticket_type_id: ticketType.id, quantity: 1 }], key(), { promo_code: 'early-10' }));
+const g = await buy(b.token, event.id, ticketType.id, 2); const [t1, t2] = g.tickets;
+C('ticket read', 'GET', '/api/tickets/{ticketId}', await api('GET', `/api/tickets/${t1.id}`, { token: b.token }));
+C('ticket read by another user', 'GET', '/api/tickets/{ticketId}', await api('GET', `/api/tickets/${t1.id}`, { token: r.token }));
+C('transfer', 'POST', '/api/tickets/{ticketId}/transfer', await api('POST', `/api/tickets/${t1.id}/transfer`, { token: b.token, body: { to_email: r.email } }));
+C('transfer bad email', 'POST', '/api/tickets/{ticketId}/transfer', await api('POST', `/api/tickets/${t2.id}/transfer`, { token: b.token, body: { to_email: 'nope' } }));
+await api('POST', `${E}/check-in`, { token: owner.token, body: { code: t2.code } });
+C('transfer checked-in', 'POST', '/api/tickets/{ticketId}/transfer', await api('POST', `/api/tickets/${t2.id}/transfer`, { token: b.token, body: { to_email: r.email } }));
+C('order read after a transfer', 'GET', '/api/orders/{orderId}', await api('GET', `/api/orders/${g.order.id}`, { token: b.token }));
+C('me/orders after a transfer', 'GET', '/api/me/orders', await api('GET', '/api/me/orders', { token: b.token }));
+C('me/tickets of the new holder', 'GET', '/api/me/tickets', await api('GET', '/api/me/tickets', { token: r.token }));
+C('attendees', 'GET', '/api/orgs/{orgId}/events/{eventId}/attendees', await api('GET', `${E}/attendees`, { token: owner.token }));
+C('webhook with ticket.transferred', 'POST', '/api/orgs/{orgId}/webhooks', await api('POST', `/api/orgs/${org.id}/webhooks`, { token: owner.token, body: { url: `https://${uniq('h')}.invalid/x`, events: ['ticket.transferred'] } }));
+C('ledger', 'GET', '/api/orgs/{orgId}/ledger', await api('GET', `/api/orgs/${org.id}/ledger`, { token: owner.token }));
+C('public event', 'GET', '/api/events/{eventId}', await api('GET', `/api/events/${event.id}`));
+const sm = await api('GET', `/api/events/${event.id}/ticket-types/${ticketType.id}/seats`); if (sm.status !== 404) C('seat map', 'GET', '/api/events/{eventId}/ticket-types/{ttId}/seats', sm); else console.log('seat map route not on this build yet');
+summary();
