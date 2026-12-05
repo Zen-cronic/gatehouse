@@ -1,0 +1,182 @@
+PASS   a    owner music seated create (duplicate label) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    owner music seated edit of seats -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    owner music attendees -> 200 (want 200), 0 foreign markers
+PASS   a    owner music attendees.csv -> 200 (want 200), 0 foreign markers
+PASS   a    owner music check-in (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    owner music event detail -> 200 (want 200), 0 foreign markers
+PASS   a    owner music CSV has the seat column and the seat
+PASS   a    owner sports seated create (duplicate label) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    owner sports seated edit of seats -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    owner sports attendees -> 200 (want 200), 0 foreign markers
+PASS   a    owner sports attendees.csv -> 200 (want 200), 0 foreign markers
+PASS   a    owner sports check-in (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    owner sports event detail -> 200 (want 200), 0 foreign markers
+PASS   a    owner sports CSV has the seat column and the seat
+PASS   a    owner none seated create (duplicate label) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    owner none seated edit of seats -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    owner none attendees -> 200 (want 200), 0 foreign markers
+PASS   a    owner none attendees.csv -> 200 (want 200), 0 foreign markers
+PASS   a    owner none check-in (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    owner none event detail -> 200 (want 200), 0 foreign markers
+PASS   a    owner none CSV has the seat column and the seat
+PASS   a    leadMusic music seated create (duplicate label) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadMusic music seated edit of seats -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadMusic music attendees -> 200 (want 200), 0 foreign markers
+PASS   a    leadMusic music attendees.csv -> 200 (want 200), 0 foreign markers
+PASS   a    leadMusic music check-in (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadMusic music event detail -> 200 (want 200), 0 foreign markers
+PASS   a    leadMusic music CSV has the seat column and the seat
+PASS   a    leadMusic sports seated create (duplicate label) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadMusic sports seated edit of seats -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadMusic sports attendees -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadMusic sports attendees.csv -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadMusic sports check-in (empty body) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadMusic sports event detail -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadMusic none seated create (duplicate label) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadMusic none seated edit of seats -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadMusic none attendees -> 200 (want 200), 0 foreign markers
+PASS   a    leadMusic none attendees.csv -> 200 (want 200), 0 foreign markers
+PASS   a    leadMusic none check-in (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadMusic none event detail -> 200 (want 200), 0 foreign markers
+PASS   a    leadMusic none CSV has the seat column and the seat
+PASS   a    memberMusic music seated create (duplicate label) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    memberMusic music seated edit of seats -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    memberMusic music attendees -> 200 (want 200), 0 foreign markers
+PASS   a    memberMusic music attendees.csv -> 200 (want 200), 0 foreign markers
+PASS   a    memberMusic music check-in (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    memberMusic music event detail -> 200 (want 200), 0 foreign markers
+PASS   a    memberMusic music CSV has the seat column and the seat
+PASS   a    memberMusic sports seated create (duplicate label) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    memberMusic sports seated edit of seats -> 404 not_found (want 404), 0 foreign markers
+PASS   a    memberMusic sports attendees -> 404 not_found (want 404), 0 foreign markers
+PASS   a    memberMusic sports attendees.csv -> 404 not_found (want 404), 0 foreign markers
+PASS   a    memberMusic sports check-in (empty body) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    memberMusic sports event detail -> 404 not_found (want 404), 0 foreign markers
+PASS   a    memberMusic none seated create (duplicate label) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    memberMusic none seated edit of seats -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    memberMusic none attendees -> 200 (want 200), 0 foreign markers
+PASS   a    memberMusic none attendees.csv -> 200 (want 200), 0 foreign markers
+PASS   a    memberMusic none check-in (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    memberMusic none event detail -> 200 (want 200), 0 foreign markers
+PASS   a    memberMusic none CSV has the seat column and the seat
+PASS   a    staffSports music seated create (duplicate label) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    staffSports music seated edit of seats -> 404 not_found (want 404), 0 foreign markers
+PASS   a    staffSports music attendees -> 404 not_found (want 404), 0 foreign markers
+PASS   a    staffSports music attendees.csv -> 404 not_found (want 404), 0 foreign markers
+PASS   a    staffSports music check-in (empty body) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    staffSports music event detail -> 404 not_found (want 404), 0 foreign markers
+PASS   a    staffSports sports seated create (duplicate label) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffSports sports seated edit of seats -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffSports sports attendees -> 200 (want 200), 0 foreign markers
+PASS   a    staffSports sports attendees.csv -> 200 (want 200), 0 foreign markers
+PASS   a    staffSports sports check-in (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffSports sports event detail -> 200 (want 200), 0 foreign markers
+PASS   a    staffSports sports CSV has the seat column and the seat
+PASS   a    staffSports none seated create (duplicate label) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffSports none seated edit of seats -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffSports none attendees -> 200 (want 200), 0 foreign markers
+PASS   a    staffSports none attendees.csv -> 200 (want 200), 0 foreign markers
+PASS   a    staffSports none check-in (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffSports none event detail -> 200 (want 200), 0 foreign markers
+PASS   a    staffSports none CSV has the seat column and the seat
+PASS   a    leadSports music seated create (duplicate label) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadSports music seated edit of seats -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadSports music attendees -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadSports music attendees.csv -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadSports music check-in (empty body) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadSports music event detail -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadSports sports seated create (duplicate label) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadSports sports seated edit of seats -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadSports sports attendees -> 200 (want 200), 0 foreign markers
+PASS   a    leadSports sports attendees.csv -> 200 (want 200), 0 foreign markers
+PASS   a    leadSports sports check-in (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadSports sports event detail -> 200 (want 200), 0 foreign markers
+PASS   a    leadSports sports CSV has the seat column and the seat
+PASS   a    leadSports none seated create (duplicate label) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadSports none seated edit of seats -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadSports none attendees -> 200 (want 200), 0 foreign markers
+PASS   a    leadSports none attendees.csv -> 200 (want 200), 0 foreign markers
+PASS   a    leadSports none check-in (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadSports none event detail -> 200 (want 200), 0 foreign markers
+PASS   a    leadSports none CSV has the seat column and the seat
+PASS   a    staffNoTeam music seated create (duplicate label) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffNoTeam music seated edit of seats -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffNoTeam music attendees -> 200 (want 200), 0 foreign markers
+PASS   a    staffNoTeam music attendees.csv -> 200 (want 200), 0 foreign markers
+PASS   a    staffNoTeam music check-in (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffNoTeam music event detail -> 200 (want 200), 0 foreign markers
+PASS   a    staffNoTeam music CSV has the seat column and the seat
+PASS   a    staffNoTeam sports seated create (duplicate label) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffNoTeam sports seated edit of seats -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffNoTeam sports attendees -> 200 (want 200), 0 foreign markers
+PASS   a    staffNoTeam sports attendees.csv -> 200 (want 200), 0 foreign markers
+PASS   a    staffNoTeam sports check-in (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffNoTeam sports event detail -> 200 (want 200), 0 foreign markers
+PASS   a    staffNoTeam sports CSV has the seat column and the seat
+PASS   a    staffNoTeam none seated create (duplicate label) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffNoTeam none seated edit of seats -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffNoTeam none attendees -> 200 (want 200), 0 foreign markers
+PASS   a    staffNoTeam none attendees.csv -> 200 (want 200), 0 foreign markers
+PASS   a    staffNoTeam none check-in (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffNoTeam none event detail -> 200 (want 200), 0 foreign markers
+PASS   a    staffNoTeam none CSV has the seat column and the seat
+PASS   a    formerLead music seated create (duplicate label) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    formerLead music seated edit of seats -> 404 not_found (want 404), 0 foreign markers
+PASS   a    formerLead music attendees -> 404 not_found (want 404), 0 foreign markers
+PASS   a    formerLead music attendees.csv -> 404 not_found (want 404), 0 foreign markers
+PASS   a    formerLead music check-in (empty body) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    formerLead music event detail -> 404 not_found (want 404), 0 foreign markers
+PASS   a    formerLead sports seated create (duplicate label) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    formerLead sports seated edit of seats -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    formerLead sports attendees -> 200 (want 200), 0 foreign markers
+PASS   a    formerLead sports attendees.csv -> 200 (want 200), 0 foreign markers
+PASS   a    formerLead sports check-in (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    formerLead sports event detail -> 200 (want 200), 0 foreign markers
+PASS   a    formerLead sports CSV has the seat column and the seat
+PASS   a    formerLead none seated create (duplicate label) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    formerLead none seated edit of seats -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    formerLead none attendees -> 200 (want 200), 0 foreign markers
+PASS   a    formerLead none attendees.csv -> 200 (want 200), 0 foreign markers
+PASS   a    formerLead none check-in (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    formerLead none event detail -> 200 (want 200), 0 foreign markers
+PASS   a    formerLead none CSV has the seat column and the seat
+PASS   a    ownerB music seated create (duplicate label) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB music seated edit of seats -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB music attendees -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB music attendees.csv -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB music check-in (empty body) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB music event detail -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB sports seated create (duplicate label) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB sports seated edit of seats -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB sports attendees -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB sports attendees.csv -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB sports check-in (empty body) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB sports event detail -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB none seated create (duplicate label) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB none seated edit of seats -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB none attendees -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB none attendees.csv -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB none check-in (empty body) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB none event detail -> 404 not_found (want 404), 0 foreign markers
+PASS   a    music public seat map: 3 seats, only label and status, 0 holder markers
+PASS   a    sports public seat map: 3 seats, only label and status, 0 holder markers
+PASS   a    none public seat map: 3 seats, only label and status, 0 holder markers
+PASS   a    b public seat map: 3 seats, only label and status, 0 holder markers
+PASS   c    B-only seat label in an A order: foreign 400 validation_error vs unknown 400 validation_error
+PASS   c    B seated type in an A seat order: foreign 400 validation_error vs unknown 400 validation_error
+PASS   c    B seated type in A event seat map path: foreign 404 not_found vs unknown 404 not_found
+PASS   c    B seated type edit in A path: foreign 404 not_found vs unknown 404 not_found
+PASS   d    seated type edit with seats -> 400 validation_error (want 400)
+PASS   d    seated type edit with quantity -> 400 validation_error (want 400)
+PASS   d    seated type edit with seated false -> 400 validation_error (want 400)
+PASS   d    seated type edit with remaining -> 400 validation_error (want 400)
+PASS   d    seated type edit with seat status -> 400 validation_error (want 400)
+PASS   d    seat order line with quantity with seats -> 400 validation_error (want 400)
+PASS   d    seat order line with status -> 400 validation_error (want 400)
+PASS   d    seat order line with price_paid_cents -> 400 validation_error (want 400)
+PASS   d    seats on an unseated type -> 400 validation_error (want 400)
+PASS   d    transfer body with seat -> 400 validation_error (want 400)
+PASS   d    seat map unchanged after the refused writes
+PASS   e    one seat, 20 buyers (mixed letter case): 10 of 10 rounds right
+
+combined seats (a, c, d, e): 180 pass, 0 fail, 0 info, 0 not run
