@@ -385,6 +385,73 @@ setEventCancelHandler(async (tx: Tx, event: EventRow) => { ... });
 | `worker.ts` | | The `webhook-delivery` loop: woken by `LISTEN` on `WEBHOOK_NOTIFY_CHANNEL`, by a timer for the next retry and by a 1 second poll. Claims due rows in one `FOR UPDATE SKIP LOCKED` statement that sets `locked_until`, sends outside any transaction (32 in flight, 4 per webhook), then records the attempt and the next state in one transaction guarded by the attempt count |
 | `secret-box.ts` | | AES-256-GCM for the stored secret, keyed by `deriveKey('webhook-secret-encryption')`, the webhook id as associated data |
 
+## Orders module
+
+`src/modules/orders/`: order creation, payment, cancel, expiry, waitlist promotion and the order and ticket reads. It registers the waitlist promoter (`setWaitlistPromoter`) and two background loops: `order-expiry` (every 200 ms) and `idempotency-key-purge` (every minute).
+
+| File | Holds |
+|---|---|
+| `index.ts` | the routes, the loops, and the exports listed below |
+| `checkout.ts` | `POST /api/events/{eventId}/orders`: body schema, line merging, the order of checks |
+| `place.ts` | `placeOrder`: reserve stock and write an order; shared by checkout and the promoter |
+| `payment.ts` | the mock cards, `payOrder`, `cancelOrder` |
+| `holds.ts` | `lockOrder`, `releaseLapsedHolds`, the expiry sweeper |
+| `promoter.ts` | `promoteWaitlist` |
+| `pricing.ts` | `priceOrder` |
+| `idempotency.ts` | `requestFingerprint`, `claimIdempotencyKey`, `storeIdempotentResponse` |
+| `state.ts` | `transitionOrder`, `insertOrder` |
+| `locks.ts` | `lockEvent`, `lockTicketTypes`, `salesOpen`, `readOrderLines` |
+| `tickets.ts`, `ledger.ts` | `issueTickets`, `recordPayment` |
+| `read.ts` | `loadVisibleOrder` and the three list queries |
+
+The refunds module imports from `src/modules/orders` (the folder's `index.ts` re-exports everything below). This is the one allowed import between modules: these functions must exist once.
+
+### One place each
+
+1. **Prices: `priceOrder(lines)` in `pricing.ts`.** Takes the order lines (`{ticketTypeId, quantity, unitPriceCents}`, one per ticket type) and returns `{lines, totalCents}`; each priced line has `unitPriceCents`, `lineTotalCents` and `unitPricesCents` (one entry per unit). At checkout the unit price is the ticket type's current price, and the result fills `order_items.unit_price_cents` and `orders.total_cents`. When tickets are issued it is run again over the stored lines and each ticket takes its `price_cents` from `unitPricesCents`; `issueTickets` refuses to continue if the result does not add up to the stored total. Nothing else computes a price, so the ticket prices of an order always add up to its payment entry. A refund amount is a sum of `tickets.price_cents`.
+2. **Idempotency: `requestFingerprint(route, normalisedBody)` in `idempotency.ts`.** A SHA-256 over the route (method and exact path with its ids) and the whole validated body after normalising (for orders: lines merged by ticket type and sorted; for refunds: ticket ids sorted). Object keys are sorted inside the function. The key itself is handled by two more functions, used as the first and last statements of the transaction that does the work:
+
+   ```ts
+   const claim = await claimIdempotencyKey(tx, { userId, operation: 'refund', key, fingerprint });
+   if (claim.kind === 'replay') return replay(claim.status, claim.body);   // the stored original response
+   // ... checks that answer 404 or 400 ...
+   if (claim.kind === 'conflict') throw conflict('idempotency_conflict', '...');
+   // ... the work ...
+   await storeIdempotentResponse(tx, { userId, operation: 'refund', key }, 201, body, refund.id);
+   ```
+
+   The key row is inserted in that transaction under the primary key `(user_id, operation, key)`. A request that fails rolls back and leaves no key. A second request with the same key waits on the insert until the first commits, then gets the stored response; if the first rolled back, the second does the work.
+3. **Order status: `transitionOrder(tx, {orderId, from, to, hold?, cardLast4?})` in `state.ts`.** The only statement that changes `orders.status`. Allowed: `pending` to `paid`, `cancelled` or `expired`; `paid` to `partially_refunded` or `refunded`; `partially_refunded` to `refunded`. Anything else throws. It returns the updated row, or `null` when the order is no longer in `from` (`transitionOrderOrConflict` turns that into 409 `invalid_order_state`). A change from `pending` must pass `hold: 'live'` (pay, cancel: refused once `expires_at` has passed), `hold: 'lapsed'` (expiry) or `hold: 'any'` (an event cancellation, which cancels every pending order). Orders are created only by `insertOrder`, as `pending` or, when free, `paid`.
+
+`src/shared/stock.ts` stays the only writer of `ticket_types.held` and `sold`.
+
+### Lock order
+
+Every transaction that changes orders or stock takes its row locks in this order (`locks.ts`, `holds.ts`):
+
+1. the idempotency key (`claimIdempotencyKey`)
+2. the event row, shared: `lockEvent(tx, eventId)` (`SELECT ... FOR SHARE`)
+3. ticket type rows in ascending id: `lockTicketTypes(tx, ids, eventId?)`
+4. the order row: `lockOrder(tx, orderId)`
+5. waitlist entries and tickets
+
+An order's ticket types are read first without a lock (`readOrderLines`; the lines never change) and locked before the order row. The shared event lock makes an order transaction and an event cancellation run one after the other, so a cancellation never misses an order that is being created or paid and no promotion slips in behind it. A cancel handler that follows the same order (event, ticket types ascending, then orders and tickets) cannot deadlock with checkout.
+
+### Holds and expiry
+
+`orders.expires_at` is the end of the hold. Past it the order is expired for every caller (D29):
+
+- `serializeOrder` shows it as `expired`.
+- Pay and cancel go through `transitionOrder` with `hold: 'live'`, compared with the database clock under the row lock; a lapsed order is expired and released in that same request, and the answer is 409.
+- `releaseLapsedHolds(tx, lockedTicketTypeIds)` expires the lapsed orders that hold the given ticket types and releases their stock. Call it after locking the ticket types and before reading `remaining` or calling `reserveStock`, wherever the answer must be right at that instant (checkout does; the waitlist join should). An order that also holds a ticket type the caller has not locked is skipped and reported in `unlockedTicketTypeIds`; checkout starts again with those locked.
+- The `order-expiry` loop expires what is left, each order in its own transaction.
+
+Released stock always goes through `releaseStock`, which calls `promoteWaitlist`: while units remain and sales are open, the first person waiting gets an order for one ticket at the current price (`source = 'waitlist'`; `pending` with a normal hold, or `paid` with its ticket when free), leaves the waitlist, and `waitlist.promoted` is queued, all in the releasing transaction.
+
+### Webhook events written here
+
+`order.paid` when an order is paid (including a free order at creation and a free promotion) and `waitlist.promoted` for each promotion, both with `data: {order}`, in the transaction of the change.
+
 ## Migrations
 
 Files are `migrations/NNNN_lower_case_name.sql`. Each runs once, in its own transaction, in number order, and is recorded in `schema_migrations`. A file whose number is lower than one already applied still runs, so the ranges below can land in any order. Never edit a migration that is on `main`; add a new one.
