@@ -94,6 +94,8 @@ function clientErrorHandler(err: Error & { code?: string }, socket: Socket): voi
   );
 }
 
+const NOT_FOUND: ErrorResponse = { status: 404, code: 'not_found', message: 'Not found' };
+
 // Longer than any URL the server reads: Node caps the request line and the
 // headers together at 16 KB.
 const MAX_PARAM_LENGTH = 65_536;
@@ -144,9 +146,13 @@ export function buildApp(): FastifyInstance {
     done(null, body);
   });
 
-  app.addHook('onRequest', async (_req, reply) => {
+  app.addHook('onRequest', async (req, reply) => {
     reply.header('Cache-Control', 'no-store');
     reply.header('X-Content-Type-Options', 'nosniff');
+    // Unknown path or wrong method (D5): answered here, before the body is
+    // read, so nothing about the body can change the answer.
+    if (req.is404) return sendError(reply, NOT_FOUND);
+    return undefined;
   });
 
   app.addHook('onResponse', async (req, reply) => {
@@ -163,11 +169,12 @@ export function buildApp(): FastifyInstance {
 
   // Unknown path or wrong method (D5).
   app.setNotFoundHandler((_req, reply) => {
-    void sendError(reply, { status: 404, code: 'not_found', message: 'Not found' });
+    void sendError(reply, NOT_FOUND);
   });
 
   app.setErrorHandler((err: FastifyError, req, reply) => {
-    const response = toErrorResponse(err);
+    // An unmatched request stays a 404 whatever else went wrong with it.
+    const response = req.is404 ? NOT_FOUND : toErrorResponse(err);
     if (response.status >= 500) {
       req.log.error({ method: req.method, route: routeLabel(req), error: describeError(err) }, 'unhandled error');
     }
