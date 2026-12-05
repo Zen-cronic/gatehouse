@@ -37,7 +37,8 @@ function whyNot() {
   const target = new URL(BASE_URL);
   const wanted = target.port || (target.protocol === 'https:' ? '443' : '80');
   if (!['localhost', '127.0.0.1', '[::1]'].includes(target.hostname) || port !== wanted) {
-    return `BASE_URL (${BASE_URL}) is not this checkout's compose stack (port ${port})`;
+    // The URL itself is not printed: it can carry credentials.
+    return "BASE_URL does not point at this checkout's compose stack";
   }
   return null;
 }
@@ -52,7 +53,9 @@ const reason = whyNot();
 test('an org with 1,700 owners: adding a member, demoting an owner and removing an owner answer as the rules say, never 500', { skip: reason ?? false, timeout: 90_000 }, async () => {
   const founder = await registerUser();
   const org = await createOrg(founder.token);
-  assert.match(org.id, UUID, 'an id from the API');
+  // Both ids go into SQL run as the database owner, so each must be a UUID and nothing else.
+  assert.match(org.id, UUID, 'the org id from the API is a UUID');
+  assert.match(founder.user.id, UUID, 'the user id from the API is a UUID');
 
   // 1,700 more owners. They never log in, so the password hash is a placeholder.
   sql(`WITH people AS (
