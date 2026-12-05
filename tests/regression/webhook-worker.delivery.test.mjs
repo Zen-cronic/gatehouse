@@ -1,7 +1,7 @@
 // Review findings on the delivery worker, each reproduced through the API.
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { uniq } from '../helpers/api.mjs';
+import { api, uniq } from '../helpers/api.mjs';
 import { buyTickets, createOrder, payOrder, registerUser, setupPublishedEvent } from '../helpers/fixtures.mjs';
 import { allDeliveries, delivery, deleteWebhook, mustRegister, sleep, startReceiver, waitUntil } from '../helpers/webhooks.mjs';
 
@@ -14,24 +14,39 @@ describe('webhook worker: review findings', { ...delivery, concurrency: true }, 
 
   after(() => rx?.close());
 
-  test('the deliveries list is in the order attempts started, even when a later one finishes first', async () => {
+  test('following the deliveries cursor returns every finished attempt once, even one that finished late', async () => {
     const ctx = await setupPublishedEvent();
-    const path = `/hooks/${uniq('order')}`;
+    const path = `/hooks/${uniq('late')}`;
     rx.on(path, (res, hit, n) => {
-      if (n === 1) setTimeout(() => res.writeHead(200).end(), 1500);
+      if (n === 1) setTimeout(() => res.writeHead(200).end(), 3000);
       else res.writeHead(200).end();
     });
     const hook = await mustRegister(ctx.owner.token, ctx.org.id, rx.url(path), ['order.paid']);
     const buyer = await registerUser();
     await buyTickets(buyer.token, ctx.event.id, ctx.ticketType.id, 1);
-    const [first] = await rx.waitFor(path, 1);
+    await rx.waitFor(path, 1);
     await buyTickets(buyer.token, ctx.event.id, ctx.ticketType.id, 1);
-    await rx.waitFor(path, 2);
-    const items = await waitUntil(async () => {
-      const list = await allDeliveries(ctx.owner.token, ctx.org.id, hook.webhook.id);
-      return list.length >= 2 && list.every((i) => i.status_code === 200) ? list : null;
-    }, 10_000, 'both attempts listed');
-    assert.equal(items[0].event_id, first.json.id, 'the attempt that started first is listed first');
+    await buyTickets(buyer.token, ctx.event.id, ctx.ticketType.id, 1);
+    const hits = await rx.waitFor(path, 3);
+    const list = (query) => api('GET', `/api/orgs/${ctx.org.id}/webhooks/${hook.webhook.id}/deliveries${query}`, { token: ctx.owner.token });
+    // The two later attempts have finished; the first is still held by the receiver.
+    await waitUntil(async () => ((await list('?limit=100')).body?.items?.length ?? 0) >= 2, 2000, 'two finished attempts');
+    const first = await list('?limit=1');
+    assert.equal(first.status, 200, first.text);
+    const seen = [...first.body.items];
+    let cursor = first.body.next_cursor;
+    await sleep(3500);
+    while (cursor) {
+      const page = await list(`?limit=1&cursor=${encodeURIComponent(cursor)}`);
+      assert.equal(page.status, 200, page.text);
+      seen.push(...page.body.items);
+      cursor = page.body.next_cursor;
+    }
+    const expected = hits.map((h) => h.json.id).sort();
+    assert.deepEqual(seen.map((i) => i.event_id).sort(), expected, 'every finished attempt, each once');
+    for (let k = 1; k < seen.length; k += 1) {
+      assert.ok(seen[k - 1].created_at <= seen[k].created_at, 'oldest first');
+    }
   });
 
   test('an HTTP 101 answer is recorded as status 101, not as no response', async () => {
