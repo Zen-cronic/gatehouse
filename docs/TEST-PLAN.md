@@ -79,9 +79,50 @@ Each scenario is a Node script that fires real HTTP requests at the same instant
 | S11 | Static: `gitleaks` on the history, `trivy` on the repo and on both images, `npm audit --omit=dev`, the container's user, the published ports | No secret; no fixable HIGH or CRITICAL; the API runs as a non-root user; only port 8080 is published |
 | S12 | Cost of bad input: every validator and parser given a 1 MB worst-case string | Each answers in under 100 ms |
 
+## Addendum A (teams)
+
+A change to the spec gets its own scenarios before its code is written, and the same runners as the base spec: the load agent on the probe stack, the security pass on its own stack, both code reviewers on every landing, and the acceptance judge on the spec with the addendum. They run as the team code lands and again at the freeze.
+
+Seed for these runs: the base seed plus a team tree in the seeded org (3 roots, 5 levels deep, about 40 teams), every event assigned to a team or to none, and 30 staff: leads and members at every level, some in several teams, some in none.
+
+### Performance
+
+| Id | Scenario | Load | Pass |
+|---|---|---|---|
+| P11 | Org event list, event detail, order list and attendee list as staff who are in teams | 50 clients, 60 s | p95 under 500 ms; no more than 25% slower than the same route as an owner |
+| P12 | Ledger with summary as a lead, on the org with 5,000 entries | same | p95 under 500 ms |
+| P13 | Order creation and payment while 20 lead webhooks and 5 owner webhooks are registered | same | p95 under 500 ms, only 2xx |
+| P14 | Team list and team member list, paged; team create, move and delete in a 40-team tree | same | p95 under 500 ms |
+
+### Correctness under load
+
+Each runs 10 rounds; one bad round fails it.
+
+| Id | Scenario | Pass |
+|---|---|---|
+| C14 | Last team: two leads remove one user from that user's last two teams at the same instant | The user is never left in no team by leads: at most one removal succeeds |
+| C15 | Tree: concurrent moves that would together make a cycle or pass level 5; a delete racing a child being created under the same team | The tree is valid afterwards: no cycle, no level 6, no child of a deleted team |
+| C16 | A lead refunds orders of an event they lead while an owner removes them from the team | Every refund that answered 201 began before the removal answered; none after; the ledger balances |
+| C17 | An owner moves events between teams while leads read the ledger and the order list | Each response is one moment in time: `summary` equals the entries of exactly the events that lead led at that moment |
+| C18 | Ledger balance per lead: 60 s of buying and refunding across teams from 30 clients | For each lead, gross and refunded equal the payments and refunds of the events they lead; the owner's totals equal the sum over all events |
+| C19 | Webhook scope: events fire while a lead is removed from and added back to their team | A lead's webhook receives no event that fired while they did not lead it, and misses none that fired while they did |
+| C20 | First team: a lead and an owner add the same user to two teams at once; the same user added to one team 20 times at once | One 201 and the rest 409 `already_member`; a lead never succeeds in giving a user their first team |
+
+### Security
+
+| Id | Check | Pass |
+|---|---|---|
+| S13 | Team authorization matrix: every route that takes an event, an order, the ledger, a webhook or a team, called as owner, owner in a team, lead at each level, member, staff in no team, a member of a sibling team, a member of the parent team, and another org's owner | Each cell matches the addendum: nothing sideways or upward; 404 and not 403 for what the caller cannot see |
+| S14 | Object references: team ids, `team_id` and `parent_team_id` of another org, and of a team outside the caller's subtree, in every path and body that takes one | 404 or 403 as the addendum says; nothing changes |
+| S15 | Mass assignment on the team routes and on `team_id`: `org_id`, `id`, `created_at`, roles other than `lead` and `member` | 400; nothing changes |
+| S16 | Ways to gain access: a lead adds themselves or another user to a team outside their subtree; a lead gives a user their first team or takes their last; a member makes themselves a lead; staff create an event in a team they do not cover, or move an event to reach it; an owner is demoted while in a team; a removed org member's team rows | None succeeds; rights change from the moment the membership changes |
+| S17 | Cost of bad input: a chain of moves at the depth limit, a 40-team tree walked by every request, names of 1 MB, ids that are not ids | A 4xx in under 100 ms; never a 5xx |
+| S18 | A lead's webhooks: events of events they do not lead, of other leads and of other orgs; another lead's webhook id on delete and on the deliveries list; the secret shown once | Nothing received or shown that is not theirs |
+
 ## Hand-in criteria
 
 - P1 to P8 pass on the seeded org; P9 and P10 pass or are listed in the README's known limitations with numbers.
 - C1 to C13 pass 10 rounds in a row.
 - S1 to S12 pass, with no confirmed critical or high finding open, and every medium fixed or listed.
+- P11 to P14 pass; C14 to C20 pass 10 rounds in a row; S13 to S18 pass.
 - Both black-box runs (Claude and Codex) and both code reviewers have run on the final commit's code.
