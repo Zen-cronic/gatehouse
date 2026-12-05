@@ -14,6 +14,10 @@ import { eventPath, setupDoor } from '../helpers/door.mjs';
 const ROUNDS = 20;
 const CHUNK = 256 * 1024;
 const target = new URL(BASE_URL);
+// The requests below carry a bearer token over a plain TCP socket, so they
+// only ever go to a local http stack.
+const LOCAL = target.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(target.hostname);
+const skip = LOCAL ? false : `runs only against a local http BASE_URL, not ${target.protocol}//${target.hostname}`;
 
 function multipart(size) {
   const boundary = `----over${Date.now()}`;
@@ -24,7 +28,7 @@ function multipart(size) {
 
 // Sends the whole body over a raw socket and reads the answer. Resolves with
 // what the client saw: the status, the parsed body, and any socket error.
-function send(method, path, token, { body, contentType }, { chunked = false, extra = 0 } = {}) {
+function send(method, path, token, { body, contentType }, { chunked = false, extra = 0, close = false, chunk = CHUNK } = {}) {
   return new Promise((resolve) => {
     const socket = net.connect(Number(target.port || 80), target.hostname);
     let raw = Buffer.alloc(0);
@@ -51,11 +55,12 @@ function send(method, path, token, { body, contentType }, { chunked = false, ext
       `Authorization: Bearer ${token}`,
       `Content-Type: ${contentType}`,
       chunked ? 'Transfer-Encoding: chunked' : `Content-Length: ${body.length + extra}`,
+      ...(close ? ['Connection: close'] : []),
     ];
     const pieces = [Buffer.from(`${headers.join('\r\n')}\r\n\r\n`)];
     const all = extra > 0 ? Buffer.concat([body, Buffer.alloc(extra, 0x61)]) : body;
-    for (let off = 0; off < all.length; off += CHUNK) {
-      const piece = all.subarray(off, off + CHUNK);
+    for (let off = 0; off < all.length; off += chunk) {
+      const piece = all.subarray(off, off + chunk);
       pieces.push(chunked ? Buffer.concat([Buffer.from(`${piece.length.toString(16)}\r\n`), piece, Buffer.from('\r\n')]) : piece);
     }
     if (chunked) pieces.push(Buffer.from('0\r\n\r\n'));
@@ -88,10 +93,10 @@ function send(method, path, token, { body, contentType }, { chunked = false, ext
 
 let ctx;
 before(async () => {
-  ctx = await setupDoor();
+  if (!skip) ctx = await setupDoor();
 });
 
-test('an oversized upload or JSON body is answered 413 to a client still sending it, 20 rounds under load', async () => {
+test('an oversized upload or JSON body is answered 413 to a client still sending it, 20 rounds under load', { skip }, async () => {
   const cover = `${eventPath(ctx.org.id, ctx.event.id)}/cover`;
   const csv = `${eventPath(ctx.org.id, ctx.event.id)}/attendees/import`;
   const event = eventPath(ctx.org.id, ctx.event.id);
@@ -121,11 +126,26 @@ test('an oversized upload or JSON body is answered 413 to a client still sending
   assert.deepEqual(failures, [], `${failures.length} of ${ROUNDS * 6} oversized requests did not get a readable 413`);
 });
 
-test('a client that keeps sending after the 413 is cut off: at most 16 MiB more is read', async () => {
+test('a client that keeps sending after the 413 is cut off: at most 16 MiB more is read', { skip }, async () => {
   const cover = `${eventPath(ctx.org.id, ctx.event.id)}/cover`;
   const r = await send('PUT', cover, ctx.owner.token, multipart(6_000_000), { extra: 40 * 1024 * 1024 });
   assert.equal(r.status, 413, `status ${r.status}, error ${r.error}`);
   assert.equal(r.body?.error?.code, 'payload_too_large');
   assert.ok(r.closed, 'the server closed the connection');
   assert.ok(r.written < 30 * 1024 * 1024, `the server read ${r.written} bytes before closing`);
+});
+
+test('a client that sent Connection: close reads the 413 while it sends a body just over the limit slowly', { skip }, async () => {
+  const event = eventPath(ctx.org.id, ctx.event.id);
+  const json = Buffer.from(JSON.stringify({ title: 'x'.repeat(1_048_577 - 12) }));
+  assert.equal(json.length, 1_048_577);
+  const failures = [];
+  for (let round = 1; round <= 5; round += 1) {
+    const r = await send('PATCH', event, ctx.owner.token, { body: json, contentType: 'application/json' }, { close: true, chunk: 16 * 1024 });
+    if (r.error || !r.complete || r.status !== 413 || r.body?.error?.code !== 'payload_too_large') {
+      failures.push(`round ${round}: status ${r.status} code ${r.body?.error?.code} error ${r.error}, connection closed after ${r.written} bytes written`);
+    }
+    assert.ok(r.closed, 'the server closes the connection the client asked to close');
+  }
+  assert.deepEqual(failures, []);
 });
