@@ -2,9 +2,11 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { uniq } from '../helpers/api.mjs';
-import { buyTickets, registerUser } from '../helpers/fixtures.mjs';
-import { cancelEvent, checkIn } from '../helpers/refunds.mjs';
-import { EVENT_TYPES, assertEnvelope, assertSigned, delivery, mustRegister, sleep, startReceiver } from '../helpers/webhooks.mjs';
+import { buyTickets, createTicketType, registerUser } from '../helpers/fixtures.mjs';
+import { cancelEvent, checkIn, joinWaitlist, myOrders, waitlistMe } from '../helpers/refunds.mjs';
+import {
+  EVENT_TYPES, assertEnvelope, assertSigned, delivery, mustRegister, sleep, startReceiver, waitUntil,
+} from '../helpers/webhooks.mjs';
 import { EVENT_KEYS, brief, keyOf, mustRefund, paid, teamWorld } from '../helpers/team-money.mjs';
 
 const GRACE_MS = 2500;
@@ -96,4 +98,35 @@ test("cross-tenant: nothing reaches the second org's webhook, which still gets i
   await sleep(GRACE_MS);
   assert.deepEqual(rx.at(path.other).map((h) => [h.json.type, h.json.data.order.id]), [['order.paid', own.order.id]]);
   assert.ok(!rx.at(path.owner).some((h) => h.json.data.order?.id === own.order.id), 'the other org event did not reach this org');
+});
+
+// Runs after the tests above, so its extra deliveries do not change their sets.
+test('A11 rule 9: a waitlist promotion on a Music event reaches the Music lead and the owner, not the Ottawa lead', delivery, async () => {
+  const promoted = (p) => rx.at(p).filter((h) => h.json.type === 'waitlist.promoted');
+  const { event } = w.events.music;
+  const tt = await createTicketType(w.owner.token, w.org.id, event.id, { name: 'Front Row', quantity: 1, price_cents: 1900 });
+  const holder = await registerUser();
+  const sold = await buyTickets(holder.token, event.id, tt.id, 1);
+
+  // A member of another team joins as a buyer (rule 9).
+  const fan = w.users.memberSports;
+  const joined = await joinWaitlist(fan.token, event.id, tt.id);
+  assert.equal(joined.status, 201, brief(joined));
+  const me = await waitlistMe(fan.token, event.id, tt.id);
+  assert.equal(me.status, 200, brief(me));
+  assert.equal(me.body.position, 1, brief(me));
+
+  await mustRefund(w.owner.token, w, sold.order, [sold.tickets[0].id]);
+  const order = await waitUntil(async () => (await myOrders(fan.token)).find((o) => o.event_id === event.id && o.status === 'pending'), 15000, 'the promoted order');
+  assert.equal(order.items[0].ticket_type_id, tt.id);
+
+  await waitUntil(() => promoted(path.owner).length >= 1 && promoted(path.leadMusic).length >= 1, 15000, 'waitlist.promoted');
+  await sleep(GRACE_MS);
+  for (const who of ['owner', 'leadMusic']) {
+    const hits = promoted(path[who]);
+    assert.equal(hits.length, 1, `one waitlist.promoted for ${who}`);
+    assert.equal(hits[0].json.data.order.id, order.id);
+    assertEnvelope(hits[0], 'waitlist.promoted');
+  }
+  assert.equal(promoted(path.leadOttawaMemberMusic).length, 0, 'none for the Ottawa lead');
 });

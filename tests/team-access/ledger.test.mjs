@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { expectError } from '../helpers/api.mjs';
 import {
   EVENT_KEYS, LEADS, NON_LEADS, brief, entryKey, getLedger, leadOfEmptyTeam, ledgerPages, money, mustRefund,
-  mustRemoveFromTeam, paid, assertSummary, summaryOf, teamWorld,
+  mustAddTeamMember, mustRemoveFromTeam, paid, assertSummary, summaryOf, teamWorld,
 } from '../helpers/team-money.mjs';
 
 const ZERO = { gross_cents: 0, refunded_cents: 0, net_cents: 0 };
@@ -154,3 +154,20 @@ describe('a lead removed from their team (A9, A12)', () => {
   });
 });
 
+describe('overlapping lead roles', () => {
+  test('A9: the Music lead also made lead of Jazz sees each Jazz entry once and the same totals', async () => {
+    const v = await teamWorld({ tickets: 2 });
+    const lead = v.users.leadMusic;
+    await mustRefund(v.owner.token, v, v.events.jazz.order, [v.events.jazz.tickets[0].id]);
+    const before = await ledgerPages(lead.token, v.org.id);
+    await mustAddTeamMember(v.owner.token, v.org.id, v.teams.jazz.id, lead.id, 'lead');
+    const after = await ledgerPages(lead.token, v.org.id);
+    assert.equal(new Set(after.items.map((e) => e.id)).size, after.items.length, 'no entry repeats');
+    assert.deepEqual(after.items.map((e) => e.id).sort(), before.items.map((e) => e.id).sort(), 'the same entries');
+    const jazzOrder = v.events.jazz.order.id;
+    assert.equal(after.items.filter((e) => e.order_id === jazzOrder && e.type === 'payment').length, 1, 'the Jazz payment once');
+    assert.equal(after.items.filter((e) => e.order_id === jazzOrder && e.type === 'refund').length, 1, 'the Jazz refund once');
+    assertSummary(after.summaries.at(-1), before.summaries.at(-1), 'the same totals');
+    assertSummary(after.summaries.at(-1), summaryOf(after.items), 'the summary adds up the entries');
+  });
+});

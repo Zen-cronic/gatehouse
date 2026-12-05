@@ -2,7 +2,7 @@
 import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { api, expectError } from '../helpers/api.mjs';
-import { brief, getLedger, mustRefund, paid, refund, teamWorld } from '../helpers/team-money.mjs';
+import { brief, getLedger, mustMoveEvent, mustRefund, paid, refund, teamWorld } from '../helpers/team-money.mjs';
 
 let w;
 
@@ -160,5 +160,19 @@ describe('idempotency of a lead refund (D26)', () => {
     const res = await refund(token('leadMusic'), w.org.id, led.order.id, [led.tickets[0].id], { key });
     assert.equal(res.status, 201, `the key is still free: ${brief(res)}`);
     await expectUntouched(seen);
+  });
+  test('D26 rule 8: a replay after the lead loses sight of the event is 404, and the refund stays single', async () => {
+    const v = await teamWorld({ tickets: 2 });
+    const lead = v.users.leadMusic;
+    const { order, tickets } = v.events.music;
+    const key = `lead-refund-moved-${order.id}`;
+    const first = await refund(lead.token, v.org.id, order.id, [tickets[0].id], { key });
+    assert.equal(first.status, 201, brief(first));
+    await mustMoveEvent(v.owner.token, v.org.id, v.events.music.event.id, v.teams.ottawa.id);
+    const again = await refund(lead.token, v.org.id, order.id, [tickets[0].id], { key });
+    expectError(again, 404, 'not_found');
+    const ledger = await getLedger(v.owner.token, v.org.id, 'limit=100');
+    assert.equal(ledger.status, 200, brief(ledger));
+    assert.equal(ledger.body.items.filter((e) => e.order_id === order.id && e.type === 'refund').length, 1, 'exactly one refund entry');
   });
 });

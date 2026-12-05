@@ -4,7 +4,9 @@ Spec: `SPEC.md` "Addendum A: Teams" (rules 2 to 9, "Leads"), read with `DECISION
 
 Origin: SPEC (the addendum's words), DECISION (pinned by a `DECISIONS.md` id), DERIVED (a usual hidden check).
 
-Status: `failing` until the team routes land (every file fails in setup with 404 on `POST /api/orgs/{orgId}/teams`). Delivery files skip unless `WEBHOOK_TEST_HOST` is set.
+Status: the non-delivery files pass against the running API (2026-12-05). Delivery files skip unless `WEBHOOK_TEST_HOST` is set.
+
+Updated 2026-12-05: ledger summaries are checked with `assertSummary` (`tests/helpers/team-money.mjs`): `gross_cents`, `refunded_cents` and `net_cents` exactly; `fees_cents` and `tax_cents` (Addendum B) may be absent, else the integer 0; no other key. Four audit gaps added (marked below). No test here pins the D31 order changed at 14:05.
 
 ## Org orders and order detail
 
@@ -30,6 +32,7 @@ Status: `failing` until the team routes land (every file fails in setup with 404
 | Rule 3: staff in no team are 403, as before | SPEC | refunds: "rule 3: staff in no team get 403 ..." |
 | A refused refund changes neither the order nor its tickets | DERIVED | every `refused(...)` case checks the order as the owner sees it |
 | Check order: 404 before 400, 403 before 400 for a lead | D1 | refunds: "D1: ..." (3 tests) |
+| A replay of a lead refund after the event moves to a team the lead does not cover is 404, and there is still one refund entry (audit gap) | D26, SPEC rule 8 | refunds: "D26 rule 8: a replay after the lead loses sight ..." |
 | Idempotency on a lead refund: replay returns the same refund and writes one entry; other tickets with the same key is 409 `idempotency_conflict`; a 403 does not use up the key | D26 | refunds: "D26: ..." (3 tests) |
 
 ## Ledger
@@ -43,6 +46,7 @@ Status: `failing` until the team routes land (every file fails in setup with 404
 | A lead of a team with no events: 200, no entries, zero summary | DECISION A9 | ledger: "A9: a lead of a team with no events ..." |
 | The lead ledger paginates over its own entries, the lead summary on every page, oldest first | DERIVED, D7 | ledger: "A9 D7: ..." (2 tests) |
 | A cursor from the owner's ledger leaks nothing on a lead's ledger (400, or a page with only the lead's entries) | DERIVED, D7 | ledger: "D7: a cursor from the owner ledger ..." |
+| Overlapping lead roles: the Music lead also made lead of Jazz sees each Jazz entry once and the same totals (audit gap) | SPEC "subtree", A9 | ledger: "A9: the Music lead also made lead of Jazz ..." |
 | Staff who lead nothing get 403 | DECISION A9 | ledger: "A9: <user>, who leads nothing, gets 403" |
 | A lead removed from their team gets 403 (also one still a member of another team) | DECISION A9 | ledger: "A9: the lead of Music removed ...", "A9: the lead of Ottawa removed ..." |
 
@@ -65,10 +69,17 @@ Status: `failing` until the team routes land (every file fails in setup with 404
 | Toronto lead gets the whole Toronto subtree | SPEC | lead-webhooks.delivery: "A11: the Toronto lead webhook ..." |
 | A lead who covers but does not lead an event receives nothing for it | SPEC | lead-webhooks.delivery: "A11: a lead of Ottawa who is a member of Music ..." |
 | Cancellation refunds reach the lead of the cancelled event (D33) | SPEC, D33 | the expected sets in lead-webhooks.delivery |
+| A member of another team joins a sold-out Music event's waitlist as a buyer (201, position 1) and is promoted on release; one `waitlist.promoted` reaches the Music lead and the owner, none the Ottawa lead (audit gap) | SPEC rule 9, A11 | lead-webhooks.delivery: "A11 rule 9: a waitlist promotion ..." |
 | Nothing reaches the second org's webhook | SPEC | lead-webhooks.delivery: "cross-tenant: ..." |
 | "...which receive nothing until they lead events again": nothing while removed, new events after being made lead again, nothing sent late | SPEC, A12 | tests/team-access/lead-membership.delivery.test.mjs: "A12: removed from the team ..." |
 | A lead demoted to member receives nothing | SPEC | lead-membership.delivery: "A12: demoted to member ..." |
 | "...when the event fires": an event moved away stops reaching the old lead and still reaches the Toronto lead | SPEC | lead-membership.delivery: "A11: an event moved from Jazz to Sports ..." |
+
+## One identity in two orgs
+
+| Statement | Origin | Test |
+|---|---|---|
+| A lead in org A who is staff in no team in org B sees B's team-owned event (rule 3), gets 403 on B's ledger and webhooks, keeps A's ledger and A's limits (audit gap) | SPEC rules 3, 4, 5 | tests/team-access/two-orgs.test.mjs (4 tests) |
 
 ## Changes mid-way
 
@@ -80,7 +91,7 @@ Status: `failing` until the team routes land (every file fails in setup with 404
 
 ## Not tested, and why
 
-- `waitlist.promoted` for a lead's webhook: it needs a sold-out ticket type and a released unit on each team event; the routing rule is the same as for the four types tested, so it is left out to keep the delivery files short.
+- `waitlist.promoted` is tested on the Music event only, not on every team event.
 - Concurrency (a lead refunding while being removed, A19): the addendum defines no outcome for the race beyond the final state, so there is nothing exact to assert.
 - The webhook `scope` field and `created_by` (A11, stored data): not part of any response shape in `DECISIONS.md`, so nothing is asserted about them.
 - A lead's webhook created while a lead, then the lead's team is deleted: deleting a team needs it empty of events (409 `team_not_empty`), which the team-route writer covers.
