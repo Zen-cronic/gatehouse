@@ -106,6 +106,10 @@ export interface NewOrder {
  * Inserts an order and its lines. The only way an order row comes into
  * being. The stock for the lines must already be reserved in this
  * transaction.
+ *
+ * `expires_at` is kept in whole seconds, so the end of the hold is rounded
+ * up: a hold lasts at least `holdSeconds` and less than one second more,
+ * never less than what was configured.
  */
 export async function insertOrder(tx: Tx, order: NewOrder): Promise<OrderWithItemsRow> {
   if (order.status === 'paid' && order.totalCents !== 0) {
@@ -115,7 +119,9 @@ export async function insertOrder(tx: Tx, order: NewOrder): Promise<OrderWithIte
   const row = await tx.one<OrderRow>(
     `INSERT INTO orders (user_id, event_id, org_id, status, total_cents, expires_at, source, paid_at)
      VALUES ($1, $2, $3, $4, $5,
-             CASE WHEN $6 THEN statement_timestamp() + make_interval(secs => $7) ELSE NULL END,
+             CASE WHEN $6
+                  THEN to_timestamp(ceil(extract(epoch FROM statement_timestamp()) + $7::numeric))
+                  ELSE NULL END,
              $8,
              CASE WHEN $6 THEN NULL ELSE statement_timestamp() END)
      RETURNING ${ORDER_COLUMNS}`,
