@@ -161,3 +161,24 @@ test('D7: a cursor from another route is 400 validation_error', async () => {
   const cross = await get(w.owner.token, `/api/orgs/${w.org.id}/orders?cursor=${encodeURIComponent(page.body.next_cursor)}`);
   expectError(cross, 400, 'validation_error');
 });
+
+test('a CSV-imported attendee with a registered email shows in that user\'s /api/me/tickets and no one else\'s', async () => {
+  const w = await shop({ quantity: 10 });
+  const guest = await registerUser();
+  const csv = `email,name,ticket_type\n${guest.email},Marisol Achterberg,${w.ticketType.name}\n`;
+  const form = new FormData();
+  form.append('file', new Blob([csv], { type: 'text/csv' }), 'attendees.csv');
+  const imp = await api('POST', `/api/orgs/${w.org.id}/events/${w.event.id}/attendees/import`, { token: w.owner.token, form });
+  assert.equal(imp.status, 200, imp.text);
+  assert.equal(imp.body.imported, 1);
+  const mine = await get(guest.token, '/api/me/tickets');
+  assert.equal(mine.status, 200, mine.text);
+  assert.equal(mine.body.items.length, 1);
+  assert.equal(mine.body.items[0].holder_email, guest.email.toLowerCase());
+  assert.equal(mine.body.items[0].event_id, w.event.id);
+  for (const other of [w.buyer, w.owner]) {
+    const res = await get(other.token, '/api/me/tickets');
+    assert.equal(res.status, 200, res.text);
+    assert.equal(res.body.items.length, 0);
+  }
+});

@@ -40,6 +40,7 @@ Origin is `SPEC` (the spec says it), `D<n>` (a binding call in `DECISIONS.md`), 
 | R22 | Same key, different body: 409 `idempotency_conflict`; another event counts as different | SPEC, D26 | idempotency.test.mjs: "the same key with a different body ...", "D26: the same key on another event ..." | failing |
 | R23 | A failed request does not use up its key (400 and 409 cases) | SPEC, D26 | idempotency.test.mjs: "a failed request does not use up its key", "a sold_out request does not use up its key ..." | failing |
 | R24 | Keys are per user | SPEC | idempotency.test.mjs: "two users may use the same key" | failing |
+| R25.a | One key, different bodies at the same instant: one 201, one 409 `idempotency_conflict`, only the winner's quantity held (10 rounds) | SPEC | concurrency-idempotency.test.mjs: "one key, different bodies at the same instant ..." | failing |
 | R25 | Concurrent requests with one key make exactly one order, and every one of them returns 201 with the same full body | SPEC, D26 | concurrency-idempotency.test.mjs: both tests | failing |
 
 ## Payment
@@ -72,6 +73,7 @@ Origin is `SPEC` (the spec says it), `D<n>` (a binding call in `DECISIONS.md`), 
 | R50 | Pay or cancel after `expires_at`: 409 `invalid_order_state`, even with the declined card | SPEC, D29 | hold.expiry.test.mjs: the three "D29: ... after expires_at ..." tests | skipped (gated) |
 | R51 | An unpaid order past `expires_at` becomes `expired` | SPEC | hold.expiry.test.mjs: "an unpaid order past expires_at becomes expired" | skipped (gated) |
 | R52 | `remaining` recovers at once and the stock can be ordered | SPEC, D29 | hold.expiry.test.mjs: "D29: remaining recovers ...", "D29: expired stock can be ordered ..." | skipped (gated) |
+| R52.a | Pay and cancel sent within 100 ms after the server's `expires_at`: both 409 `invalid_order_state`, no payment entry, stock back (no reliance on a sweep) | SPEC, D29 | hold.expiry.test.mjs: "D29: pay and cancel within 100 ms after expires_at ..." | skipped (gated) |
 | R53 | A paid order does not expire | DERIVED | hold.expiry.test.mjs: "a paid order does not expire ..." | skipped (gated) |
 
 ## Reading
@@ -82,6 +84,7 @@ Origin is `SPEC` (the spec says it), `D<n>` (a binding call in `DECISIONS.md`), 
 | R61 | Owner and staff of the event's org read it, codes included | SPEC, D30 | read.test.mjs: "D30: owner and staff ..." | failing |
 | R62 | `/api/me/orders`: only the caller's orders, oldest first, paginated | SPEC | read.test.mjs: "GET /api/me/orders lists only ...", "... pages with limit and cursor" | failing |
 | R63 | `/api/me/tickets`: tickets held by the caller; none while pending | SPEC, D24 | read.test.mjs: the two "GET /api/me/tickets" tests | failing |
+| R63.a | A CSV-imported attendee with a registered user's email is in that user's `/api/me/tickets` and no one else's | SPEC | read.test.mjs: "a CSV-imported attendee with a registered email ..." | failing |
 | R64 | `/api/orgs/{id}/orders`: every buyer's orders for the org, oldest first, no other org's | SPEC | read.test.mjs: "owner and staff list the org orders ...", "the org order list leaves out ..." | failing |
 | R65 | Pagination: `limit` paging, over 100 is 100, bad limit or foreign cursor is 400 | SPEC, D7, D8 | read.test.mjs: the "D7:" and "D8:" tests | failing |
 
