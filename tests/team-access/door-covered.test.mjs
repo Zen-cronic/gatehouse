@@ -9,6 +9,13 @@ import {
 import { setupTeamOrg } from '../helpers/teams.mjs';
 import { expectCode, expectStatus, readEvent } from '../helpers/team-access.mjs';
 
+// The export header: the original six columns, or the same with `seat` after
+// `ticket_type` (the second addendum). Rows are read by column name.
+const EXPORT_HEADERS = [
+  'ticket_id,email,name,ticket_type,status,checked_in_at',
+  'ticket_id,email,name,ticket_type,seat,status,checked_in_at',
+];
+
 // [user, event they cover, index of the bought ticket they scan, why].
 const COVERED = [
   ['memberMusic', 'music', 0, 'rule 6: a member at their own team\'s event'],
@@ -63,7 +70,7 @@ describe('team access: door routes for an event the caller covers', () => {
       const { res, header, records } = await exportCsv(fx.users[userKey].token, fx.org.id, target.event.id);
       expectStatus(res, 200, 'export');
       assert.ok(String(res.headers.get('content-type')).startsWith('text/csv'), 'served as text/csv');
-      assert.ok(header.join(',') === 'ticket_id,email,name,ticket_type,status,checked_in_at', 'the header row');
+      assert.ok(EXPORT_HEADERS.includes(header.join(',')), 'the header row is one of the two the spec allows');
       const ids = new Set(records.map((r) => r.ticket_id));
       assert.ok(target.tickets.every((t) => ids.has(t.id)), 'every bought ticket is in the file');
     });
