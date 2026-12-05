@@ -1,0 +1,178 @@
+// CSV export: columns, every ticket in every status, quoting, formula-safe cells.
+import { before, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { uniq } from '../helpers/api.mjs';
+import { buyTickets, createTicketType, registerUser } from '../helpers/fixtures.mjs';
+import {
+  HEADER, TS, allAttendees, cancelEvent, checkIn, exportCsv, guestRow, importCsv, refundTickets, setupDoor, toCsv,
+} from '../helpers/door.mjs';
+
+const COLUMNS = ['ticket_id', 'email', 'name', 'ticket_type', 'status', 'checked_in_at'];
+
+describe('CSV export', () => {
+  let ctx;
+  let buyer;
+  let bought;
+  let door;
+  let out;
+  const guest = guestRow('Ines Vandermeer');
+
+  before(async () => {
+    ctx = await setupDoor({ quantity: 20 });
+    buyer = await registerUser({ name: 'Cormac Adeleke' });
+    bought = await buyTickets(buyer.token, ctx.event.id, ctx.ticketType.id, 3);
+    const imported = await importCsv(ctx.owner.token, ctx.org.id, ctx.event.id, toCsv([HEADER, guest]));
+    assert.equal(imported.body.imported, 1, imported.text);
+    door = await checkIn(ctx.owner.token, ctx.org.id, ctx.event.id, bought.tickets[0].code);
+    assert.equal(door.status, 200, door.text);
+    const refund = await refundTickets(ctx.owner.token, ctx.org.id, bought.order.id, [bought.tickets[1].id]);
+    assert.equal(refund.status, 201, refund.text);
+    out = await exportCsv(ctx.owner.token, ctx.org.id, ctx.event.id);
+  });
+
+  test('answers 200 with content type text/csv', async () => {
+    assert.equal(out.res.status, 200, out.res.text);
+    assert.match(out.res.headers.get('content-type'), /^text\/csv\b/i);
+  });
+
+  test('the first row is the header ticket_id,email,name,ticket_type,status,checked_in_at', async () => {
+    assert.deepEqual(out.header, COLUMNS);
+    assert.ok(out.res.text.startsWith('ticket_id,email,name,ticket_type,status,checked_in_at'));
+  });
+
+  test('every ticket of the event is listed once, in every status', async () => {
+    assert.equal(out.records.length, 4);
+    const byId = Object.fromEntries(out.records.map((r) => [r.ticket_id, r]));
+    assert.equal(byId[bought.tickets[0].id].status, 'checked_in');
+    assert.equal(byId[bought.tickets[1].id].status, 'void');
+    assert.equal(byId[bought.tickets[2].id].status, 'valid');
+    for (const t of bought.tickets) {
+      assert.equal(byId[t.id].email, buyer.email);
+      assert.equal(byId[t.id].ticket_type, 'General Admission');
+    }
+    const comp = out.records.find((r) => r.email === guest[0]);
+    assert.equal(comp.name, 'Ines Vandermeer');
+    assert.equal(comp.status, 'valid');
+    assert.equal(comp.ticket_type, 'General Admission');
+    for (const row of out.rows) assert.equal(row.length, COLUMNS.length, 'every row has six cells');
+  });
+
+  test('D37: checked_in_at is empty until check-in, then the check-in time', async () => {
+    const byId = Object.fromEntries(out.records.map((r) => [r.ticket_id, r]));
+    assert.equal(byId[bought.tickets[0].id].checked_in_at, door.body.ticket.checked_in_at);
+    assert.match(byId[bought.tickets[0].id].checked_in_at, TS);
+    assert.equal(byId[bought.tickets[1].id].checked_in_at, '');
+    assert.equal(byId[bought.tickets[2].id].checked_in_at, '');
+  });
+
+  test('D30: no ticket code appears anywhere in the file', async () => {
+    const listed = await allAttendees(ctx.owner.token, ctx.org.id, ctx.event.id);
+    assert.equal(listed.length, 4);
+    for (const t of listed) {
+      assert.ok(t.code.length > 0);
+      assert.ok(!out.res.text.includes(t.code), 'a ticket code leaked into the export');
+    }
+    assert.ok(!out.header.includes('code'));
+  });
+
+  test('D37: rows end with CRLF', async () => {
+    const lines = out.res.text.replace(/\r\n$/, '').split('\r\n');
+    assert.equal(lines.length, 5, 'a header and four tickets, each ended by CRLF');
+    assert.doesNotMatch(out.res.text.replaceAll('\r\n', ''), /[\r\n]/, 'no bare CR or LF');
+  });
+
+  test('a staff member may export', async () => {
+    const res = await exportCsv(ctx.staff.token, ctx.org.id, ctx.event.id);
+    assert.equal(res.res.status, 200, res.res.text);
+    assert.equal(res.records.length, 4);
+  });
+
+  test('an event with no tickets exports the header row only', async () => {
+    const empty = await setupDoor();
+    const res = await exportCsv(empty.owner.token, empty.org.id, empty.event.id);
+    assert.equal(res.res.status, 200, res.res.text);
+    assert.deepEqual(res.rows, [COLUMNS]);
+  });
+
+  test('a cancelled event still exports, with every ticket void', async () => {
+    const gone = await setupDoor();
+    const guestBuyer = await registerUser();
+    await buyTickets(guestBuyer.token, gone.event.id, gone.ticketType.id, 2);
+    const cancelled = await cancelEvent(gone.owner.token, gone.org.id, gone.event.id);
+    assert.equal(cancelled.status, 200, cancelled.text);
+    const res = await exportCsv(gone.owner.token, gone.org.id, gone.event.id);
+    assert.equal(res.res.status, 200, res.res.text);
+    assert.deepEqual(res.records.map((r) => r.status), ['void', 'void']);
+  });
+});
+
+describe('CSV export: quoting and spreadsheet safety', () => {
+  const formulas = [
+    '=HYPERLINK("http://198.51.100.7/x","Open me")',
+    '+1+1',
+    '-2+3',
+    '@SUM(A1:A9)',
+    '=cmd|\' /C calc\'!A0',
+  ];
+
+  test('D37: a name that starts with =, +, - or @ is written with a leading apostrophe', async () => {
+    const ctx = await setupDoor({ quantity: 20 });
+    const rows = formulas.map((f) => guestRow(f));
+    const imported = await importCsv(ctx.owner.token, ctx.org.id, ctx.event.id, toCsv([HEADER, ...rows]));
+    assert.deepEqual(imported.body, { imported: formulas.length, errors: [] }, imported.text);
+    const out = await exportCsv(ctx.owner.token, ctx.org.id, ctx.event.id);
+    assert.equal(out.res.status, 200, out.res.text);
+    for (const [email, name] of rows) {
+      const record = out.records.find((r) => r.email === email);
+      assert.ok(record, `${email} is in the export`);
+      assert.equal(record.name, `'${name}`);
+    }
+    for (const record of out.records) {
+      for (const cell of Object.values(record)) assert.doesNotMatch(cell, /^[=+\-@\t\r]/, `unsafe cell: ${cell}`);
+    }
+  });
+
+  test('D37: a ticket type name that starts with a formula character is escaped too', async () => {
+    const ctx = await setupDoor();
+    await createTicketType(ctx.owner.token, ctx.org.id, ctx.event.id, { name: '=1+1 Early Bird' });
+    const imported = await importCsv(ctx.owner.token, ctx.org.id, ctx.event.id, toCsv([HEADER, guestRow('Beatrix Olawale', '=1+1 Early Bird')]));
+    assert.equal(imported.body.imported, 1, imported.text);
+    const out = await exportCsv(ctx.owner.token, ctx.org.id, ctx.event.id);
+    assert.equal(out.records[0].ticket_type, "'=1+1 Early Bird");
+    assert.equal(out.records[0].name, 'Beatrix Olawale');
+  });
+
+  test('D37: commas, quotes and line breaks in a name are quoted so the row keeps six cells', async () => {
+    const ctx = await setupDoor();
+    const names = ['Abernathy, Solveig', 'Dmitri "Mitya" Okonkwo', 'Line one\nLine two', 'Plain Name'];
+    const rows = names.map((n) => guestRow(n));
+    const imported = await importCsv(ctx.owner.token, ctx.org.id, ctx.event.id, toCsv([HEADER, ...rows]));
+    assert.deepEqual(imported.body, { imported: names.length, errors: [] }, imported.text);
+    const out = await exportCsv(ctx.owner.token, ctx.org.id, ctx.event.id);
+    assert.equal(out.rows.length, names.length + 1);
+    for (const row of out.rows) assert.equal(row.length, COLUMNS.length);
+    for (const [email, name] of rows) {
+      assert.equal(out.records.find((r) => r.email === email).name, name);
+    }
+    assert.ok(out.res.text.includes('"Abernathy, Solveig"'));
+    assert.ok(out.res.text.includes('"Dmitri ""Mitya"" Okonkwo"'));
+  });
+
+  test('a harmless name is written unchanged, also when a formula character is not first', async () => {
+    const ctx = await setupDoor();
+    const names = ['Anne-Sophie Lefebvre', 'Ray = Sunshine', `O'Brien Castellanos ${uniq('n')}`];
+    const rows = names.map((n) => guestRow(n));
+    await importCsv(ctx.owner.token, ctx.org.id, ctx.event.id, toCsv([HEADER, ...rows]));
+    const out = await exportCsv(ctx.owner.token, ctx.org.id, ctx.event.id);
+    assert.deepEqual(out.records.map((r) => r.name).sort(), [...names].sort());
+  });
+
+  test('a buyer whose account name is a formula is exported safely', async () => {
+    const ctx = await setupDoor();
+    const buyer = await registerUser({ name: '=IMPORTXML("http://198.51.100.7","//a")' });
+    await buyTickets(buyer.token, ctx.event.id, ctx.ticketType.id, 1);
+    const out = await exportCsv(ctx.owner.token, ctx.org.id, ctx.event.id);
+    assert.equal(out.records.length, 1);
+    for (const cell of Object.values(out.records[0])) assert.doesNotMatch(cell, /^[=+\-@\t\r]/, `unsafe cell: ${cell}`);
+  });
+});
