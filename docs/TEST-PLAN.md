@@ -17,7 +17,7 @@ Each part is run by a different model or harness from the one that wrote the cod
 | Second code review | Landings that touch authentication, tenancy, money, stock, uploads or outbound requests | Claude Fable 5.2, high effort, agent `reviewer` | The diff, with live requests to confirm findings |
 | Load and stress, as modules land | After each of: orders, door, refunds, webhooks | Claude Opus 5.5, skill `load-pass`, k6 in Docker and Node scripts, on the probe stack (port 8186) | Every scenario below whose routes exist |
 | Attack run, as modules land | After events and orders have landed, and again after all modules have | Claude Opus 5.5, skill `security-pass` | S1 to S10 for the routes that exist |
-| Independent black-box run | After orders lands, and at the freeze | Codex CLI, `gpt-6.2-astra`, xhigh, in its own directory, given only `SPEC.md` and the base URL | Its own stress and attack scripts, written without seeing our tests or code |
+| Independent black-box run | After events lands, after orders lands, and at the freeze | Codex CLI, `gpt-6.2-astra`, xhigh, in its own directory, given only `SPEC.md` and the base URL | Its own contract and concurrency scripts, written without seeing our tests or code. Its provider declined the attack part of the brief, so the attack runs stay with Claude and the tools in S11. |
 | Acceptance | After all modules land, and at the freeze | Claude Fable 5.2, agent `acceptance-judge` | The spec against the running API |
 | Final | At the freeze | All of the above in full, then `harness/scripts/compose-check.sh --no-env` | The hand-in criteria at the end of this file |
 

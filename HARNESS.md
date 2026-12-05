@@ -158,6 +158,7 @@ Every significant change is reviewed by a model that did not write it: see `harn
 | Time | Range | Reviewer | Findings | Confirmed | Fixed in |
 |---|---|---|---|---|---|
 | 11:59 | `fb249c2..ed52a2f` (foundation: pipeline, schema, seams, gate scripts) | Codex `gpt-6.2-astra`, xhigh | 14 | 13 accepted (9 code, 2 tests, 1 decision changed: D28, 1 gate script); 1 rejected (D31 kept, reason in DECISIONS.md) | pending |
+| 12:07 | `d8f29a0..22efc1f` (door: check-in, attendees, CSV, covers) | Codex `gpt-6.2-astra`, xhigh | 9 and 2 questions | 7 sent to the door builder with constraints; 2 were already open against shared code | pending |
 
 ## What enforced what
 
