@@ -4,13 +4,12 @@ How the build was steered: the current status, then one line per steering moment
 
 ## Status
 
-- **Phase:** The base spec and Addendum A are on main. Addendum B: fees and tax, ticket transfers and promo codes are on main; reserved seats is in the landing queue.
-- **Tests:** 209 of 218 test files green on main at 15:10. The only red files are the seats tests waiting for their part.
-- **Security:** one serious fault open, found by the automatic review at 15:00 and reproduced twice: a member being removed from the org during a request could read another team's data on two routes. The fix is committed on its branch and comes next. Sixteen lower findings from a triage of every review are with their owners.
-- **Running now:** security round 3, cross-feature end-to-end tests, load rounds by layer and combined, two second-model reviews, a pipeline that starts a fresh clone on Linux, a conformance round.
-- **Performance:** every named route is under the spec's 500 ms at 50 clients when orders are spread over events. The fix for lapsed holds slowing every order is in the gate; the change to the commit under the stock lock follows.
-- **Records:** the review log in `HARNESS.md` is current to 15:06, and `docs/COVERAGE.md` maps every part to its evidence by scoring category.
-- **Next:** land the lapsed-hold fix, seats, the access fix and the small fixes queued behind them; freeze 16:15; one final commit by 16:45.
+- **Phase:** The base spec, Addendum A and three of the four Addendum B parts are on main. Reserved seats lands next; then the remaining small fixes. Freeze 16:15; one final commit by 16:45.
+- **Tests:** 217 of 226 test files green on main at 15:37; the only red files are the seats tests waiting for their part. CI starts a fresh clone on Linux on every push to main; green since it was added.
+- **Security:** round 3 complete: one medium finding, the access race, fixed and confirmed; no critical, high or low finding; scanners clean. Every serious review finding has a recorded verdict in the review log.
+- **Verification running:** load rounds (the combined workload held every invariant), cross-feature end-to-end tests, two black-box agents reading only the spec, a conformance round.
+- **Public:** the repository is public; a demo of the whole system runs on free hosting.
+- **Next:** land seats, the order-commit change, the transfers follow-up and the lock and upload fixes; freeze; final pass; one final commit.
 
 ## Log
 
@@ -111,3 +110,9 @@ How the build was steered: the current status, then one line per steering moment
 | 15:12 | Operator | Asked for a public demo deployment, planned before built, at no cost; the complete system if clean, the site alone otherwise. The deployment lives outside this repository and changes nothing in it. |
 | 15:15 | Transfers owner | Two rulings reached with the lead. A review wanted oddly dotted recipient addresses refused; registration accepts them, so one email rule was kept for the whole API over a second stricter one. And the holder's name after a transfer became empty: showing the recipient's account name, as fixed an hour earlier, told the sender whose account an address belongs to. |
 | 15:30 | Lead session | The morning's time-box alarm fired: decide on the second addendum at 15:30 and freeze by 16:00. It was already decided: the operator ruled at 14:00 that all four parts of Addendum B ship before hand-in, with the freeze at 16:15 and one final commit by 16:45. Three parts are on main; reserved seats is in the landing queue. No change to the plan. |
+| 15:24 | Operator | Chose to make the graded repository public at once, as it is, over a history scrub after the final commit; the lead had pointed out that its history holds links to the build sessions and local folder paths, and no secrets (secret scan 0, no environment file ever committed). The demo site went public from a clean single-commit copy. |
+| 15:25 | CI agent | Showed for the first time that a fresh clone starts on Linux with plain `docker compose up` and passes a walk from registration to a paid order. The full suite on the hosted runner failed one test that asserts an absolute millisecond limit; the lead kept only the fresh-clone job in CI, left the full suite in the landing gate, and sent the test back to be made independent of machine speed. The permission system refused the agent's direct commit to main; the operator then approved it, and the first run on main was green. |
+| 15:27 | Operator | Asked for more black-box testing by a swarm of agents and tools. Two more started, reading only the spec: the second tool writes an acceptance suite that a Claude agent runs and sorts, and a third model checks every field of every response object. |
+| 15:31 | Access fixer | Landed the fix for the access race: membership, role and teams in one statement. Before: 66, 42 and 33 wrong answers on three routes; after: 0. Security round 3 confirmed it independently in 14,250 reads across five kinds of rights change; the promo owner showed that its own module's fix and the shared fix each hold alone. |
+| 15:35 | Deployment agent | The complete system went live on free plans and passed a walk from outside. The owner thought the catalog plain; the screenshot was of the local copy, whose try-out button adds a placeholder event per click; the public catalog now shows eight distinct events with existing posters, and the try-out event is hidden there. |
+| 15:38 | Lead session | A lead mistake: the earlier pausing of waiting landings made agents think their landings had died, and one started a second copy. The pausing stopped. Seats had lost its slot twice to rebase conflicts (a README rewrite, then order files changed under it); the lead asked it to rebase before its turn and asked two other waiters to step back so it goes next. |
