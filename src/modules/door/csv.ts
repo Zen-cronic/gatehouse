@@ -14,8 +14,6 @@ export interface CsvParseResult {
   truncated: boolean;
 }
 
-export class CsvSyntaxError extends Error {}
-
 /**
  * Splits CSV text into records. Cells may be quoted with double quotes, a
  * doubled quote inside a quoted cell is one quote, and quoted cells may hold
@@ -25,7 +23,8 @@ export class CsvSyntaxError extends Error {}
  * - A quote in the middle of an unquoted cell is kept as a character.
  * - Text between a closing quote and the next comma or line end marks the
  *   record `malformed`; its cells are not to be used.
- * - A quoted cell that never closes is a syntax error for the whole text.
+ * - A quoted cell that never closes runs to the end of the text and marks
+ *   that last record `malformed`; the records before it stand.
  * - Reading stops once `maxRecords` records are held and another one starts,
  *   so the result never holds more than `maxRecords` records.
  */
@@ -97,7 +96,14 @@ export function parseCsv(text: string, options: { maxRecords: number }): CsvPars
           break;
         }
       }
-      if (!closed) throw new CsvSyntaxError('A quoted cell is not closed');
+      if (!closed) {
+        // The quote runs to the end of the text: this last record is not
+        // valid CSV, but the records before it stand.
+        cell += text.slice(i);
+        malformed = true;
+        i = n;
+        break;
+      }
       afterQuote = true;
       continue;
     }
