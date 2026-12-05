@@ -5,7 +5,7 @@ How the build was steered: the current status, then one line per steering moment
 ## Status
 
 - **Phase:** Addendum A (teams) arrived about 13:00. The shared access seam is being built first; five module builders and three test writers follow it. Box: 90 minutes from 13:05.
-- **Tests:** 119 of 119 test files green on main at 13:00 (before the addendum's tests were added).
+- **Tests:** 124 of 124 existing test files green on main at 13:13. The addendum's tests are on main and red until the team code lands: 128 tests on the seven team routes, 128 on orders, refunds, the ledger and webhooks, and the events and door set in progress.
 - **Open before the addendum work:** an event cancellation that times out while buyers keep ordering on the same event (found by the second reviewer, shown live twice; with the orders builder); small review fixes landing for events, refunds, door and orders.
 - **Fixed since the last status:** a lost database connection no longer ends the API process (`bd8ab8c`); the stalled export download (`091c2a2`); the delivery-history cursor (`5f21d23`).
 - **Running checks:** security pass round 2, then the team matrix; load agent (ledger balance for 10 rounds, the database restart under load against the fix); acceptance judge.
@@ -63,4 +63,7 @@ How the build was steered: the current status, then one line per steering moment
 | 13:04 | Lead session | Addendum plan approved by the operator. Decided: one shared file answers every team question and every module uses it, so the permission rule exists once; the seam and the migration land before any module starts; three test writers work from the addendum text only, each on a different model from the builders it tests. Recorded 19 readings of what the addendum leaves open in DECISIONS.md section C before any brief went out. |
 | 13:06 | Lead session | Named one race in the briefs before anyone built it: two leads removing one user from that user's last two teams at once would leave the user in no team, which by the addendum's own rule means access to every event. Team membership writes must lock the user's org membership row. |
 | 13:08 | Operator | Chose another agent's web design over ours and asked for it to be used as it is. The designer agent ports it unchanged into `web/`; the earlier requests for our own look were dropped. |
+| 13:12 | Designer agent | Ported the chosen web design unchanged into `web/` (only the port and API address became settings) and ran it against a clean copy of our API: a paid booking, a free ticket and a cancellation all reached the wallet, with no difference between our API and what a site built against another implementation of the same spec expects. |
+| 13:13 | Operator | Asked for two loops: improvements made to the harness today are carried upstream into the harness repository in rounds, and `web/` is re-copied from its source in rounds. Both run as timers that resume one agent each. |
+| 13:14 | Test writers | Two of three finished from the addendum text alone: 256 tests, all red only because the team routes do not exist yet. One writer found a clash between two of the lead's own decisions (the user object inside a team member); the lead corrected the decision, not the code. |
 
