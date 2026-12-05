@@ -150,3 +150,31 @@ export async function startReceiver() {
 }
 
 export const status = (code, headers = {}) => (res) => res.writeHead(code, headers).end();
+
+// Shapes from DECISIONS.md, used to check webhook payloads.
+export const ORDER_KEYS = ['id', 'user_id', 'event_id', 'status', 'items', 'total_cents', 'expires_at', 'card_last4', 'created_at'];
+export const REFUND_KEYS = ['id', 'order_id', 'amount_cents', 'ticket_ids', 'created_at'];
+export const EVENT_KEYS = [
+  'id', 'org_id', 'title', 'description', 'timezone', 'starts_at_local', 'ends_at_local', 'starts_at', 'ends_at', 'status', 'cover_url', 'created_at',
+];
+export const TICKET_KEYS_NO_CODE = [
+  'id', 'order_id', 'event_id', 'ticket_type_id', 'holder_email', 'holder_name', 'status', 'price_cents', 'checked_in_at', 'created_at',
+];
+
+export function assertKeys(obj, keys, label = 'object') {
+  assert.ok(obj && typeof obj === 'object', `${label} must be an object`);
+  for (const k of keys) assert.ok(k in obj, `${label} is missing "${k}"`);
+}
+
+// Asserts the envelope every delivery shares and returns the parsed body.
+export function assertEnvelope(hit, type) {
+  assert.equal(hit.method, 'POST');
+  assert.ok(hit.json && typeof hit.json === 'object', `the body is JSON: ${hit.raw.toString('utf8').slice(0, 200)}`);
+  assert.deepEqual(Object.keys(hit.json).sort(), ['created_at', 'data', 'id', 'type']);
+  assert.ok(typeof hit.json.id === 'string' && hit.json.id.length > 0, 'id is a string');
+  assert.equal(hit.json.type, type);
+  assert.match(hit.json.created_at, TS);
+  assert.ok(hit.json.data && typeof hit.json.data === 'object');
+  assert.ok(!hasCodeKey(hit.json.data), 'no ticket code in a webhook');
+  return hit.json;
+}
