@@ -4,12 +4,12 @@ How the build was steered: the current status, then one line per steering moment
 
 ## Status
 
-- **Phase:** Addendum A (teams) arrived about 13:00. The shared access seam is being built first; five module builders and three test writers follow it. Box: 90 minutes from 13:05.
-- **Tests:** 124 of 124 existing test files green on main at 13:13. The addendum's tests are on main and red until the team code lands: 128 tests on the seven team routes, 128 on orders, refunds, the ledger and webhooks, and the events and door set in progress.
-- **Open before the addendum work:** an event cancellation that times out while buyers keep ordering on the same event (found by the second reviewer, shown live twice; with the orders builder); small review fixes landing for events, refunds, door and orders.
-- **Fixed since the last status:** a lost database connection no longer ends the API process (`bd8ab8c`); the stalled export download (`091c2a2`); the delivery-history cursor (`5f21d23`).
-- **Running checks:** security pass round 2, then the team matrix; load agent (ledger balance for 10 rounds, the database restart under load against the fix); acceptance judge.
-- **Next:** land the seam, release the module builders, review the seam and the teams module with both reviewers.
+- **Phase:** Addendum A (teams). The access seam landed at 13:31. Events (13:37) and webhooks (13:40) have landed their parts; the teams module is landing now; door, refunds and orders follow. None of the 669 addendum tests has run against real team routes yet.
+- **Tests:** 128 of 157 test files green on main; the red ones are the addendum files waiting for the team routes.
+- **Base spec since 13:00:** acceptance run 737 of 739; security round 2 with no finding; the ledger scenario balanced over 10 rounds and about a million requests; 200-client stress with no 5xx and no restart. Fixed: covers detected from their first bytes, an empty refund list is a 400, the 11th wrong login is the first 429. Queued to land: the event cancellation that timed out under order traffic, and five smaller orders fixes.
+- **Decisions changed today after weighing independent readings:** D12 (login limit), D31 (refund list shape), D34 (waitlist promotion until the event starts), D1a (unknown user on the add-member routes), D38 restored (cover detection).
+- **Not in this repository any more:** the demo web site, moved to its own folder at 13:35 so the scored tree holds only reviewed code.
+- **Next:** land the teams module, run the addendum tests for the first time, fix what they show, then the reviews, the team security matrix (S13 to S18) and the team load scenarios (P11 to P14, C14 to C20).
 
 ## Log
 
@@ -66,4 +66,13 @@ How the build was steered: the current status, then one line per steering moment
 | 13:12 | Designer agent | Ported the chosen web design unchanged into `web/` (only the port and API address became settings) and ran it against a clean copy of our API: a paid booking, a free ticket and a cancellation all reached the wallet, with no difference between our API and what a site built against another implementation of the same spec expects. |
 | 13:13 | Operator | Asked for two loops: improvements made to the harness today are carried upstream into the harness repository in rounds, and `web/` is re-copied from its source in rounds. Both run as timers that resume one agent each. |
 | 13:14 | Test writers | Two of three finished from the addendum text alone: 256 tests, all red only because the team routes do not exist yet. One writer found a clash between two of the lead's own decisions (the user object inside a team member); the lead corrected the decision, not the code. |
+| 13:16 | Acceptance judge | First run: 737 of 739 checks pass. Its open readings mattered more than its two failures. The lead reversed an earlier ruling of its own: cover uploads had been made stricter after a code review (refusing a file that is a PNG signature plus padding), which a hidden test that builds an image of an exact size would trip on every cover test. Back to the spec's words: the type comes from the first bytes. |
+| 13:19 | Operator | Said three questions the lead wanted to put to the organizer should be decided by weighing the options. The lead listed the tests a reader could write from each sentence, compared with how a second, independently built implementation behaves, and changed one decision (the 11th wrong login is the first 429) and kept two with the reasoning recorded. |
+| 13:27 | Lead session | The access seam was written but its author had gone on to build the next piece in a private copy while five builders waited. Told it to land the seam alone at once. It landed at 13:31 after nine minutes in the landing queue. |
+| 13:30 | Lead session | Added load, race and security scenarios for the addendum to the test plan before its code existed (P11 to P14, C14 to C20, S13 to S18), at the operator's request, so the same runners are ready when it lands. |
+| 13:35 | Operator | Agreed to move the demo web site out of this repository after its code review reported serious findings the lead could not fix without forking another agent's design. The scored tree keeps only code that was tested and reviewed here. |
+| 13:36 | Lead session | A triage agent sorted seven review reports (27 findings) that arrived faster than the lead could read them: 2 were the addendum work itself, 5 cheap fixes were queued behind it, 9 recorded with reasons. One "already ruled" finding was upheld instead: the waitlist rule was changed to promote until the event starts (D34). |
+| 13:38 | Orders builder | Its fix for the cancellation that timed out under order traffic: order transactions and event changes queue per event in arrival order. 500 after 20 s before, 200 in under a second after, and order throughput rose. Its first landing had been refused by another module's timing test that read the host clock; that test went back to its owner as first priority. |
+| 13:40 | Lead session | Read a report it had missed for an hour (the outside contract tester's, finished 12:34). Two of its three findings were already fixed; the third was the third independent reader to expect 404 for an unknown user with a bad role, so a narrow exception was recorded (D1a). |
+| 13:42 | Lead session | The landing queue is now the bottleneck: each landing takes about five minutes and six builders share it. Held one waiting landing back so the teams module, which every addendum test needs, went next. |
 
