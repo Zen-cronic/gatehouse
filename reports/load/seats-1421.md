@@ -53,3 +53,7 @@ A rerun at 14:37 to 14:46 was discarded. The P4 runs above leave 10,000 to 17,00
 
 The review found that three of these scripts could pass without doing their work; all three were changed. A sell-out scenario (`seats-c3-sellout-50.mjs`, also C8) now fails unless every seat is sold. A performance run (`seats-perf.mjs`) fails unless every measured request got its expected status. P2 with `EVENTS=100` keeps its events in one org; it had made an org for each. Rerun after the changes and after three code fixes: P1 p95 16 ms; P2 in one org with 100 events p95 59 ms at 626 orders a second, all 201; C3 and C8 3 of 3 rounds; C7 as recorded in `docs/TEST-PLAN.md`.
 
+## Updated 2026-12-05 16:19: after the second review
+
+`seats-perf.mjs` now judges every request against its own expected status (an order 201; a payment, a cancellation and a read 200), P3 stops unless its setup left 3,000 of 5,000 seats, and P2 can seed the org before timing. `SEED_ORDERS=5000 EVENTS=100 SEATS=500 node load/seats-perf.mjs P2`, the org holding 100 events, 10,000 tickets and 5,000 ledger entries before the first timed request: p50 24, p95 93, p99 267 ms, 632 orders a second, no request with an unexpected status. `seats-c3-sellout-50.mjs` expects a sell-out only when the buyers must take every seat.
+
