@@ -16,8 +16,8 @@ Judgment calls made while building events, ticket types, time zones and the publ
 
 | Id | Open point | Our call | Why |
 |---|---|---|---|
-| V6 | `quantity_below_sold` and lapsed holds | The check is `quantity < held + sold` on the locked row. A hold whose order has expired counts until the expiry sweeper releases it, at most about a second later. | The counters are the one source of stock (E3); releasing holds belongs to the orders module |
-| V7 | Raising `quantity` | In the same transaction, after the update, the stock seam's `stockIncreased` is called so the waitlist is served first (D34). The response is read after that, so `remaining` shows what the waitlist took. | D34 |
+| V6 | `quantity_below_sold` and lapsed holds | A hold stops counting the moment its order's `expires_at` passes (D29). A ticket-type PATCH locks the event, then this ticket type and any other ticket type that a lapsed order shares with it (ascending id, the orders module's lock order), calls the orders module's `releaseLapsedHolds`, and only then compares `quantity` with `held + sold`. Reads (the member and public detail, and PATCH responses) leave out of `remaining` any hold that has lapsed but is not yet released. | D29: the answer must be right at request time, not after the next sweep |
+| V7 | Raising `quantity` | In the same transaction, after the update, the stock seam's `stockIncreased` is called so the waitlist is served first (D34). The ticket type stays locked until commit, so an order placed at the same moment sees the units only after the waitlist has taken them. The response is read after that, so `remaining` shows what the waitlist took. | D34 |
 | V8 | Routes the spec does not list | There is no route to list, read or delete a single ticket type. They are read through the event detail. | The spec's table has none; D5 makes other routes 404 |
 | V9 | Order of checks on PATCH | Body shape (400), merged sales window (400), `event_cancelled` (409), `quantity_below_sold` (409). | D22, D23 |
 

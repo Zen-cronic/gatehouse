@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { db } from '../../db/pool';
-import type { Tx } from '../../db/pool';
+import type { Queryable, Tx } from '../../db/pool';
 import { withTransaction } from '../../db/tx';
 import { conflict, notFound, validationError } from '../../http/errors';
 import { ANY_MEMBER, OWNER_ONLY, created, ok, orgRoute, publicRoute } from '../../http/route';
@@ -8,6 +8,7 @@ import type { EventRow, TicketTypeRow } from '../../shared/rows';
 import { serializeEvent, serializeTicketType } from '../../shared/serializers';
 import { stockIncreased } from '../../shared/stock';
 import { enqueueWebhookEvent } from '../../shared/webhook-events';
+import { lockTicketTypes, releaseLapsedHolds } from '../orders';
 import { runEventCancelHandler } from './cancellation';
 import {
   checkSalesWindow,
@@ -40,6 +41,29 @@ async function loadTicketType(eventId: string, ticketTypeId: string): Promise<Ti
 }
 
 /**
+ * Units held by pending orders of the event whose hold has lapsed, by ticket
+ * type. Until the sweeper or a write releases them they are still in `held`,
+ * but D29 says they no longer count.
+ */
+async function lapsedHolds(q: Queryable, eventId: string): Promise<Map<string, number>> {
+  const rows = await q.rows<{ ticket_type_id: string; units: number }>(
+    `SELECT i.ticket_type_id, sum(i.quantity)::int AS units
+       FROM orders o
+       JOIN order_items i ON i.order_id = o.id
+      WHERE o.status = 'pending' AND o.expires_at <= statement_timestamp() AND o.event_id = $1
+      GROUP BY i.ticket_type_id`,
+    [eventId],
+  );
+  return new Map(rows.map((row) => [row.ticket_type_id, row.units]));
+}
+
+/** A ticket type as it stands now: lapsed holds are not counted in `held`, so not in `remaining`. */
+function withoutLapsed(row: TicketTypeRow, lapsed: Map<string, number>): TicketTypeRow {
+  const units = lapsed.get(row.id) ?? 0;
+  return units === 0 ? row : { ...row, held: Math.max(0, row.held - units) };
+}
+
+/**
  * `{event, ticket_types}` read from one snapshot, so the two always belong to
  * the same moment. `scope` is the org for the member route, or 'published'
  * for the public route. An event that left the scope since stage 2 is a 404.
@@ -55,7 +79,11 @@ async function eventDetail(eventId: string, scope: { orgId: string } | 'publishe
       const ticketTypes = await tx.rows<TicketTypeRow>('SELECT * FROM ticket_types WHERE event_id = $1 ORDER BY seq', [
         eventId,
       ]);
-      return { event: serializeEvent(event), ticket_types: ticketTypes.map(serializeTicketType) };
+      const lapsed = await lapsedHolds(tx, eventId);
+      return {
+        event: serializeEvent(event),
+        ticket_types: ticketTypes.map((row) => serializeTicketType(withoutLapsed(row, lapsed))),
+      };
     },
     { isolation: 'repeatable read' },
   );
@@ -283,11 +311,29 @@ export function register(app: FastifyInstance): void {
     handler: async (ctx) => {
       const body = ctx.body;
       const updated = await withTransaction(async (tx) => {
-        // Event first, then the ticket type: the same order as cancellation.
+        // The orders module's lock order: the event, then ticket types in
+        // ascending id. Lapsed orders that hold this ticket type may hold
+        // others too, so those are locked with it and the holds released
+        // before stock is compared (D29, V6).
         const event = await lockEventForShare(tx, ctx.res.event.id);
-        const current = await tx.one<TicketTypeRow>('SELECT * FROM ticket_types WHERE id = $1 FOR UPDATE', [
-          ctx.res.ticketType.id,
-        ]);
+        const ticketTypeId = ctx.res.ticketType.id;
+        const sharing = await tx.rows<{ id: string }>(
+          `SELECT DISTINCT other.ticket_type_id AS id
+             FROM orders o
+             JOIN order_items mine ON mine.order_id = o.id AND mine.ticket_type_id = $1
+             JOIN order_items other ON other.order_id = o.id
+            WHERE o.status = 'pending' AND o.expires_at <= statement_timestamp()`,
+          [ticketTypeId],
+        );
+        const lockIds = [...new Set([ticketTypeId, ...sharing.map((row) => row.id)])].sort();
+        await lockTicketTypes(tx, lockIds, event.id);
+        await releaseLapsedHolds(tx, lockIds);
+        // A hold that lapsed after the locks were taken is not counted either.
+        const lapsed = await lapsedHolds(tx, event.id);
+        const current = withoutLapsed(
+          await tx.one<TicketTypeRow>('SELECT * FROM ticket_types WHERE id = $1', [ticketTypeId]),
+          lapsed,
+        );
         const salesStart = body.sales_start === undefined ? current.sales_start : body.sales_start;
         const salesEnd = body.sales_end === undefined ? current.sales_end : body.sales_end;
         checkSalesWindow(salesStart, salesEnd);
@@ -311,10 +357,11 @@ export function register(app: FastifyInstance): void {
             salesEnd,
           ],
         );
-        if (quantity <= current.quantity) return row;
-        // New units go to the waitlist first (D34); then read the row again.
+        if (quantity <= current.quantity) return withoutLapsed(row, lapsed);
+        // New units go to the waitlist first (D34), under this transaction's
+        // lock, so no other order can take them; then read the row again.
         await stockIncreased(tx, row.id);
-        return tx.one<TicketTypeRow>('SELECT * FROM ticket_types WHERE id = $1', [row.id]);
+        return withoutLapsed(await tx.one<TicketTypeRow>('SELECT * FROM ticket_types WHERE id = $1', [row.id]), lapsed);
       });
       return ok({ ticket_type: serializeTicketType(updated) });
     },
