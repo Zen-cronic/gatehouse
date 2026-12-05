@@ -7,6 +7,7 @@ import { isUuid } from '../shared/ids';
 import type { OrgRow, Role } from '../shared/rows';
 import { authenticate, loadMembership } from './auth';
 import type { AuthUser } from './auth';
+import { clientGoneSignal } from './client-signal';
 import { forbidden, notFound, payloadTooLarge, validationError } from './errors';
 import { safeHeaderValue, safeHeaders } from './headers';
 import { MultipartError, readUploadedFile } from './multipart';
@@ -399,13 +400,9 @@ function define(app: FastifyInstance, kind: Kind, spec: CommonSpec<never, unknow
         `org ${gate.org?.id ?? '-'}`,
       ].join('\n');
       const page = spec.paginated ? parsePageRequest(rawQuery, cursorBinding) : undefined;
-      // Lets a long handler stop work for a client that has gone away.
-      const closed = new AbortController();
-      reply.raw.once('close', () => {
-        if (!reply.raw.writableFinished) closed.abort();
-      });
       const ctx = {
-        signal: closed.signal,
+        // Lets a long handler stop work for a client that has gone away.
+        signal: clientGoneSignal(reply.raw),
         params: gate.params,
         sentIdempotencyKey: gate.sentIdempotencyKey,
         user: gate.user,
