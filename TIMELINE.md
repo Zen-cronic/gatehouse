@@ -4,12 +4,12 @@ How the build was steered: the current status, then one line per steering moment
 
 ## Status
 
-- **Phase:** Addendum A is fully on main since 14:00 and under verification. Addendum B (promo codes, fees and tax, reserved seats, transfers) arrived about 13:50 and is being built by four owner agents, one per part.
-- **Tests:** 161 of 170 test files green on main at 14:00. Every Addendum A file passes; the red files are Addendum B tests waiting for their code and two files changed for decisions whose code is landing.
-- **Addendum A verification running:** the team security matrix (S13 to S18), the team load scenarios (P11 to P14, C14 to C20), a second reviewer on the access seam with live requests, the acceptance run on the addendum, and an outside audit of the tests against the addendum (read, acted on).
-- **Addendum B:** targets 15:00 fees and tax, 15:15 transfers, 15:30 promo codes, 16:00 reserved seats. Each owner writes its own load and security scenarios and starts its own verification by another model and by the Codex CLI. Freeze 16:15, one final commit targeted 16:45.
-- **Decisions changed today after independent readers disagreed with us:** D12, D31 (twice, now the spec's own order), D34, D38 restored, D1a, A1.
-- **Next:** land fees and tax, read the Addendum A security, load, review and acceptance reports, and tell the operator when Addendum A meets its done checklist.
+- **Phase:** Addendum A is on main and passed its acceptance run (459 checks, no failure); its security matrix, load scenarios and second review are still running. Addendum B is being built by four owner agents; fees and tax is landing now.
+- **Tests:** 166 of 197 test files green on main at 14:13, and the two that waited on the add-member change pass since 14:14. Every base and Addendum A file passes. The red files are Addendum B tests waiting for their parts.
+- **Addendum B on its branches:** fees and tax green (77 of 77, landing); reserved seats 121 of 125 with 4 skipped, security verifier 220 of 220; promo codes green except the 14 tests that need the pricing function; transfers re-landing with a fix one of its own verifiers found.
+- **Loops running on timers:** harness updates upstream, web copy sync, docs index and pointer check, spec conformance check and fix.
+- **Open:** one question only the organizer can answer (whether the hidden tests for the original spec accept Addendum B's added fields and export column); a cover-upload test that fails only under parallel load, being reproduced.
+- **Next:** land the four Addendum B parts in order, read the Addendum A security, load and review reports, freeze at 16:15, one final commit by 16:45.
 
 ## Log
 
@@ -82,4 +82,10 @@ How the build was steered: the current status, then one line per steering moment
 | 14:00 | Operator | Ruled that all four parts of Addendum B must ship and that speed counts. The lead removed the planned drop points, moved verification beside the build, and set one final commit as the goal so the scored commit time is as early as possible. |
 | 14:02 | Fees and tax owner | Stopped before building further to report that the addendum's two new ledger summary fields could not land while a dozen existing tests compared the summary to exactly three fields. The test writers who own those files loosened the comparison first. |
 | 14:05 | Lead session | Two outside audits of our tests against the spec came back. Changed the refund check order to the spec's own order (D31) after the fifth independent reader, including a second implementation, put the 400 before the 409; the lead had defended the other order twice. Also moved the add-member lookup ahead of the caller's 403 (A1). Seven test gaps went to the test writers. |
+| 14:08 | Lead session | Two landings were about to be refused for tests that fail on main too: a baseline had hashed test files after test writers changed them, so the gate held stale passes. The owner who hit it diagnosed it and left the gate alone. The lead removed the five stale entries by hand and kept a backup. Rule carried upstream: a baseline runs inside the landing lock. |
+| 14:10 | Operator | Asked for three more recurring jobs: reorganise the docs and their pointers every 20 minutes, check implementation and docs against the spec and act on differences, and make both part of the harness. The lead limited the docs job to small local corrections in files other agents are writing, and the conformance job to one fix landing per round, never inside a part its owner is still building, never against a recorded decision. |
+| 14:12 | Lead session | Decided that Addendum B's added fields and the export's new column go in exactly as worded, for every event, rather than only when the feature is used (B14). A conditional form would protect a strict older test but fail a suite written for the whole spec, which is the likelier one. The question that would settle it was passed to the operator for the organizer. |
+| 14:14 | Lead session | Gave the same small fix to two agents: one had already written it on a private copy without saying. Caught when the first reported; the second dropped its copy. Both rules went upstream (say when you go beyond your brief; ask who is on it before assigning). |
+| 14:16 | Acceptance judge | Second run, on Addendum A only, reading only the spec: 459 checks, no failure. Its open readings matched the recorded ones except one the lead kept on purpose (a lead of two unrelated teams adding a user across them). |
+| 14:18 | Lead session | A cover-upload test failed twice only under parallel load. Treated as a possible real fault, not a flaky test: a fixer must first show what the client saw, and lands nothing unless it reproduces it. |
 
