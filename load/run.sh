@@ -5,6 +5,7 @@
 #   load/run.sh                 every scenario (P1 to P10, C1 to C13)
 #   load/run.sh P1 P2 C11       only these (CANCEL times one event cancellation)
 #   RESEED=1 load/run.sh        reset the probe stack (down -v, up) and seed first
+#   SEED_TEAMS=1 load/run.sh    add the Addendum A team tree and staff to the seed first (after RESEED)
 #
 # Environment:
 #   PROBE_DIR        the probe worktree (default ../gatehouse-worktrees/probe from the repo root)
@@ -35,6 +36,8 @@ cfile() {
     C1) echo c01-oversell ;; C2) echo c02-oversell-mixed ;; C3) echo c03-double-pay ;; C4) echo c04-same-key ;;
     C5) echo c05-pay-races ;; C6) echo c06-double-checkin ;; C7) echo c07-refund-races ;; C8) echo c08-ledger-balance ;;
     C9) echo c09-waitlist ;; C10) echo c10-expiry ;; C11) echo c11-last-owner ;; C12) echo c12-restart ;; C13) echo c13-webhooks ;;
+    C14) echo c14-last-team ;; C15) echo c15-tree ;; C16) echo c16-lead-refund-removal ;; C17) echo c17-moving-events ;;
+    C18) echo c18-ledger-per-lead ;; C19) echo c19-webhook-scope ;; C20) echo c20-first-team ;;
     CANCEL) echo cancel-timing ;; DBRESTART) echo db-restart ;;
   esac
 }
@@ -53,6 +56,9 @@ if [ "${RESEED:-0}" = 1 ]; then
   echo "resetting $COMPOSE_PROJECT and seeding"
   (cd "$PROBE_DIR" && docker compose down -v >/dev/null 2>&1 && docker compose up -d --wait >/dev/null 2>&1)
   node "$REPO/load/seed.mjs" | tee "$OUT/seed.log" || { echo "seed failed"; exit 1; }
+fi
+if [ "${SEED_TEAMS:-0}" = 1 ]; then
+  node "$REPO/load/seed-teams.mjs" | tee -a "$OUT/seed.log" || { echo "team seed failed"; exit 1; }
 fi
 
 for id in "${IDS[@]}"; do

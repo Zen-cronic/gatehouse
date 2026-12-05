@@ -13,6 +13,7 @@ const TARGET = {
   P4: ['http_req_duration{scenario:main}'], P5: ['http_req_duration{scenario:main}'], P6: ['http_req_duration{scenario:main}'],
   P7: ['http_req_duration{scenario:main}'], P10: ['http_req_duration{scenario:reads}', 'http_req_duration{scenario:logins}'],
   P9: ['http_req_duration{phase:stress}', 'http_req_duration{phase:settled}'],
+  P12: ['http_req_duration{scenario:main}'],
 };
 
 const ms = (v) => (typeof v === 'number' ? Math.round(v) : '-');
@@ -31,13 +32,21 @@ function perf(id) {
   const fivexx = m.server_errors?.count ?? 0;
   const failed = m.http_req_failed ? Math.round((m.http_req_failed.value ?? m.http_req_failed.rate ?? 0) * reqs) : 0;
   const restart = read(`${id}.restart`);
-  const status = exit === 0 && !restart ? 'pass' : 'fail';
+  // P11: staff in teams may be at most 25% slower than the owner on each route.
+  const slower = [];
+  if (id === 'P11') {
+    for (const k of Object.keys(m).filter((x) => x.includes('role:staff') && x.includes('name:'))) {
+      const o = m[k.replace('role:staff', 'role:owner')];
+      if (o && m[k]['p(95)'] > 1.25 * o['p(95)']) slower.push(`${k.match(/name:([^,}]+)/)[1]}: staff p95 ${ms(m[k]['p(95)'])} ms against owner ${ms(o['p(95)'])} ms`);
+    }
+  }
+  const status = exit === 0 && !restart && !slower.length ? 'pass' : 'fail';
   const head = keys.map((k) => m[k]).find(Boolean);
   return {
     id,
     status,
     line: `p50 ${ms(head?.med)} / p95 ${ms(head?.['p(95)'])} / p99 ${ms(head?.['p(99)'])} ms; ${reqs} requests, ${fivexx} 5xx, ${failed} non-2xx${restart ? '; API RESTARTED' : ''}`,
-    details: [...rows.map((r) => `- ${r}`), `- k6 exit code ${exit} (99 means a threshold failed)`, ...(restart ? [`- ${restart}`] : []), `- docker stats at 40 s: ${read(`${id}.stats`) || 'not captured'}`],
+    details: [...rows.map((r) => `- ${r}`), ...slower.map((x) => `- more than 25% slower than the owner: ${x}`), `- k6 exit code ${exit} (99 means a threshold failed)`, ...(restart ? [`- ${restart}`] : []), `- docker stats at 40 s: ${read(`${id}.stats`) || 'not captured'}`],
   };
 }
 
