@@ -32,11 +32,11 @@ export function isLimited(email: string): Promise<number | null> {
 }
 
 /**
- * Records one failed login. Attempts for the same email are taken one at a
- * time (a transaction-scoped advisory lock), so however many arrive at the
- * same instant, exactly 11 are recorded and answered 401; the others find
- * the limit already on, are not recorded, and get the returned wait for
- * their 429.
+ * Records one failed login and returns the wait for a 429, or null for a 401.
+ * Attempts for the same email are taken one at a time (a transaction-scoped
+ * advisory lock), so however many arrive at the same instant, the first 10
+ * are recorded and answered 401, the 11th is recorded and answered 429, and
+ * the others find the limit already on, are not recorded, and get 429 too.
  */
 export function recordFailure(email: string): Promise<number | null> {
   return withTransaction(async (tx) => {
@@ -44,7 +44,8 @@ export function recordFailure(email: string): Promise<number | null> {
     const wait = await retryAfterSeconds(tx, email);
     if (wait !== null) return wait;
     await tx.query('INSERT INTO login_attempts (email) VALUES ($1)', [email]);
-    return null;
+    // The failure that makes it more than 10 is counted and answered 429 itself (D12).
+    return retryAfterSeconds(tx, email);
   });
 }
 
