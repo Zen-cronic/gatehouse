@@ -86,6 +86,7 @@ Money is integer cents, and stock and money change under row locks taken in one 
 | What is logged, and what is never logged? | [`docs/OBSERVABILITY.md`](docs/OBSERVABILITY.md) |
 | Which test, review, load run and security run covers each part of the spec, by scoring category? | [`docs/COVERAGE.md`](docs/COVERAGE.md) |
 | Does a fresh clone start on Linux? | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs `docker compose up` and [`harness/scripts/ci-smoke.sh`](harness/scripts/ci-smoke.sh) on every push to `main` |
+| What has a known limit, and why? | [`docs/README.md`](docs/README.md#known-limitations), one line each with the decision or report behind it |
 | What happened when, and what is the current status? | [`TIMELINE.md`](TIMELINE.md) |
 | Everything else: tests by folder, results by report, architecture by topic, the full test commands | [`docs/README.md`](docs/README.md) |
 
@@ -98,13 +99,3 @@ npm run typecheck                     # tsc with no output
 ```
 
 The tests are black-box `node:test` files. The hold-expiry and webhook-delivery files skip themselves on the default settings; they need a short hold and an allowed webhook host. Those commands, and the ones for the load and security runs, are in [Running the tests in full](docs/README.md#running-the-tests-in-full).
-
-## Known limitations
-
-- Team create, move and delete miss the 500 ms p95 target under load: 548 to 761 ms at 50 clients, no 5xx; team reads meet it. `docs/decisions/teams.md` (T19), `reports/load/1501-7882441.md`
-- The attendee list of an 80,000-ticket event has a p95 of 981 ms at 50 clients. `reports/load/transfers-1428.md`
-- A request with no valid token and an oversized body has its body read to the end after the 401, with no byte limit. `reports/security/1526-7882441-round3.md` (N2)
-- Requests in flight while the database restarts answer 500; the API stays up and no paid order is lost. `docs/decisions/foundation.md` (F50)
-- A client paging the ledger while payments are written can miss an entry that commits late; paging again finds it. `docs/decisions/refunds.md` (R15)
-
-Full list with the decision behind each: [docs/README.md](docs/README.md#known-limitations).

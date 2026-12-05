@@ -79,7 +79,7 @@ From the report files themselves, for the runs up to 14:34. Later runs (`reports
 
 ## Known limitations
 
-Every limit below is recorded in the decision row or report it points to. The front page keeps the few a reviewer most needs.
+Every limit below is recorded in the decision row or report it points to. This is the only list; `README.md` points here.
 
 - Team create, move and delete miss the 500 ms p95 target with 50 clients in one org: 548 to 761 ms, no 5xx; team reads meet it. `decisions/teams.md` (T19), `../reports/load/1455-7882441.md`, `../reports/load/1501-7882441.md`
 - The line in which an org's tree writes wait has no length limit and no timeout; it is bounded by the open connections. `decisions/teams.md` (T21)
