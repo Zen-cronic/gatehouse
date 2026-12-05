@@ -7,8 +7,8 @@ import { newTicketCode } from '../../shared/ids';
 import { reserveStock } from '../../shared/stock';
 // Exported by the orders module for this caller: the D29 release of lapsed holds.
 import { releaseLapsedHolds } from '../orders';
-import { CsvSyntaxError, parseCsv } from './csv';
-import { loadOrgEvent } from './load';
+import { parseCsv } from './csv';
+import { loadOrgEvent, lockCallerMembership } from './load';
 
 // CSV import of complimentary tickets (D36). Order of checks: the upload
 // (400, 413 for the byte size), the text and the header (400), the row count
@@ -77,14 +77,8 @@ export function registerImportRoutes(app: FastifyInstance): void {
     upload: { field: 'file', maxFileBytes: MAX_IMPORT_BYTES },
     handler: async (ctx) => {
       const eventId = ctx.res.event.id;
-      let parsed;
-      try {
-        // Header plus one row more than allowed: enough to know the file is too long.
-        parsed = parseCsv(decode(ctx.file.data), { maxRecords: MAX_IMPORT_ROWS + 2 });
-      } catch (err) {
-        if (err instanceof CsvSyntaxError) throw validationError('The file is not valid CSV');
-        throw err;
-      }
+      // Header plus one row more than allowed: enough to know the file is too long.
+      const parsed = parseCsv(decode(ctx.file.data), { maxRecords: MAX_IMPORT_ROWS + 2 });
       // Blank lines are skipped by the reader and not counted (D36).
       const [header, ...dataRows] = parsed.records;
       if (!header) throw validationError('The file must start with a header row');
@@ -100,7 +94,7 @@ export function registerImportRoutes(app: FastifyInstance): void {
       dataRows.forEach((line, index) => {
         const row = index + 1;
         if (line.malformed) {
-          shapeErrors.push({ row, reason: 'The row is not valid CSV: text follows a closing quote' });
+          shapeErrors.push({ row, reason: 'The row is not valid CSV: a quote is not closed, or text follows a closing quote' });
           return;
         }
         if (line.cells.length !== COLUMNS.length) {
@@ -131,6 +125,8 @@ export function registerImportRoutes(app: FastifyInstance): void {
 
       // May run more than once (a deadlock retry), so it builds its result afresh.
       const { valid, errors } = await withTransaction(async (tx) => {
+        // The caller must still be a member with this right when the tickets are written.
+        await lockCallerMembership(tx, ctx.org.id, ctx.user.id, ANY_MEMBER);
         // Shares the event row with other imports and waits for a cancellation.
         const event = await tx.maybeOne<{ status: string }>(
           'SELECT status FROM events WHERE id = $1 AND org_id = $2 FOR SHARE',

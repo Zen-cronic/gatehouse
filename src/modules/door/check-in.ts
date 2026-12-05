@@ -3,10 +3,10 @@ import { withTransaction } from '../../db/tx';
 import { conflict, notFound } from '../../http/errors';
 import { ANY_MEMBER, ok, orgRoute } from '../../http/route';
 import { v } from '../../http/validate';
-import type { Role, TicketRow } from '../../shared/rows';
+import type { TicketRow } from '../../shared/rows';
 import { serializeTicket, serializeTicketWithoutCode } from '../../shared/serializers';
 import { enqueueWebhookEvent } from '../../shared/webhook-events';
-import { loadOrgEvent } from './load';
+import { loadOrgEvent, lockCallerMembership } from './load';
 
 // Check-in by ticket code. The state change is one conditional UPDATE, so
 // any number of scanners sending the same code at once admit the ticket
@@ -31,15 +31,8 @@ export function registerCheckInRoutes(app: FastifyInstance): void {
       const eventId = ctx.res.event.id;
 
       const ticket = await withTransaction(async (tx) => {
-        // The caller must still be a member when the ticket is marked. The
-        // share lock orders this check-in against a removal or a role change:
-        // a removal that committed first leaves no row (404); one that comes
-        // later waits for this transaction.
-        const member = await tx.maybeOne<{ role: Role }>(
-          'SELECT role FROM memberships WHERE org_id = $1 AND user_id = $2 FOR SHARE',
-          [ctx.org.id, ctx.user.id],
-        );
-        if (!member || !ANY_MEMBER.includes(member.role)) throw notFound();
+        // The caller must still be a member with this right when the ticket is marked.
+        await lockCallerMembership(tx, ctx.org.id, ctx.user.id, ANY_MEMBER);
         const admitted = await tx.maybeOne<TicketRow>(
           `UPDATE tickets t
               SET status = 'checked_in', checked_in_at = date_trunc('second', now())

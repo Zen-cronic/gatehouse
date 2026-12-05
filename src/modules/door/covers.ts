@@ -4,7 +4,7 @@ import { withTransaction } from '../../db/tx';
 import { badRequest, conflict, notFound } from '../../http/errors';
 import { ANY_MEMBER, ok, orgRoute, publicRoute, raw } from '../../http/route';
 import { coverUrl } from '../../shared/serializers';
-import { loadOrgEvent } from './load';
+import { loadOrgEvent, lockCallerMembership } from './load';
 
 // Cover images (D38, E6). The type is read from the first bytes of the file
 // only; the file name and the declared Content-Type are ignored. Images live
@@ -93,6 +93,8 @@ export function registerCoverRoutes(app: FastifyInstance): void {
       const contentType = detectCoverType(data);
       if (!contentType) throw badRequest('unsupported_media_type', 'The cover must be a PNG or JPEG image');
       await withTransaction(async (tx) => {
+        // The caller must still be a member with this right when the cover is written.
+        await lockCallerMembership(tx, ctx.org.id, ctx.user.id, ANY_MEMBER);
         // The row lock orders this upload against a cancellation of the event.
         const event = await tx.maybeOne<{ status: string }>(
           'SELECT status FROM events WHERE id = $1 AND org_id = $2 FOR UPDATE',
