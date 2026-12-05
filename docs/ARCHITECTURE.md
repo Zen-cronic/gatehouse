@@ -555,7 +555,7 @@ Spec fields:
 | `paginated: true` | Reads `limit` and `cursor` into `ctx.page`; `ctx.paginate(rows, serialize)` builds the response. |
 | `idempotencyKey: true` | Requires the header (1 to 255 printable ASCII). Result in `ctx.idempotencyKey`. In `load` and `authorize` the header as it was sent (not validated yet, or `null`) is `ctx.sentIdempotencyKey`, for a 404 that depends on whether the request repeats an earlier one. |
 | `upload: { field: 'file', maxFileBytes }` | The route takes `multipart/form-data`. Result in `ctx.file` (`{ filename, declaredType, data }`). A bigger file is a 413. A body that is not complete, well-formed multipart with a part named by `field` is a 400. |
-| `emptyBody: true` | The route takes no body: nothing, JSON whitespace or `{}` passes; malformed JSON or any field is 400. Without it a body is ignored. Publish and cancel use it. |
+| `emptyBody: true` | The route takes no body: nothing, JSON whitespace, `{}` or JSON `null` passes; malformed JSON, any field or any other value is 400. Without it a body is ignored. Publish and cancel use it. |
 | `handler(ctx)` | Returns `ok(body)`, `created(body)`, `noContent()` or `raw(status, contentType, data, headers)`. |
 
 ### A complete example
