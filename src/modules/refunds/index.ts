@@ -52,7 +52,7 @@ export function register(app: FastifyInstance): void {
     roles: OWNER_ONLY,
     paginated: true,
     handler: async (ctx) => {
-      const page = await readLedgerPage(ctx.org.id, ctx.page.after, ctx.page.limit);
+      const page = await readLedgerPage(ctx.org.id, ctx.user.id, ctx.page.after, ctx.page.limit);
       return ok({ ...ctx.paginate(page.rows, serializeLedgerEntry), summary: page.summary });
     },
   });
