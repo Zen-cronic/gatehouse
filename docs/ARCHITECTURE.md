@@ -94,7 +94,7 @@ Spec fields:
 | `body` | A `v.object({...})` schema. The route then requires `Content-Type: application/json` and a JSON object. Result in `ctx.body`. |
 | `query` | A `v.query({...})` schema for named query parameters. Result in `ctx.query`. |
 | `paginated: true` | Reads `limit` and `cursor` into `ctx.page`; `ctx.paginate(rows, serialize)` builds the response. |
-| `idempotencyKey: true` | Requires the header (1 to 255 printable ASCII). Result in `ctx.idempotencyKey`. |
+| `idempotencyKey: true` | Requires the header (1 to 255 printable ASCII). Result in `ctx.idempotencyKey`. In `load` and `authorize` the header as it was sent (not validated yet, or `null`) is `ctx.sentIdempotencyKey`, for a 404 that depends on whether the request repeats an earlier one. |
 | `upload: { field: 'file', maxFileBytes }` | The route takes `multipart/form-data`. Result in `ctx.file` (`{ filename, declaredType, data }`). A bigger file is a 413. A body that is not complete, well-formed multipart with a part named by `field` is a 400. |
 | `emptyBody: true` | The route takes no body: nothing, JSON whitespace or `{}` passes; malformed JSON or any field is 400. Without it a body is ignored. Publish and cancel use it. |
 | `handler(ctx)` | Returns `ok(body)`, `created(body)`, `noContent()` or `raw(status, contentType, data, headers)`. |
@@ -419,7 +419,7 @@ setEventCancelHandler(async (tx: Tx, event: EventRow) => { ... });
 | File | Holds |
 |---|---|
 | `index.ts` | the routes, the loops, and the exports listed below |
-| `checkout.ts` | `POST /api/events/{eventId}/orders`: body schema, line merging, the order of checks |
+| `checkout.ts` | `POST /api/events/{eventId}/orders`: body schema, line merging, the order of checks, the bound on one order (`MAX_TICKETS_PER_ORDER`, 10,000) |
 | `place.ts` | `placeOrder`: reserve stock and write an order; shared by checkout and the promoter |
 | `payment.ts` | the mock cards, `payOrder`, `cancelOrder` |
 | `holds.ts` | `lockOrder`, `releaseLapsedHolds`, `settleLapsedHoldsOfEvent`, the expiry sweeper |
