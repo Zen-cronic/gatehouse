@@ -46,7 +46,7 @@ Observed on the last run (codes cut):
 | staff in no team | 200 | 200 | 200 | present | yes | allowed by the spec |
 | not a member of the org | 404 | 200 | 200 | absent | no | correct |
 
-Command: `BASE_URL=http://localhost:8190 node /Users/zin-kg/code/hackathons/antler-medina-toronto-2026/gatehouse-worktrees/b-transfers/security/transfers-repro.mjs`
+Command: `BASE_URL=http://localhost:8190 node security/transfers-repro.mjs`
 
 ### T2 reproduction
 
@@ -74,7 +74,7 @@ A transfer to an address with no account is accepted (the spec allows it), the s
 
 ## Scenario 1: read and transfer as anyone but the holder
 
-Command: `BASE_URL=http://localhost:8190 node /Users/zin-kg/code/hackathons/antler-medina-toronto-2026/gatehouse-worktrees/b-transfers/security/transfers-access.mjs`
+Command: `BASE_URL=http://localhost:8190 node security/transfers-access.mjs`
 
 Setup: an org with two sibling teams, the event on the first. The ticket goes buyer, then holder 1, then holder 2 (`transfer_count` 2).
 
@@ -125,7 +125,7 @@ PASS.
 
 ## Scenario 4: odd `to_email` values
 
-Command: `BASE_URL=http://localhost:8190 node /Users/zin-kg/code/hackathons/antler-medina-toronto-2026/gatehouse-worktrees/b-transfers/security/transfers-input.mjs`
+Command: `BASE_URL=http://localhost:8190 node security/transfers-input.mjs`
 
 Each value is sent on a fresh ticket; the ticket is read back through the owner's attendee list.
 
@@ -159,7 +159,7 @@ PASS. The transfer body is strict: any field besides `to_email` is refused with 
 
 ## Scenario 6: the limit under concurrency
 
-Command: `BASE_URL=http://localhost:8190 node /Users/zin-kg/code/hackathons/antler-medina-toronto-2026/gatehouse-worktrees/b-transfers/security/transfers-race.mjs` (`RACE_N` and `RACE_ROUNDS` change the size; defaults 40 and 6)
+Command: `BASE_URL=http://localhost:8190 node security/transfers-race.mjs` (`RACE_N` and `RACE_ROUNDS` change the size; defaults 40 and 6)
 
 PASS, 6 rounds of each:
 
@@ -176,18 +176,18 @@ A note on two false alarms in an earlier run of this script: a 400 appeared amon
 
 ## What ran, what did not
 
-- Ran: four Node scripts (Node's built-in `fetch`), using the helpers in `/Users/zin-kg/code/hackathons/antler-medina-toronto-2026/gatehouse-worktrees/b-transfers/tests/helpers/`. All users, orgs, teams and events were created by the scripts with made-up names.
+- Ran: four Node scripts (Node's built-in `fetch`), using the helpers in `tests/helpers/`. All users, orgs, teams and events were created by the scripts with made-up names.
 - Not run, out of the scope given for this pass: gitleaks, semgrep, npm audit, trivy, and the code-reading checks of the security-pass skill. Their absence is a gap for this report, not a pass.
 - Not possible: reading server logs, reading webhook payloads (see scenario 2).
 - Not covered: the transfer and refund race, `transfer_closed` timing, seats on transferred tickets. They are outside the six scenarios.
 
 ## Files
 
-- `/Users/zin-kg/code/hackathons/antler-medina-toronto-2026/gatehouse-worktrees/b-transfers/security/transfers-lib.mjs`: shared helpers
-- `/Users/zin-kg/code/hackathons/antler-medina-toronto-2026/gatehouse-worktrees/b-transfers/security/transfers-access.mjs`: scenarios 1 to 3
-- `/Users/zin-kg/code/hackathons/antler-medina-toronto-2026/gatehouse-worktrees/b-transfers/security/transfers-input.mjs`: scenarios 4 and 5
-- `/Users/zin-kg/code/hackathons/antler-medina-toronto-2026/gatehouse-worktrees/b-transfers/security/transfers-race.mjs`: scenario 6
-- `/Users/zin-kg/code/hackathons/antler-medina-toronto-2026/gatehouse-worktrees/b-transfers/security/transfers-repro.mjs`: step-by-step reproductions of T1, T2 and T3
+- `security/transfers-lib.mjs`: shared helpers
+- `security/transfers-access.mjs`: scenarios 1 to 3
+- `security/transfers-input.mjs`: scenarios 4 and 5
+- `security/transfers-race.mjs`: scenario 6
+- `security/transfers-repro.mjs`: step-by-step reproductions of T1, T2 and T3
 
 The scripts print ticket codes cut to four characters and never print tokens or webhook secrets. The scripts and this report are untracked; nothing was committed.
 
