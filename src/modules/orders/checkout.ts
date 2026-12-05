@@ -165,7 +165,18 @@ export async function createOrder(
 ): Promise<CreateOrderResult> {
   // A line of seats counts its seats; the seats themselves are kept beside
   // the merged line, sorted, so their order never makes a request different.
-  const seatRequest = readSeatRequest(input.items);
+  const seatRequest = await (async () => {
+    try {
+      return readSeatRequest(input.items);
+    } catch (err) {
+      // H2: once the event is no longer published, every request but an
+      // exact repeat of the one that made an order is a 404, whatever is
+      // wrong with its body. A body that names its seats badly is not that repeat.
+      const live = await db.maybeOne(`SELECT 1 FROM events WHERE id = $1 AND status = 'published'`, [eventId]);
+      if (!live) throw notFound();
+      throw err;
+    }
+  })();
   const lines = mergeLines(seatRequest.items).map((line) => {
     const seats = seatRequest.seatsOf(line.ticket_type_id);
     return seats ? { ...line, seats } : line;

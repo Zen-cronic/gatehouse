@@ -76,15 +76,20 @@ export async function placeOrder(tx: Tx, input: PlaceOrder): Promise<PlacedOrder
   for (const line of input.lines) {
     if (line.seats) seatsByType.set(line.ticketType.id, line.seats);
   }
+  // Seats first, in ascending ticket type id: the seat rows of every line of
+  // seats are locked, and each must be free. A seat that is not free decides
+  // the answer whatever else the order asks for, so a sold-out line beside
+  // it is still 409 `seat_unavailable`.
   for (const line of priced.lines) {
-    // A line of seats: its seat rows are locked, and every one must be free.
     const seats = seatsByType.get(line.ticketTypeId);
     if (seats && !(await claimSeats(tx, line.ticketTypeId, seats))) {
       throw conflict('seat_unavailable', 'A seat in this order is not available');
     }
+  }
+  for (const line of priced.lines) {
     const reserved = await reserveStock(tx, line.ticketTypeId, line.quantity, free ? 'sold' : 'held');
     if (!reserved) {
-      throw seats
+      throw seatsByType.has(line.ticketTypeId)
         ? conflict('seat_unavailable', 'A seat in this order is not available')
         : conflict('sold_out', 'Not enough tickets remain');
     }
