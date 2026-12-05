@@ -33,6 +33,9 @@ await runRounds(ID, async () => {
   if (right?.redemptions !== createdIdx.length) repro.push(`redemptions right after the burst reads ${right?.redemptions}, created orders ${createdIdx.length}`);
   if (right?.redemptions > 5 || after?.redemptions > 5) repro.push(`redemptions above max: ${right?.redemptions} / ${after?.redemptions}`);
   const paid = pays.filter((p) => p.status === 200).length;
+  // Every created order must really be paid: a failed payment would leave a pending order that only looks live.
+  if (paid !== createdIdx.length) repro.push(`${paid} of ${createdIdx.length} payments answered 200: ${JSON.stringify(tally(pays))}`);
+  if (orders.some((o) => o.status !== 'paid')) repro.push(`created orders read back as ${JSON.stringify(orders.map((o) => o.status))}, expected all paid`);
   if (after?.redemptions !== liveOrders) repro.push(`after paying (${paid}/${pays.length} pays 200, ${JSON.stringify(tally(pays))}) redemptions reads ${after?.redemptions}, live (paid or pending) orders ${liveOrders}`);
   return { ok: !repro.length, numbers: { created: createdIdx.length, exhausted_409: exhausted, responses: tally(res), redemptions_after_burst: right?.redemptions, redemptions_after_pay: after?.redemptions, pays_200: paid }, repro };
 });

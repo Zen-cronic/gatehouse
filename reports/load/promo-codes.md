@@ -102,3 +102,8 @@ Rerun by the promo builder on the same stack with no other tester on it (the mac
 | after the change | without code | 65 | 261 | 1,000 | 1,812 |
 
 Ruling: L-P5 is reproduced and stays open as a property of this scenario, not of promo codes. All 50 clients order and cancel on one ticket type, so every request waits for that ticket type's row lock, with or without a code; a code adds about 35 ms at the median. The base order scenario (P7 in the earlier reports) spreads clients over the seeded events and passes. No promo invariant broke in any run.
+
+## Updated 2026-12-05 15:05: two corrections from the review of the landing
+
+- The observation "Holds are shorter than ORDER_HOLD_SECONDS" above is withdrawn. The scenario took the hold length from `expires_at - created_at`, which are whole seconds with `expires_at` rounded up, so it read 4 s on a stack configured for 3 s and reported the difference as a shortfall. A hold is never shorter than configured (`tests/regression/orders-hold-length.expiry.test.mjs`). `load/scenarios/promo-p3-lapse.mjs` now measures against `ORDER_HOLD_SECONDS`.
+- `load/scenarios/promo-p1-exhaust.mjs` now fails when a payment of a created order does not answer 200 or the order does not read back as paid. Before, a round could pass with unpaid orders that were still pending.

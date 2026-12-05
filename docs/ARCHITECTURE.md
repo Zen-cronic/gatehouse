@@ -1080,7 +1080,7 @@ Tree writes of one org wait for their turn in the API process, not in the databa
 
 | File | What | Notes |
 |---|---|---|
-| `index.ts` | `POST`, `GET .../events/:eventId/promo-codes`; `PATCH .../promo-codes/:promoId` | Owners and staff. `load` scopes the event to the path's org and the caller's teams (B7: 404) and the code to the event. Each write checks the caller again with `lockAccess`. No delete route. |
+| `index.ts` | `POST`, `GET .../events/:eventId/promo-codes`; `PATCH .../promo-codes/:promoId` | Owners and staff. `load` scopes the event to the path's org and the caller's teams (B7: 404) and the code to the event. Every handler, the list included, starts its transaction with `requireEventAccess`: `lockAccess` for the caller, then the event's place in line and its row, shared. No delete route. |
 | `codes.ts` | The row, the response shape, the body schemas, `LIVE_REDEMPTIONS_SQL` | `redemptions` is never stored: it is the count of live rows in `promo_redemptions`, so it cannot drift or go below zero. |
 | `redeem.ts` | `lockPromoCode`, `usablePromoCode`, `checkRedeemable`, `recordRedemption` | Called by order creation (`src/modules/orders/checkout.ts`) inside its transaction. |
 
@@ -1098,10 +1098,10 @@ Releasing: `transitionOrder` sets `released_at` in the same statement that moves
 
 The two guarantees and the lock that carries them:
 
-- **Never more than `max_redemptions`.** A redemption is only written by a transaction that holds the code's row lock, so redemptions of one code are made one after the other. The count is read in a statement that runs after the lock is held, and the insert carries the same condition. The PATCH that lowers the maximum takes the same lock before it compares.
+- **Never more than `max_redemptions`.** A redemption is only written by a transaction that holds the code's row lock, so redemptions of one code are made one after the other. The count is read in a statement that runs after the lock is held, and the insert carries the same condition. The PATCH that sets a maximum first locks every ticket type of the event and releases the lapsed holds (so no payment of the event is half done), then takes the same lock and counts.
 - **Once per user.** The same lock, and the partial unique index `promo_redemptions_one_live_per_user`.
 
-Where the code lock sits in the lock order: after the event and the ticket types, before any order row (position 3a in the list under "Lock order"). It cannot deadlock, because a transaction holds at most one code row, only an order using the code and a PATCH of the code ever lock one, and nothing that releases a redemption touches the code row: a release changes only the redemption row of an order whose row lock the transaction already holds. So a transaction that holds an order row or waits in the event's line never waits for a code, and the sweeper, a cancel and a payment never take one.
+Where the code lock sits in the lock order: after the event and the ticket types, before any order row (position 3a in the list under "Lock order"). It cannot deadlock, because a transaction holds at most one code row, only an order using the code and a PATCH of the code ever lock one (the PATCH takes the event and the ticket types first, in the same order as an order does), and nothing that releases a redemption touches the code row: a release changes only the redemption row of an order whose row lock the transaction already holds. So a transaction that holds an order row or waits in the event's line never waits for a code, and the sweeper, a cancel and a payment never take one.
 
 ## Migrations
 

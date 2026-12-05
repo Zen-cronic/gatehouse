@@ -65,7 +65,11 @@ await runRounds(ID, async () => {
   const early = wins.filter((r) => r.endedAt < firstExpiry);
   const earlyByCreatedAt = wins.filter((r) => Date.parse(r.body.order.created_at) < firstExpiry).length;
   // How much shorter than ORDER_HOLD_SECONDS the holds were, from the client's send time.
-  const shortfallMs = Math.max(...holds.map((r) => r.startedAt + hold * 1000 - Date.parse(r.body.order.expires_at)));
+  // Measured against the configured hold (ORDER_HOLD_SECONDS, 3 on this stack), not against
+  // `expires_at - created_at`: both are whole seconds and `expires_at` is rounded up, so that
+  // difference can read one second more than the configured hold.
+  const configuredHold = Number(process.env.ORDER_HOLD_SECONDS || 3);
+  const shortfallMs = Math.max(...holds.map((r) => r.startedAt + configuredHold * 1000 - Date.parse(r.body.order.expires_at)));
   const firstWinMs = wins.length ? Math.min(...wins.map((r) => r.endedAt)) - firstExpiry : null;
   const odd = waveRes.filter((r) => !(r.status === 201 || is409(r, 'promo_code_exhausted')));
   const maxSample = Math.max(...samples.map((s) => s.v ?? -1));
