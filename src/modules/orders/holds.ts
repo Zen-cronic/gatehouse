@@ -62,28 +62,28 @@ export interface LapsedHoldsResult {
   /** Orders expired by this call. */
   expired: number;
   /**
-   * Ticket types that lapsed orders also hold and that the caller has not
-   * locked. Those orders were left alone; the caller can start again with
-   * these ids added to its lock set, or leave them to the sweeper.
+   * Ticket types that lapsed orders also hold and that were not locked.
+   * Those orders were left to the sweeper. Empty unless `locked: true` was
+   * passed, or an order lapsed at the very moment of the call.
    */
   unlockedTicketTypeIds: string[];
 }
 
-/**
- * Releases the holds that have lapsed on the given ticket types, so that
- * the stock counters are right at this moment and not only after the next
- * sweep (D29). Call it inside the transaction, after locking the event and
- * the ticket types (ascending id) and before reading or reserving stock.
- *
- * An order that also holds a ticket type outside `lockedTicketTypeIds`
- * cannot be released here without breaking the lock order; it is reported in
- * `unlockedTicketTypeIds` instead.
- */
-export async function releaseLapsedHolds(tx: Tx, lockedTicketTypeIds: readonly string[]): Promise<LapsedHoldsResult> {
-  if (lockedTicketTypeIds.length === 0) return { expired: 0, unlockedTicketTypeIds: [] };
+export interface LapsedHoldsOptions {
+  /**
+   * Pass true only when the caller has already locked exactly these ticket
+   * types (ascending id). The function then takes no ticket type lock itself
+   * and reports, instead of releasing, a lapsed order that also holds a
+   * ticket type outside the list.
+   */
+  locked?: boolean;
+}
+
+/** Pending orders past their hold that hold at least one of the ticket types, oldest first. */
+async function findLapsedOrders(tx: Tx, ticketTypeIds: readonly string[]): Promise<LapsedOrder[]> {
   // The lapsed set is read first, from the small index on pending orders by
   // hold end, and only then matched against the ticket types.
-  const lapsed = await tx.rows<LapsedOrder>(
+  return tx.rows<LapsedOrder>(
     `WITH lapsed AS MATERIALIZED (
        SELECT id, seq
          FROM orders
@@ -98,9 +98,44 @@ export async function releaseLapsedHolds(tx: Tx, lockedTicketTypeIds: readonly s
             ) t
       WHERE t.ticket_type_ids && $1::uuid[]
       ORDER BY l.seq`,
-    [lockedTicketTypeIds],
+    [ticketTypeIds],
   );
-  const locked = new Set(lockedTicketTypeIds);
+}
+
+/**
+ * Releases every hold that has lapsed on the given ticket types, inside the
+ * caller's transaction, so that the stock counters are right at this moment
+ * and not only after the next sweep (D29). Each lapsed order becomes
+ * `expired` and its units go back through `releaseStock`, which serves the
+ * waitlist first, oldest order first.
+ *
+ * Call it before reading `remaining` or calling `reserveStock`, wherever the
+ * answer must not count a lapsed hold as taken: order creation, a CSV
+ * import, joining a waitlist, a refund.
+ *
+ * What the caller must hold: the shared lock on the event (`lockEvent`, or
+ * its own `SELECT ... FROM events ... FOR SHARE`), and no ticket type lock
+ * yet. The function locks the ticket types it needs in ascending id (the
+ * given ones and any other type a lapsed order holds), and only when there
+ * is something to release; the usual case is one indexed read that finds
+ * nothing. A caller that has already locked its ticket types passes
+ * `{ locked: true }` instead (see `LapsedHoldsOptions`).
+ */
+export async function releaseLapsedHolds(
+  tx: Tx,
+  ticketTypeIds: readonly string[],
+  options: LapsedHoldsOptions = {},
+): Promise<LapsedHoldsResult> {
+  if (ticketTypeIds.length === 0) return { expired: 0, unlockedTicketTypeIds: [] };
+  let locked = new Set(ticketTypeIds);
+  if (!options.locked) {
+    const seen = await findLapsedOrders(tx, ticketTypeIds);
+    if (seen.length === 0) return { expired: 0, unlockedTicketTypeIds: [] };
+    locked = new Set([...ticketTypeIds, ...seen.flatMap((order) => order.ticket_type_ids)]);
+    await lockTicketTypes(tx, [...locked]);
+  }
+  // Read again under the locks: this is the list that is acted on.
+  const lapsed = await findLapsedOrders(tx, ticketTypeIds);
   const unlocked = new Set<string>();
   let expired = 0;
   for (const order of lapsed) {

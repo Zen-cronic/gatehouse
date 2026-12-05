@@ -123,7 +123,7 @@ export async function createOrder(
           }
         }
 
-        const lapsed = await releaseLapsedHolds(tx, locked.map((row) => row.id));
+        const lapsed = await releaseLapsedHolds(tx, locked.map((row) => row.id), { locked: true });
         if (lapsed.unlockedTicketTypeIds.length > 0 && round < LOCK_ROUNDS) {
           throw new NeedsMoreLocks(lapsed.unlockedTicketTypeIds);
         }
