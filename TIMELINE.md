@@ -4,13 +4,12 @@ How the build was steered: the current status, then one line per steering moment
 
 ## Status
 
-- **Phase:** every module is on main; second round of review fixes is landing. Waiting for the addendum (not released as of 12:42).
-- **Tests:** 112 of 112 test files green on main at 12:52 (door landing `091c2a2`); a fresh clone starts healthy.
-- **Security:** round 1 found nothing above low on the routes built by 12:15; the one low finding (package managers in the image) is fixed. A reviewer's finding that a stalled export download restarted the API was confirmed by the verifier at 12:50 and fixed in the 12:52 landing. Round 2 (refunds, ledger, waitlist and the remaining scenarios) is running.
-- **Load:** public event list p95 28 ms and order creation p95 36 ms at 50 clients on the seeded org, measured before the second authorization check on writes was added; being measured again.
-- **Open:** orders review fixes (in the landing queue), events and refunds second-round fixes, the general guard against database connection errors, the delivery-history cursor, an export memory cap.
-- **Running checks:** Fable 5.2 high-effort review of orders, refunds and the ledger; acceptance judge; load agent (ledger balance, restart, refund races); security pass round 2.
-- **Next:** read the acceptance and review reports, then the addendum.
+- **Phase:** Addendum A (teams) arrived about 13:00. The shared access seam is being built first; five module builders and three test writers follow it. Box: 90 minutes from 13:05.
+- **Tests:** 119 of 119 test files green on main at 13:00 (before the addendum's tests were added).
+- **Open before the addendum work:** an event cancellation that times out while buyers keep ordering on the same event (found by the second reviewer, shown live twice; with the orders builder); small review fixes landing for events, refunds, door and orders.
+- **Fixed since the last status:** a lost database connection no longer ends the API process (`bd8ab8c`); the stalled export download (`091c2a2`); the delivery-history cursor (`5f21d23`).
+- **Running checks:** security pass round 2, then the team matrix; load agent (ledger balance for 10 rounds, the database restart under load against the fix); acceptance judge.
+- **Next:** land the seam, release the module builders, review the seam and the teams module with both reviewers.
 
 ## Log
 
@@ -57,3 +56,11 @@ How the build was steered: the current status, then one line per steering moment
 | 12:50 | Verifier | Five findings from two reviews checked on a spare stack: confirmed that a client which stops reading a 16 MB export restarts the API (the database closes the idle transaction and the error has no listener), and that the delivery-history cursor can skip an attempt that finishes late; refuted two; one not reproducible in 128 rounds. |
 | 12:52 | Lead session | Asked for two fixes for the one crash: the door builder removes the trigger (the export no longer holds a connection while a client reads), and the foundation builder removes the class (no database connection error may end the process). |
 | 12:55 | Lead session | Ruled on the reviews of the refunds and events landings. Fix: writes re-check the caller's role inside their own transaction in the events module too (cancel refunds money), the ledger read, four small events items. Not doing, each recorded with its reason: totals past 2^53, old zone names on stored events, a promotion rolled back by a rejected join. Kept D31 against the reviewer a second time: a non-refundable order has no ticket a caller could validly name, so the spec's 409 is reachable only if state is checked first. |
+| 12:58 | Load agent | Reported a crash early instead of at the end of its list: restarting the database while orders are in flight ended the API process (3 of 3 tries). Same cause as the stalled export. Lead gave the reproduction to the foundation builder as its failing case. |
+| 13:00 | Second reviewer (Fable 5.2, high effort, live requests) | About 60 contract cases and six races on orders, refunds and the ledger matched the spec. One real finding, shown twice: cancelling an event answered 500 after 20 s while 40 buyers kept ordering on it, because a stream of shared locks never lets the cancel's lock in. Sent to the orders builder as a constraint with a required failing test. |
+| 13:00 | Operator | Passed on Addendum A (teams) and asked for a plan before any code. |
+| 13:02 | Lead session | Mistake: entering plan mode paused every running builder for about ten minutes, with landings half done. Rule from now on: while builders run, a plan is written as a file, not in plan mode. |
+| 13:04 | Lead session | Addendum plan approved by the operator. Decided: one shared file answers every team question and every module uses it, so the permission rule exists once; the seam and the migration land before any module starts; three test writers work from the addendum text only, each on a different model from the builders it tests. Recorded 19 readings of what the addendum leaves open in DECISIONS.md section C before any brief went out. |
+| 13:06 | Lead session | Named one race in the briefs before anyone built it: two leads removing one user from that user's last two teams at once would leave the user in no team, which by the addendum's own rule means access to every event. Team membership writes must lock the user's org membership row. |
+| 13:08 | Operator | Chose another agent's web design over ours and asked for it to be used as it is. The designer agent ports it unchanged into `web/`; the earlier requests for our own look were dropped. |
+
