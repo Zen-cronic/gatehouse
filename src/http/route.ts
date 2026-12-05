@@ -267,7 +267,8 @@ function refuseBody(req: FastifyRequest): void {
   if (!Buffer.isBuffer(bytes)) throw validationError('This request takes no body');
   let text: string;
   try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    // The byte-order mark is kept, so a body that is only a mark is not empty.
+    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
   } catch {
     throw validationError('This request takes no body');
   }
@@ -275,7 +276,8 @@ function refuseBody(req: FastifyRequest): void {
   if (/^[ \t\n\r]*$/.test(text)) return;
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    // A mark in front of a JSON text is dropped, as it is for a route with a body.
+    parsed = JSON.parse(text.startsWith('\uFEFF') ? text.slice(1) : text);
   } catch {
     throw validationError('The body is not valid JSON');
   }
