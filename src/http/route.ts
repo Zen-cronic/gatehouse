@@ -81,6 +81,13 @@ export interface GateContext<TUser> {
   /** Path parameters. Each one is a well-formed id, lower-cased. */
   params: Record<string, string>;
   user: TUser;
+  /**
+   * The Idempotency-Key header as it was sent, or null. Only on routes that
+   * declare `idempotencyKey: true`, and not validated yet (stage 4 does
+   * that). For a `load` that must know whether the request repeats an
+   * earlier one before it decides on a 404.
+   */
+  sentIdempotencyKey: string | null;
 }
 
 export interface OrgGateContext extends GateContext<AuthUser> {
@@ -173,6 +180,7 @@ type Kind = 'public' | 'user' | 'org';
 
 interface Gate {
   params: Record<string, string>;
+  sentIdempotencyKey: string | null;
   user: AuthUser | null;
   org?: OrgRow;
   role?: Role;
@@ -332,7 +340,8 @@ function define(app: FastifyInstance, kind: Kind, spec: CommonSpec<never, unknow
   const runGate = async (req: FastifyRequest): Promise<Gate> => {
     const user = kind === 'public' ? null : await authenticate(req);
     const params = readParams(req);
-    const gate: Gate = { params, user, res: undefined };
+    const sentKey = spec.idempotencyKey ? req.headers['idempotency-key'] : undefined;
+    const gate: Gate = { params, sentIdempotencyKey: typeof sentKey === 'string' ? sentKey : null, user, res: undefined };
     if (kind === 'org' && user) {
       const membership = await loadMembership(params.orgId as string, user.id);
       gate.org = membership.org;
@@ -340,7 +349,14 @@ function define(app: FastifyInstance, kind: Kind, spec: CommonSpec<never, unknow
       gate.access = await loadAccess(db, membership.org.id, user.id, membership.role);
     }
     // Handlers and gate functions get what they need by name, never the raw request.
-    const gateCtx = { params, user, org: gate.org, role: gate.role, access: gate.access };
+    const gateCtx = {
+      params,
+      user,
+      org: gate.org,
+      role: gate.role,
+      access: gate.access,
+      sentIdempotencyKey: gate.sentIdempotencyKey,
+    };
     if (load) gate.res = await load(gateCtx);
     if (roles && (!gate.role || !roles.includes(gate.role))) throw forbidden();
     if (authorize) await authorize({ ...gateCtx, res: gate.res });
@@ -389,6 +405,7 @@ function define(app: FastifyInstance, kind: Kind, spec: CommonSpec<never, unknow
       const ctx = {
         signal: closed.signal,
         params: gate.params,
+        sentIdempotencyKey: gate.sentIdempotencyKey,
         user: gate.user,
         org: gate.org,
         role: gate.role,
