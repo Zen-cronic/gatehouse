@@ -4,11 +4,12 @@ How the build was steered: the current status, then one line per steering moment
 
 ## Status
 
-- **Phase:** module builds. On main: auth, orgs, members, events and ticket types, the first slices of door and webhooks. Still building: orders (then refunds), the rest of door and webhooks.
-- **Tests:** 31 of 77 test files green on main at 12:07 (the rest wait on modules not built yet).
-- **Open findings:** 13 from the review of the foundation and 7 from the review of the door module, all with their builders. None is a cross-tenant hole.
-- **Running checks:** second reviewer on the auth and pipeline code, load and stress agent on its own stack, an independent contract tester, reviews of the events and webhooks landings.
-- **Next:** orders lands, then refunds starts; first attack run once orders is in.
+- **Phase:** module builds. On main: auth, orgs, members, events and ticket types (finished), the first slices of door and webhooks. Still building: orders (then refunds), the rest of door and webhooks.
+- **Tests:** 40 of 86 test files green on main at 12:12. The rest wait on orders, refunds and the rest of door and webhooks.
+- **Fixed:** all 9 accepted findings from the foundation review, each with a regression test that failed first.
+- **Open findings:** two P0s being reproduced by a verifier (a race between two owners removing each other; a webhook registration that completes after its caller's removal); the rest of the events, webhooks, door and auth reviews are with their builders.
+- **Running checks:** second reviewer on auth and the pipeline, load and stress agent on port 8186, an independent contract tester on port 8186, research on open-source security scanners.
+- **Next:** orders lands, then refunds starts; first security pass once orders is in.
 
 ## Log
 
@@ -36,3 +37,7 @@ How the build was steered: the current status, then one line per steering moment
 | 12:07 | Reviewer (Codex) | Review of the door landing: 9 findings, among them a check-in that could be ordered after the caller's removal from the org, and a cover upload that accepted a file with only a PNG signature. Sent to the builder as constraints with a regression test required for each. |
 | 12:09 | Lead session | The independent tester's provider refused the attack half of its brief. Kept it on contract and concurrency testing and left attack runs to the Claude reviewer and the security pass; did not reword the brief to get around the refusal. |
 | 12:10 | Operator | Asked whether a specialised open-source security agent or scanner should run against the API in place of home-made scripts. Research started; nothing is run until it reports. |
+
+| 12:12 | Foundation builder | All 9 accepted review findings fixed, each with a regression test that failed before the fix; baseline 40 of 86 files green. One fix went further than the constraint, with the reason recorded: sales times are now stored to the millisecond, because whole-second storage rounds and could turn a valid window into an empty one. |
+| 12:13 | Operator | Asked to retry the independent attack tester with the owner's authorization stated. Retried once with it stated plainly; the provider refused again. Stopped there; attack testing stays with Claude agents and the security tools under research. |
+| 12:15 | Reviewer (Codex) | Reviews of the auth, events and webhooks landings: 2 P0s (two owners removing each other at once; a webhook registration finishing after its caller was removed), 11 P1s. A verifier is reproducing the P0s before any fix brief; the other findings went to their builders with a regression test required first. Three events findings were routed to the orders and refunds work instead, because they depend on seams those modules provide. |
