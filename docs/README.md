@@ -26,7 +26,7 @@ The judgment calls each module's builder made below the level of `DECISIONS.md`.
 | [`decisions/door.md`](decisions/door.md) | G | `src/modules/door/` |
 | [`decisions/webhooks.md`](decisions/webhooks.md) | W | `src/modules/webhooks/` |
 | [`decisions/teams.md`](decisions/teams.md) | T | `src/modules/teams/` |
-| [`decisions/transfers.md`](decisions/transfers.md) | K | `src/modules/transfers/` |
+| [`decisions/transfers.md`](decisions/transfers.md) | T (the same letter as teams again since `df5446f`; see the file) | `src/modules/transfers/` |
 | [`decisions/pricing.md`](decisions/pricing.md) | M | Addendum B fees and tax: `src/modules/orders/pricing.ts`, the amounts on orders and tickets, `src/modules/refunds/amounts.ts`, the ledger summary |
 | [`decisions/promo.md`](decisions/promo.md) | PR | `src/modules/promo/` |
 | [`decisions/seats.md`](decisions/seats.md) | SE | `src/modules/seats/`, migration `0720` |
@@ -57,8 +57,9 @@ Load, stress, contract and security results live outside `docs/`, one file per r
 
 | Folder | What is in it |
 |---|---|
-| [`../reports/load/`](../reports/load/) | 39 load runs: `1216-e7e1b2f.md` to `1321-6efa193.md` (P1 to P10, C1 to C13), `1402-2ec47d9.md` to `1434-2ec47d9.md` (Addendum A: P11 to P14, C14 to C20, P1 to P8 again), `1443-40b1549.md` to `1539-4993a74.md` (lock fixes, the combined workload, lapsed holds, the order-commit change), `ft-fees-tax.md`, `promo-codes.md`, `seats-1421.md` and `transfers-1428.md` (Addendum B parts) |
+| [`../reports/load/`](../reports/load/) | 46 load runs: `1216-e7e1b2f.md` to `1321-6efa193.md` (P1 to P10, C1 to C13), `1402-2ec47d9.md` to `1434-2ec47d9.md` (Addendum A: P11 to P14, C14 to C20, P1 to P8 again), `1443-40b1549.md` to `1539-4993a74.md` (lock fixes, the combined workload, lapsed holds, the order-commit change), `1547-97c563e-backlog.md` to `1552-97c563e.md` (the order path's pass of record, with and without a backlog of lapsed holds), `1554-a9be58d.md` (stress with reserved seats), `1558-a9be58d-soak.md` (a five-minute soak), `ft-fees-tax.md`, `promo-codes.md`, `seats-1421.md` and `transfers-1428.md` (Addendum B parts) |
 | [`../reports/security/`](../reports/security/) | 8 security passes (`1240-40b1549.md`: S1 to S4 and S11; `1300-a721e52.md`: pass 2; `1420-0a6c509.md`: teams, S13 to S18; `ft-fees-tax.md`: fees and tax, scripts `security/ft-*.mjs`; `transfers-1406.md`: transfers, scripts `security/transfers-*.mjs`; `promo-codes.md`: promo codes, scripts `security/promo-*.mjs`; `1526-7882441-round3.md`: round 3 over everything on `main`, scripts `security/combined-*.mjs`; `seats-1410.md`: reserved seats), with the raw scanner output beside them (`*.sarif`, `npm-audit.json`, the `schemathesis` folder) |
+| [`../reports/acceptance/`](../reports/acceptance/) | The spec-only acceptance runs (base spec, Addendum A, Addendum B), indexed in its own `README.md`; scripts in `acceptance/` |
 | [`../reports/e2e/`](../reports/e2e/) | End-to-end journeys across features (`tests/combined/`): `1517-4cf8482.md` |
 | [`../reports/conformance/`](../reports/conformance/) | 4 conformance rounds (`1410-b087d2a.md` to `1511-9aa95d2.md`): the running API checked sentence by sentence against the spec, by the scripts in `conformance/` (how to run them: the top of `conformance/lib.mjs`) |
 | [`../reports/contract/`](../reports/contract/) | Outside contract and concurrency runs, written by another model from the spec alone: `1420-1fdac72-fees-tax-codex.md` (fees and tax), its scripts in the `codex-fees-tax` folder beside it |
@@ -83,10 +84,8 @@ Every limit below is recorded in the decision row or report it points to. This i
 
 - Team create, move and delete miss the 500 ms p95 target with 50 clients in one org: 548 to 761 ms, no 5xx; team reads meet it. `decisions/teams.md` (T19), `../reports/load/1455-7882441.md`, `../reports/load/1501-7882441.md`
 - The line in which an org's tree writes wait has no length limit and no timeout; it is bounded by the open connections. `decisions/teams.md` (T21)
-- Order creation with all 50 clients on one ticket type is close to the target: p95 424 and 402 ms in two runs since order creation frees the stock lock at commit. `../DECISIONS.md` (E11)
 - 50 clients ordering and then paying or cancelling on one or two ticket types wait for each other under the stock lock: p95 959 ms for seats and 878 ms unseated, measured at 14:25, before the order-commit change (E11). `decisions/seats.md` (SE17), `TEST-PLAN.md` "Known limit: many buyers on one ticket type"
 - The attendee list of an 80,000-ticket event has a p95 of 981 ms at 50 clients. `../reports/load/transfers-1428.md`
-- A request with no valid token and an oversized body has its body read to the end after the 401, with no byte limit. `../reports/security/1526-7882441-round3.md` (N2)
 - Requests in flight while the database restarts answer 500; the API stays up and no paid order is lost. `decisions/foundation.md` (F50), `../reports/load/1304-c135190.md`
 - A client paging the ledger while payments are written can miss an entry that commits late; paging again finds it, and the summary is right. `decisions/refunds.md` (R15)
 - A ledger whose sums pass 2^53 - 1 cents answers 500 instead of a rounded figure. `decisions/refunds.md` (R28)
@@ -212,6 +211,7 @@ Reading order for the whole repository: [`README.md`](../README.md), [`ARCHITECT
 | `docs/` | Architecture, test plan, OpenAPI, walkthrough, observability, coverage, trace, module decisions; this file is its index |
 | `harness/`, `.claude/` | Agent rules, hooks, scripts, skills and agent definitions |
 | `conformance/` | Conformance scripts, results in `reports/conformance/` |
+| `acceptance/` | Acceptance judge scripts, one folder per part (base spec, Addendum A, Addendum B), results in `reports/acceptance/` |
 | `.github/workflows/ci.yml` | CI on every push to `main`: a fresh clone started with plain `docker compose up` on Linux, then `harness/scripts/ci-smoke.sh` (the walkthrough as a smoke test); first green run 47565457534 |
 | `SPEC.md` | The spec, with Addenda A and B appended |
 | `DECISIONS.md`, `HARNESS.md`, `TIMELINE.md`, `AGENTS.md` | Decisions, how it was built, the steering log, agent rules |
