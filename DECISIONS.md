@@ -170,6 +170,9 @@ Field names are the spec's own. A relation is `<name>_id`. Every object has `id`
 | B9 | What a refund returns for a ticket that cost nothing | 0, and the ticket's `refunded_cents` is 0. A refund entry is still written (D32). | Consistent with the base rule |
 | B10 | The same code in another letter case, or with spaces | Codes match without regard to case and are returned in upper case; surrounding spaces are not trimmed, so they fail the format rule (400). | "Letters, digits and hyphens" |
 | B11 | A code and a seat line together, a code on a waitlist order | Allowed for seats like any ticket type; never applied to a promoted order. | Nothing excludes seats |
+| B12 | Order of the 409s on a transfer | The ticket's own state first (`ticket_void`, then `ticket_checked_in`), then the event's (`transfer_closed`), then `transfer_limit_reached`. So a ticket of a cancelled event answers `ticket_void`, because cancelling voided it. | The order in which the addendum lists the rules |
+| B13 | What the transfer's answer shows | The ticket as the caller may now see it: without `code`, since the caller is no longer the holder. `transfer_count` is on every ticket object and starts at 0. A refused transfer does not count toward the three. Passing a ticket back to an earlier holder is allowed. | "Only the new holder and the org's owners and staff may see the new code" |
+| B14 | New fields on existing objects and the export's new column | Added exactly as the addendum words them, for every event: the `seat` column is in every export (empty for ordinary tickets), and the ledger summary always has `fees_cents` and `tax_cents`. We do not make them conditional on the feature being used. | The addendum states them without a condition; a test suite written for the whole spec expects them everywhere |
 
 ## D. Answers from the organizer
 
