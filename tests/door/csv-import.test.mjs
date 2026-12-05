@@ -3,6 +3,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { api, expectError, uniq } from '../helpers/api.mjs';
 import { createEvent, createOrder, createTicketType, registerUser } from '../helpers/fixtures.mjs';
+import { assertSummary } from '../helpers/refunds.mjs';
 import { HEADER, allAttendees, assertImported, brief, cancelEvent, checkIn, guestRow, importCsv, remainingOf, setupDoor, toCsv } from '../helpers/door.mjs';
 
 const run = (ctx, text, token = ctx.owner.token) => importCsv(token, ctx.org.id, ctx.event.id, text);
@@ -34,7 +35,7 @@ describe('CSV import', () => {
     const ledger = await api('GET', `/api/orgs/${ctx.org.id}/ledger`, { token: ctx.owner.token });
     assert.equal(ledger.status, 200, brief(ledger));
     assert.deepEqual(ledger.body.items, []);
-    assert.deepEqual(ledger.body.summary, { gross_cents: 0, refunded_cents: 0, net_cents: 0 });
+    assertSummary(ledger.body.summary, { gross_cents: 0, refunded_cents: 0, net_cents: 0 });
     const orders = await api('GET', `/api/orgs/${ctx.org.id}/orders`, { token: ctx.owner.token });
     assert.deepEqual(orders.body.items, []);
   });
