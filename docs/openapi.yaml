@@ -825,11 +825,22 @@ paths:
                   maxItems: 100
                   items:
                     type: object
-                    required: [ticket_type_id, quantity]
+                    description: |
+                      `quantity` for an unseated ticket type, `seats` for a
+                      seated one, never both. The other way round, an unknown
+                      label and a seat named twice are 400 `validation_error`.
+                      A seat that is not available is 409 `seat_unavailable`
+                      and nothing is held.
+                    required: [ticket_type_id]
                     additionalProperties: false
                     properties:
                       ticket_type_id: { $ref: '#/components/schemas/Id' }
                       quantity: { type: integer, minimum: 1, maximum: 1000000 }
+                      seats:
+                        type: array
+                        minItems: 1
+                        maxItems: 5000
+                        items: { $ref: '#/components/schemas/SeatLabel' }
                 promo_code:
                   type: string
                   description: One promo code of the event, in any letter case.
@@ -1050,6 +1061,32 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/events/{eventId}/ticket-types/{ttId}/seats:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+      - $ref: '#/components/parameters/TicketTypeId'
+    get:
+      tags: [events]
+      operationId: listSeats
+      summary: The seat map of a ticket type of a published event (public)
+      description: |
+        Seats in the order they were created. `held` is a seat in a pending
+        order, `sold` a seat with a live ticket. A hold that has lapsed is
+        released first, to the waitlist first (D29). An unseated ticket type
+        has an empty list. A draft or cancelled event is 404.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of seats.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SeatList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/events/{eventId}/ticket-types/{ttId}/waitlist:
     parameters:
       - $ref: '#/components/parameters/EventId'
@@ -1178,7 +1215,8 @@ paths:
       summary: Issue complimentary tickets from a CSV file (owners and staff)
       description: |
         Columns `email`, `name`, `ticket_type` with a header row, UTF-8.
-        Invalid rows are skipped and reported. More tickets than `remaining`
+        Invalid rows are skipped and reported; a row for a seated ticket type
+        is invalid. More tickets than `remaining`
         rejects the whole file with 409 `sold_out`. Over 1 MB or 1,000 data
         rows is 413 (D36).
       requestBody:
@@ -1230,8 +1268,9 @@ paths:
       operationId: exportAttendees
       summary: Every ticket of the event as CSV (owners and staff)
       description: |
-        Columns `ticket_id`, `email`, `name`, `ticket_type`, `status`,
-        `checked_in_at`. Cells that a spreadsheet would read as a formula get
+        Columns `ticket_id`, `email`, `name`, `ticket_type`, `seat`, `status`,
+        `checked_in_at`. `seat` is empty for a ticket of an unseated ticket
+        type. Cells that a spreadsheet would read as a formula get
         a leading apostrophe (D37). Ticket codes are never exported.
       responses:
         '200':
@@ -1584,6 +1623,7 @@ components:
                 - event_cancelled
                 - quantity_below_sold
                 - sold_out
+                - seat_unavailable
                 - sales_closed
                 - idempotency_conflict
                 - promo_code_taken
@@ -1836,9 +1876,32 @@ components:
           items: { $ref: '#/components/schemas/Event' }
         next_cursor: { $ref: '#/components/schemas/NextCursor' }
 
+    SeatLabel:
+      type: string
+      pattern: '^[A-Za-z0-9-]{1,10}$'
+      description: Letters, digits and hyphens. Compared without regard to case; returned as created.
+    Seat:
+      type: object
+      required: [label, status]
+      additionalProperties: false
+      properties:
+        label: { $ref: '#/components/schemas/SeatLabel' }
+        status:
+          type: string
+          enum: [available, held, sold]
+    SeatList:
+      type: object
+      required: [items, next_cursor]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Seat' }
+        next_cursor: { $ref: '#/components/schemas/NextCursor' }
     TicketTypeCreate:
       type: object
-      required: [name, price_cents, quantity]
+      description: Send either `quantity` or `seats`. Both or neither is 400.
+      required: [name, price_cents]
       additionalProperties: false
       properties:
         name: { $ref: '#/components/schemas/Name' }
@@ -1850,6 +1913,12 @@ components:
           maximum: 100000000
           default: 0
         quantity: { type: integer, minimum: 1, maximum: 1000000 }
+        seats:
+          type: array
+          minItems: 1
+          maxItems: 5000
+          description: Makes the ticket type seated. Labels are unique without regard to case; the quantity is their number.
+          items: { $ref: '#/components/schemas/SeatLabel' }
         max_per_order: { type: integer, minimum: 1, maximum: 1000, default: 10 }
         sales_start:
           type: [string, 'null']
@@ -1866,7 +1935,11 @@ components:
         name: { $ref: '#/components/schemas/Name' }
         price_cents: { type: integer, minimum: 0, maximum: 100000000 }
         fee_cents: { type: integer, minimum: 0, maximum: 100000000 }
-        quantity: { type: integer, minimum: 1, maximum: 1000000 }
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 1000000
+          description: 400 on a seated ticket type, whose seats are fixed.
         max_per_order: { type: integer, minimum: 1, maximum: 1000 }
         sales_start: { type: [string, 'null'], format: date-time }
         sales_end: { type: [string, 'null'], format: date-time }
@@ -1883,6 +1956,7 @@ components:
         - sales_start
         - sales_end
         - remaining
+        - seated
         - created_at
       additionalProperties: false
       properties:
@@ -1904,7 +1978,10 @@ components:
         remaining:
           type: integer
           minimum: 0
-          description: Quantity minus tickets sold or held by pending orders.
+          description: Quantity minus tickets sold or held by pending orders. For a seated ticket type, the number of available seats.
+        seated:
+          type: boolean
+          description: True for a ticket type sold by named seat.
         created_at: { $ref: '#/components/schemas/Timestamp' }
     TicketTypeEnvelope:
       type: object
@@ -2001,6 +2078,10 @@ components:
         ticket_type_id: { $ref: '#/components/schemas/Id' }
         quantity: { type: integer, minimum: 1 }
         unit_price_cents: { type: integer, minimum: 0 }
+        seats:
+          type: array
+          description: Only on a line for a seated ticket type; the labels as created, in seat order.
+          items: { $ref: '#/components/schemas/SeatLabel' }
     Order:
       type: object
       required:
@@ -2077,6 +2158,7 @@ components:
         - order_id
         - event_id
         - ticket_type_id
+        - seat
         - holder_email
         - holder_name
         - code
@@ -2098,6 +2180,11 @@ components:
             - type: 'null'
         event_id: { $ref: '#/components/schemas/Id' }
         ticket_type_id: { $ref: '#/components/schemas/Id' }
+        seat:
+          description: The seat label as created, or null for a ticket of an unseated ticket type.
+          oneOf:
+            - $ref: '#/components/schemas/SeatLabel'
+            - type: 'null'
         holder_email: { type: string }
         holder_name: { type: string }
         code:

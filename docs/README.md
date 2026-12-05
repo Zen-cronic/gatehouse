@@ -29,6 +29,7 @@ The judgment calls each module's builder made below the level of `DECISIONS.md`.
 | [`decisions/transfers.md`](decisions/transfers.md) | K | `src/modules/transfers/` |
 | [`decisions/pricing.md`](decisions/pricing.md) | M | Addendum B fees and tax: `src/modules/orders/pricing.ts`, the amounts on orders and tickets, `src/modules/refunds/amounts.ts`, the ledger summary |
 | [`decisions/promo.md`](decisions/promo.md) | PR | `src/modules/promo/` |
+| [`decisions/seats.md`](decisions/seats.md) | SE | `src/modules/seats/`, migration `0720` |
 
 ## Trace: each spec sentence to the test that checks it
 
