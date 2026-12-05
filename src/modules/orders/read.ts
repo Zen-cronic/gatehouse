@@ -39,11 +39,15 @@ interface OrderStateAndTicket extends Partial<TicketRow> {
  * The order's current state and its tickets (oldest first), read in one
  * statement and so from one snapshot: a payment or a refund that commits
  * while the order is being read can never show up in the tickets but not in
- * the status, or the other way round. `known` is the row the access check
- * loaded; its lines and total never change.
+ * the status, or the other way round. The same statement checks again that
+ * the caller is the buyer or still a member of the event's org, so ticket
+ * codes are never returned on the strength of a membership that ended
+ * before they were read; then it is a 404. `known` is the row the access
+ * check loaded; its lines and total never change.
  */
 export async function readOrderWithTickets(
   known: OrderWithItemsRow,
+  user: AuthUser,
 ): Promise<{ order: OrderWithItemsRow; tickets: TicketRow[] }> {
   const rows = await db.rows<OrderStateAndTicket>(
     `SELECT o.status AS order_status, o.card_last4 AS order_card_last4,
@@ -53,8 +57,10 @@ export async function readOrderWithTickets(
        FROM orders o
        LEFT JOIN tickets t ON t.order_id = o.id
       WHERE o.id = $1
+        AND (o.user_id = $2
+             OR EXISTS (SELECT 1 FROM memberships m WHERE m.org_id = o.org_id AND m.user_id = $2))
       ORDER BY t.seq`,
-    [known.id],
+    [known.id, user.id],
   );
   const first = rows[0];
   if (!first) throw notFound();

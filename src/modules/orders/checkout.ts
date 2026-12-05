@@ -19,13 +19,25 @@ import { promoteWaitlist } from './promoter';
  */
 const MAX_LINES = 20_000;
 
+/**
+ * The most tickets one order may hold, over all its lines. It bounds what
+ * one request can write and what its response (and a stored replay) can
+ * weigh: 10,000 ticket rows and about 4 MB. Ten ticket types at the highest
+ * `max_per_order` still fit.
+ */
+export const MAX_TICKETS_PER_ORDER = 10_000;
+
 export const createOrderBody = v.object({
   items: v.array(
     v.object({
       ticket_type_id: v.uuid(),
-      // Any positive whole number is well-formed. The limit is the ticket
-      // type's max_per_order, checked on the merged quantity.
-      quantity: v.int({ min: 1, max: Number.MAX_SAFE_INTEGER }),
+      // Any positive whole number is well-formed, however large; it is capped
+      // so sums stay exact. The limit is the ticket type's max_per_order,
+      // checked on the merged quantity.
+      quantity: v.custom((value, reject) => {
+        if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) reject('must be a whole number of at least 1');
+        return Math.min(value as number, Number.MAX_SAFE_INTEGER);
+      }),
     }),
     { min: 1, max: MAX_LINES },
   ),
@@ -70,19 +82,19 @@ class NeedsEveryLock extends Error {
 }
 
 /**
- * True when the caller has a stored response from an order on this event.
- * It lets a replay through for an event that has been cancelled since (new
- * orders there are a 404).
+ * True when the caller has a stored response for this key from an order on
+ * this event. It lets a replay through for an event that has been cancelled
+ * since; every other order request there is a 404.
  */
-export async function hasStoredOrder(userId: string, eventId: string): Promise<boolean> {
+export async function hasStoredOrder(userId: string, key: string | null, eventId: string): Promise<boolean> {
+  if (key === null) return false;
   const row = await db.maybeOne(
     `SELECT 1
        FROM idempotency_keys k
        JOIN orders o ON o.id = k.resource_id
-      WHERE k.user_id = $1 AND k.operation = 'order'
-        AND k.response_status IS NOT NULL AND o.event_id = $2
-      LIMIT 1`,
-    [userId, eventId],
+      WHERE k.user_id = $1 AND k.operation = 'order' AND k.key = $2
+        AND k.response_status IS NOT NULL AND o.event_id = $3`,
+    [userId, key, eventId],
   );
   return row !== null;
 }
@@ -95,7 +107,8 @@ export async function hasStoredOrder(userId: string, eventId: string): Promise<b
  *   2. the event is locked (shared) and must still be published: 404
  *   3. the ticket types are locked in ascending id; one that is not part of
  *      the event is 400 `validation_error`, more than `max_per_order` is 400
- *      `max_per_order_exceeded`
+ *      `max_per_order_exceeded`, more than `MAX_TICKETS_PER_ORDER` tickets
+ *      in all is 400 `validation_error`
  *   4. a key that was used for a different request: 409 `idempotency_conflict`
  *   5. outside the sales window, by the clock read once the locks are held:
  *      409 `sales_closed`
@@ -144,6 +157,11 @@ export async function createOrder(
           if (line.quantity > line.ticketType.max_per_order) {
             throw badRequest('max_per_order_exceeded', 'The quantity for a ticket type is above its max_per_order');
           }
+        }
+        // Every quantity is within its max_per_order (at most 1,000) here, so the sum is exact.
+        const units = orderLines.reduce((sum, line) => sum + line.quantity, 0);
+        if (units > MAX_TICKETS_PER_ORDER) {
+          throw validationError(`items asks for more than ${MAX_TICKETS_PER_ORDER} tickets in one order`);
         }
         if (claim.kind === 'conflict') {
           throw conflict('idempotency_conflict', 'This Idempotency-Key was used for a different request');

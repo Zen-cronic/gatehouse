@@ -44,16 +44,16 @@ export function register(app: FastifyInstance): void {
     path: '/api/events/:eventId/orders',
     load: async (ctx) => {
       // Orders are only for published events; a draft or a cancelled one is a
-      // 404 for everyone. The one exception is a buyer who made an order
-      // here before: the request goes on, so that a repeat of the request
-      // that made it is still answered with the stored response. Anything
-      // else that buyer sends is a 404 from createOrder.
+      // 404 for everyone. The one exception is a request that carries the
+      // key of an order its sender made here before: it goes on, so that an
+      // exact repeat is answered with the stored response. With that key and
+      // a different body it is a 404 from createOrder.
       const event = await db.maybeOne<{ id: string; status: string }>('SELECT id, status FROM events WHERE id = $1', [
         ctx.params.eventId,
       ]);
       if (!event) throw notFound();
       if (event.status !== 'published') {
-        if (!(await hasStoredOrder(ctx.user.id, event.id))) throw notFound();
+        if (!(await hasStoredOrder(ctx.user.id, ctx.sentIdempotencyKey, event.id))) throw notFound();
       }
       return { eventId: event.id };
     },
@@ -103,7 +103,7 @@ export function register(app: FastifyInstance): void {
     path: '/api/orders/:orderId',
     load: (ctx) => loadVisibleOrder(ctx.user, ctx.params.orderId as string),
     handler: async (ctx) => {
-      const { order, tickets } = await readOrderWithTickets(ctx.res.order);
+      const { order, tickets } = await readOrderWithTickets(ctx.res.order, ctx.user);
       return ok({ order: serializeOrder(order), tickets: tickets.map(serializeTicket) });
     },
   });
