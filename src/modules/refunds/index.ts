@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { db } from '../../db/pool';
-import { notFound } from '../../http/errors';
-import { created, noContent, ok, orgRoute, OWNER_ONLY, replay, userRoute } from '../../http/route';
+import { forbidden, notFound } from '../../http/errors';
+import { ANY_MEMBER, created, noContent, ok, orgRoute, replay, userRoute } from '../../http/route';
+import { canSee, isLeadAnywhere, mayHandleMoney } from '../../shared/access';
 import { serializeLedgerEntry } from '../../shared/serializers';
 import { setEventCancelHandler } from '../events';
 import { cancelEventEffects } from './event-cancel';
@@ -20,15 +21,25 @@ export function register(app: FastifyInstance): void {
   orgRoute(app, {
     method: 'POST',
     path: '/api/orgs/:orgId/orders/:orderId/refunds',
-    roles: OWNER_ONLY,
+    // An owner, or a lead of the order's event (Addendum A). The role alone
+    // no longer decides, so every member passes here and `authorize` decides.
+    roles: ANY_MEMBER,
     load: async (ctx) => {
-      // An order of another org is the same 404 as an unknown id.
-      const order = await db.maybeOne<{ id: string; event_id: string }>(
-        'SELECT id, event_id FROM orders WHERE id = $1 AND org_id = $2',
+      // An order of another org, and one of an event the caller's teams do
+      // not let them see, are the same 404 as an unknown id.
+      const order = await db.maybeOne<{ id: string; event_id: string; team_id: string | null }>(
+        `SELECT o.id, o.event_id, e.team_id
+           FROM orders o
+           JOIN events e ON e.id = o.event_id
+          WHERE o.id = $1 AND o.org_id = $2`,
         [ctx.params.orderId, ctx.org.id],
       );
-      if (!order) throw notFound();
+      if (!order || !canSee(ctx.access, order.team_id)) throw notFound();
       return { order };
+    },
+    authorize: (ctx) => {
+      // Staff who see the order but do not lead its event, staff in no team included.
+      if (!mayHandleMoney(ctx.access, ctx.res.order.team_id)) throw forbidden();
     },
     body: refundBody,
     idempotencyKey: true,
@@ -49,10 +60,15 @@ export function register(app: FastifyInstance): void {
   orgRoute(app, {
     method: 'GET',
     path: '/api/orgs/:orgId/ledger',
-    roles: OWNER_ONLY,
+    // An owner (every entry), or a lead of at least one team (the entries of
+    // the events they lead). Other staff: 403.
+    roles: ANY_MEMBER,
+    authorize: (ctx) => {
+      if (ctx.access.role !== 'owner' && !isLeadAnywhere(ctx.access)) throw forbidden();
+    },
     paginated: true,
     handler: async (ctx) => {
-      const page = await readLedgerPage(ctx.org.id, ctx.user.id, ctx.page.after, ctx.page.limit);
+      const page = await readLedgerPage(ctx.access, ctx.page.after, ctx.page.limit);
       return ok({ ...ctx.paginate(page.rows, serializeLedgerEntry), summary: page.summary });
     },
   });

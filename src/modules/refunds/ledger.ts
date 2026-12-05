@@ -1,5 +1,9 @@
 import { db } from '../../db/pool';
+import type { Queryable } from '../../db/pool';
+import { withTransaction } from '../../db/tx';
 import { forbidden, notFound } from '../../http/errors';
+import { isLeadAnywhere, ledEventsSql, loadAccess } from '../../shared/access';
+import type { Access } from '../../shared/access';
 import type { LedgerEntryRow, Role } from '../../shared/rows';
 
 // The ledger route: GET /api/orgs/{orgId}/ledger.
@@ -7,19 +11,28 @@ import type { LedgerEntryRow, Role } from '../../shared/rows';
 // The page and the summary come from one statement, so they are read from
 // one snapshot of the table: a payment or a refund that commits while the
 // request runs is in both or in neither. The summary is always computed from
-// the entries themselves, over the whole org, never kept as a running total
-// that could drift from them.
+// the entries themselves, never kept as a running total that could drift
+// from them, and it covers exactly the entries the caller may list.
 //
-// The same statement reads the caller's membership, and the totals and the
-// page are empty unless that row says owner. So the money returned always
-// comes from a snapshot in which the caller is an owner of the org: an owner
-// removed or demoted between the route's role check and this read gets a 404
-// or a 403, and no entry leaves the database for them.
+// Who may read what is decided in the same snapshot as the entries:
+//
+//   - An owner sees every entry of the org. The owner statement reads the
+//     caller's membership itself and returns nothing unless it says owner.
+//   - A lead sees the entries of the events they lead (Addendum A). An entry
+//     reaches its event through its order. The filter is the access seam's
+//     `ledEventsSql`, which reads the caller's teams inside the statement.
+//     The caller's membership and teams are read first in the same
+//     repeatable-read transaction, to answer 404 or 403.
+//
+// So the money returned always comes from a moment at which the caller had
+// the right to see it: someone removed, demoted or taken out of a team
+// between the route's check and this read gets a 404, a 403 or fewer
+// entries, never a figure they may not see.
 
 export interface LedgerSummary {
-  /** The sum of every `payment` entry of the org. */
+  /** The sum of the `payment` entries the caller may list. */
   gross_cents: number;
-  /** The sum of every `refund` entry of the org. */
+  /** The sum of the `refund` entries the caller may list. */
   refunded_cents: number;
   /** gross_cents - refunded_cents. */
   net_cents: number;
@@ -32,8 +45,8 @@ export interface LedgerPage {
 }
 
 interface LedgerPageRow {
-  /** The caller's role in the org in this snapshot, or null when they are not a member. */
-  caller_role: Role | null;
+  /** Only in the owner statement: the caller's role in this snapshot, or null when not a member. */
+  caller_role?: Role | null;
   gross_cents: number;
   refunded_cents: number;
   net_cents: number;
@@ -47,47 +60,20 @@ interface LedgerPageRow {
   created_at: Date | null;
 }
 
-/**
- * One page of an org's ledger and the summary of the whole org, for a
- * caller who is an owner of the org at the moment of the read. A caller who
- * is no longer a member gets 404 and one who is no longer an owner 403.
- *
- * The totals are answered from the index on (org_id, type) that carries
- * amount_cents, and the page from the index on (org_id, seq). The left join
- * returns one row of totals even when the page is empty.
- */
-export async function readLedgerPage(orgId: string, userId: string, after: number, limit: number): Promise<LedgerPage> {
-  const result = await db.rows<LedgerPageRow>(
-    `WITH me AS (
-       SELECT role FROM memberships WHERE org_id = $1 AND user_id = $4
-     ),
-     totals AS (
-       SELECT COALESCE(SUM(amount_cents) FILTER (WHERE type = 'payment'), 0)::bigint AS gross_cents,
-              COALESCE(SUM(amount_cents) FILTER (WHERE type = 'refund'), 0)::bigint AS refunded_cents
-         FROM ledger_entries
-        WHERE org_id = $1 AND EXISTS (SELECT 1 FROM me WHERE role = 'owner')
-     ),
-     page AS (
-       SELECT id, seq, org_id, order_id, refund_id, type, amount_cents, created_at
-         FROM ledger_entries
-        WHERE org_id = $1 AND seq > $2 AND EXISTS (SELECT 1 FROM me WHERE role = 'owner')
-        ORDER BY seq
-        LIMIT $3
-     )
-     SELECT (SELECT role FROM me) AS caller_role,
+// Both statements end the same way: one row of totals, joined to the page.
+// The left join returns the totals even when the page is empty.
+const TOTALS_AND_PAGE = `
             t.gross_cents,
             t.refunded_cents,
             (t.gross_cents - t.refunded_cents)::bigint AS net_cents,
             p.id, p.seq, p.org_id, p.order_id, p.refund_id, p.type, p.amount_cents, p.created_at
        FROM totals t
        LEFT JOIN page p ON true
-      ORDER BY p.seq`,
-    [orgId, after, limit + 1, userId],
-  );
+      ORDER BY p.seq`;
+
+function toPage(result: LedgerPageRow[]): LedgerPage {
   const first = result[0];
   if (!first) throw new Error('The ledger query returned no totals');
-  if (first.caller_role === null) throw notFound();
-  if (first.caller_role !== 'owner') throw forbidden();
   const rows: LedgerEntryRow[] = [];
   for (const row of result) {
     if (row.id === null || row.seq === null || row.org_id === null || row.order_id === null) continue;
@@ -111,4 +97,107 @@ export async function readLedgerPage(orgId: string, userId: string, after: numbe
       net_cents: first.net_cents,
     },
   };
+}
+
+/**
+ * The whole org's ledger, for an owner. The statement reads the caller's
+ * membership and its totals and page are empty unless that row says owner;
+ * the role it found is returned with the page.
+ *
+ * The totals are answered from the index on (org_id, type) that carries
+ * amount_cents, and the page from the index on (org_id, seq).
+ */
+async function readOwnerLedger(
+  orgId: string,
+  userId: string,
+  after: number,
+  limit: number,
+): Promise<{ callerRole: Role | null; page: LedgerPage }> {
+  const result = await db.rows<LedgerPageRow>(
+    `WITH me AS (
+       SELECT role FROM memberships WHERE org_id = $1 AND user_id = $4
+     ),
+     totals AS (
+       SELECT COALESCE(SUM(amount_cents) FILTER (WHERE type = 'payment'), 0)::bigint AS gross_cents,
+              COALESCE(SUM(amount_cents) FILTER (WHERE type = 'refund'), 0)::bigint AS refunded_cents
+         FROM ledger_entries
+        WHERE org_id = $1 AND EXISTS (SELECT 1 FROM me WHERE role = 'owner')
+     ),
+     page AS (
+       SELECT id, seq, org_id, order_id, refund_id, type, amount_cents, created_at
+         FROM ledger_entries
+        WHERE org_id = $1 AND seq > $2 AND EXISTS (SELECT 1 FROM me WHERE role = 'owner')
+        ORDER BY seq
+        LIMIT $3
+     )
+     SELECT (SELECT role FROM me) AS caller_role,${TOTALS_AND_PAGE}`,
+    [orgId, after, limit + 1, userId],
+  );
+  return { callerRole: result[0]?.caller_role ?? null, page: toPage(result) };
+}
+
+/**
+ * The entries of the events the caller leads, and the summary of exactly
+ * those entries. An entry belongs to the event of its order. The filter is
+ * applied before the limit, so every page is full of the caller's own
+ * entries, and the same filter is under the totals.
+ *
+ * The entries are walked on the index on (org_id, seq); each one reaches its
+ * order and its event by primary key, and the led teams are worked out once
+ * for the statement.
+ */
+async function readLedLedger(q: Queryable, access: Access, after: number, limit: number): Promise<LedgerPage> {
+  const led = ledEventsSql(access, 'e.team_id', 4);
+  const result = await q.rows<LedgerPageRow>(
+    `WITH totals AS (
+       SELECT COALESCE(SUM(l.amount_cents) FILTER (WHERE l.type = 'payment'), 0)::bigint AS gross_cents,
+              COALESCE(SUM(l.amount_cents) FILTER (WHERE l.type = 'refund'), 0)::bigint AS refunded_cents
+         FROM ledger_entries l
+         JOIN orders o ON o.id = l.order_id
+         JOIN events e ON e.id = o.event_id
+        WHERE l.org_id = $1 AND ${led.sql}
+     ),
+     page AS (
+       SELECT l.id, l.seq, l.org_id, l.order_id, l.refund_id, l.type, l.amount_cents, l.created_at
+         FROM ledger_entries l
+         JOIN orders o ON o.id = l.order_id
+         JOIN events e ON e.id = o.event_id
+        WHERE l.org_id = $1 AND l.seq > $2 AND ${led.sql}
+        ORDER BY l.seq
+        LIMIT $3
+     )
+     SELECT${TOTALS_AND_PAGE}`,
+    [access.orgId, after, limit + 1, ...led.params],
+  );
+  return toPage(result);
+}
+
+/**
+ * One page of the ledger and its summary, for the caller the pipeline let
+ * through: an owner, or a lead of at least one team.
+ *
+ * An owner is served by one statement. If that statement finds the caller
+ * is no longer an owner, or the caller was not one to begin with, the answer
+ * is decided again from a single snapshot: the membership (404 when gone),
+ * the teams (403 when they lead nothing), then the led entries.
+ */
+export async function readLedgerPage(access: Access, after: number, limit: number): Promise<LedgerPage> {
+  if (access.role === 'owner') {
+    const read = await readOwnerLedger(access.orgId, access.userId, after, limit);
+    if (read.callerRole === 'owner') return read.page;
+    if (read.callerRole === null) throw notFound();
+  }
+  return withTransaction(
+    async (tx) => {
+      const member = await tx.maybeOne<{ role: Role }>(
+        'SELECT role FROM memberships WHERE org_id = $1 AND user_id = $2',
+        [access.orgId, access.userId],
+      );
+      if (!member) throw notFound();
+      const now = await loadAccess(tx, access.orgId, access.userId, member.role);
+      if (now.role !== 'owner' && !isLeadAnywhere(now)) throw forbidden();
+      return readLedLedger(tx, now, after, limit);
+    },
+    { isolation: 'repeatable read' },
+  );
 }
