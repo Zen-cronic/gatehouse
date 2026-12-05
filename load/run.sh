@@ -3,7 +3,7 @@
 # reports/load/<HHMM>-<short commit>.md.
 #
 #   load/run.sh                 every scenario (P1 to P10, C1 to C13)
-#   load/run.sh P1 P2 C11       only these
+#   load/run.sh P1 P2 C11       only these (CANCEL times one event cancellation)
 #   RESEED=1 load/run.sh        reset the probe stack (down -v, up) and seed first
 #
 # Environment:
@@ -35,6 +35,7 @@ cfile() {
     C1) echo c01-oversell ;; C2) echo c02-oversell-mixed ;; C3) echo c03-double-pay ;; C4) echo c04-same-key ;;
     C5) echo c05-pay-races ;; C6) echo c06-double-checkin ;; C7) echo c07-refund-races ;; C8) echo c08-ledger-balance ;;
     C9) echo c09-waitlist ;; C10) echo c10-expiry ;; C11) echo c11-last-owner ;; C12) echo c12-restart ;; C13) echo c13-webhooks ;;
+    CANCEL) echo cancel-timing ;;
   esac
 }
 
