@@ -57,11 +57,11 @@ Load, stress, contract and security results live outside `docs/`, one file per r
 
 | Folder | What is in it |
 |---|---|
-| [`../reports/load/`](../reports/load/) | 46 load runs: `1216-e7e1b2f.md` to `1321-6efa193.md` (P1 to P10, C1 to C13), `1402-2ec47d9.md` to `1434-2ec47d9.md` (Addendum A: P11 to P14, C14 to C20, P1 to P8 again), `1443-40b1549.md` to `1539-4993a74.md` (lock fixes, the combined workload, lapsed holds, the order-commit change), `1547-97c563e-backlog.md` to `1552-97c563e.md` (the order path's pass of record, with and without a backlog of lapsed holds), `1554-a9be58d.md` (stress with reserved seats), `1558-a9be58d-soak.md` (a five-minute soak), `ft-fees-tax.md`, `promo-codes.md`, `seats-1421.md` and `transfers-1428.md` (Addendum B parts) |
+| [`../reports/load/`](../reports/load/) | 47 load runs: `1216-e7e1b2f.md` to `1321-6efa193.md` (P1 to P10, C1 to C13), `1402-2ec47d9.md` to `1434-2ec47d9.md` (Addendum A: P11 to P14, C14 to C20, P1 to P8 again), `1443-40b1549.md` to `1539-4993a74.md` (lock fixes, the combined workload, lapsed holds, the order-commit change), `1547-97c563e-backlog.md` to `1552-97c563e.md` (the order path's pass of record, with and without a backlog of lapsed holds), `1554-a9be58d.md` (stress with reserved seats), `1558-a9be58d-soak.md` (a five-minute soak), `1611-85e5562.md` (the race scenarios on the order path review fixes), `ft-fees-tax.md`, `promo-codes.md`, `seats-1421.md` and `transfers-1428.md` (Addendum B parts) |
 | [`../reports/security/`](../reports/security/) | 8 security passes (`1240-40b1549.md`: S1 to S4 and S11; `1300-a721e52.md`: pass 2; `1420-0a6c509.md`: teams, S13 to S18; `ft-fees-tax.md`: fees and tax, scripts `security/ft-*.mjs`; `transfers-1406.md`: transfers, scripts `security/transfers-*.mjs`; `promo-codes.md`: promo codes, scripts `security/promo-*.mjs`; `1526-7882441-round3.md`: round 3 over everything on `main`, scripts `security/combined-*.mjs`; `seats-1410.md`: reserved seats), with the raw scanner output beside them (`*.sarif`, `npm-audit.json`, the `schemathesis` folder) |
 | [`../reports/acceptance/`](../reports/acceptance/) | The spec-only acceptance runs (base spec, Addendum A, Addendum B), indexed in its own `README.md`; scripts in `acceptance/` |
 | [`../reports/e2e/`](../reports/e2e/) | End-to-end journeys across features (`tests/combined/`): `1517-4cf8482.md` |
-| [`../reports/conformance/`](../reports/conformance/) | 7 conformance rounds (`1410-b087d2a.md` to `1600-df5446f.md`): the running API checked sentence by sentence against the spec, by the scripts in `conformance/` (how to run them: the top of `conformance/lib.mjs`) |
+| [`../reports/conformance/`](../reports/conformance/) | 8 conformance rounds (`1410-b087d2a.md` to `1621-e8ff94f.md`): the running API checked sentence by sentence against the spec, by the scripts in `conformance/` (how to run them: the top of `conformance/lib.mjs`) |
 | [`../reports/contract/`](../reports/contract/) | Outside contract and concurrency runs, written by another model from the spec alone: `1420-1fdac72-fees-tax-codex.md` (fees and tax), its scripts in the `codex-fees-tax` folder beside it |
 
 ## Reports
@@ -83,6 +83,7 @@ From the report files themselves, for the runs up to 14:34. Later runs (`reports
 Every limit below is recorded in the decision row or report it points to. This is the only list; `README.md` points here.
 
 - Team create, move and delete miss the 500 ms p95 target with 50 clients in one org: 548 to 761 ms, no 5xx; team reads meet it. `decisions/teams.md` (T19), `../reports/load/1455-7882441.md`, `../reports/load/1501-7882441.md`
+- A member change takes one advisory lock per owner, so an org with several thousand owners may exceed PostgreSQL's lock table and answer 500 (an untested estimate). `decisions/teams.md` (T22)
 - The line in which an org's tree writes wait has no length limit and no timeout; it is bounded by the open connections. `decisions/teams.md` (T21)
 - 50 clients ordering and then paying or cancelling on one or two ticket types wait for each other under the stock lock: p95 959 ms for seats and 878 ms unseated, measured at 14:25, before the order-commit change (E11). `decisions/seats.md` (SE17), `TEST-PLAN.md` "Known limit: many buyers on one ticket type"
 - The attendee list of an 80,000-ticket event has a p95 of 981 ms at 50 clients. `../reports/load/transfers-1428.md`
@@ -144,12 +145,12 @@ The static scanners (Semgrep CE, Gitleaks, Trivy 0.77.0 pinned by digest, `npm a
 
 ## Test suites
 
-Counted at commit `a775437`; the landing of the seats review fixes (`93ae708`) ran 247 of 247 test files green. The current state of every test is the gate's result (`harness/scripts/land.sh`).
+Counted at commit `f89a1bf`; the transfers fix landing (`420efb1`) ran 250 of 250 test files green. The current state of every test is the gate's result (`harness/scripts/land.sh`).
 
 | Kind | What it checks | Path | Files | Results |
 |---|---|---|---|---|
 | Functional, by area | The spec, area by area: `door` 12, `events` 15, `identity` 7, `ledger` 5, `orders` 12, `platform` 4, `refunds` 7, `waitlist` 6, `webhooks` 10 | `tests/<area>/` | 78 | gate output |
-| Regression | One file per bug found in review, failing without its fix | `tests/regression/` | 93 | gate output |
+| Regression | One file per bug found in review, failing without its fix | `tests/regression/` | 96 | gate output |
 | Combined journeys | End-to-end journeys across the base spec and both addenda, written from the spec alone | `tests/combined/` | 12 | gate output; report in `../reports/e2e/1517-4cf8482.md` |
 | Teams | Addendum A: the team routes | `tests/teams/` | 8 | gate output |
 | Team access | Addendum A: team rules on events, door, money and webhooks | `tests/team-access/` | 23 | gate output |
@@ -158,7 +159,7 @@ Counted at commit `a775437`; the landing of the seats review fixes (`93ae708`) r
 | Load and stress | P1 to P14 (performance), C1 to C20 (correctness under load) | `load/`, plan in `TEST-PLAN.md` | | `reports/load/` |
 | Security | S1 to S18: two-tenant matrix, fuzzing, attack scripts, static scans | `security/`, plan in `TEST-PLAN.md` | | `reports/security/` |
 
-Shared test helpers are in `tests/helpers/`. 247 test files in all.
+Shared test helpers are in `tests/helpers/`. 250 test files in all.
 
 ## Architecture
 
@@ -210,7 +211,7 @@ Reading order for the whole repository: [`README.md`](../README.md), [`ARCHITECT
 | `reports/` | Load, security, conformance and contract results, one file per run |
 | `docs/` | Architecture, test plan, OpenAPI, walkthrough, observability, coverage, trace, module decisions; this file is its index |
 | `harness/`, `.claude/` | Agent rules, hooks, scripts, skills and agent definitions |
-| `conformance/` | Conformance scripts, one per area (`a_openapi.mjs` to `z_seats_changes.mjs`, the last for the seats review fixes), results in `reports/conformance/` |
+| `conformance/` | Conformance scripts, one per area (`a_openapi.mjs` to `z_seats_changes.mjs`; `x_order_races.mjs` for the order path fixes, `z_seats_changes.mjs` for the seats review fixes), results in `reports/conformance/` |
 | `acceptance/` | Acceptance judge scripts, one folder per part (base spec, Addendum A, Addendum B), results in `reports/acceptance/` |
 | `.github/workflows/ci.yml` | CI on every push to `main`: a fresh clone started with plain `docker compose up` on Linux, then `harness/scripts/ci-smoke.sh` (the walkthrough as a smoke test); first green run 47565457534 |
 | `SPEC.md` | The spec, with Addenda A and B appended |
