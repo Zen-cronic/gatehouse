@@ -331,6 +331,19 @@ Things to know:
 - Deleting a webhook cascades to its deliveries and attempts.
 - Indexes for the list routes: `events (org_id, seq)`, `events (seq) WHERE status = 'published'`, `ticket_types (event_id, seq)`, `orders (user_id, seq)`, `orders (org_id, seq)`, `orders (expires_at) WHERE status = 'pending'`, `tickets (event_id, seq)`, `tickets (order_id, seq)`, `tickets (holder_email, seq)`, `ledger_entries (org_id, seq)`, `ledger_entries (org_id, type) INCLUDE (amount_cents)`, `waitlist_entries (ticket_type_id, seq)`, `webhooks (org_id, seq)`, `webhook_delivery_attempts (webhook_id, seq)`.
 
+## Door module
+
+`src/modules/door/` holds check-in, the attendee list, CSV import and export, and covers. Judgment calls are in `docs/decisions/door.md`.
+
+| File | Routes | How |
+|---|---|---|
+| `load.ts` | | `loadOrgEvent`: stage 2 for every org door route, the event scoped to the path's org |
+| `check-in.ts` | `POST .../events/:eventId/check-in` | One conditional `UPDATE ... WHERE status = 'valid'` joined to the event, so concurrent scans admit a ticket once; `ticket.checked_in` is queued in the same transaction |
+| `attendees.ts` | `GET .../attendees`, `GET .../attendees.csv` | Tickets joined to ticket types, read by `tickets (event_id, seq)`. `q` is a declared filter, so it binds the cursor. The export reads 1,000 rows at a time from one repeatable-read snapshot |
+| `csv.ts` | | RFC 4180 reader for the import; cell and line writer with the formula guard for the export |
+| `import.ts` | `POST .../attendees/import` | Parses and checks the whole file, then in one transaction checks the event, reserves stock with `reserveStock(..., 'sold')` per ticket type in id order, and inserts every ticket in one statement |
+| `covers.ts` | `PUT .../cover`, `GET /api/events/:eventId/cover` | Type from the first bytes, bytes in `event_covers`, `events.has_cover` set in the same transaction; served only for published events |
+
 ## Migrations
 
 Files are `migrations/NNNN_lower_case_name.sql`. Each runs once, in its own transaction, in number order, and is recorded in `schema_migrations`. A file whose number is lower than one already applied still runs, so the ranges below can land in any order. Never edit a migration that is on `main`; add a new one.
