@@ -1,0 +1,26 @@
+# Decisions: transfers
+
+Judgment calls made while building ticket transfers (`src/modules/transfers/`, Addendum B part 4). `SPEC.md` and `DECISIONS.md` (B6, B7) win wherever they speak.
+
+| Id | Open point | Our call | Why |
+|---|---|---|---|
+| T1 | Who the holder is | The signed-in user whose email equals `holder_email` (B6). Emails are stored lower-cased (`users` and `tickets` both have a CHECK for it), so an exact match on the lower-cased address ignores case and uses the existing `(holder_email, seq)` index. No new index. | B6; the stored form already makes case irrelevant |
+| T2 | Check order | 401, 404 (not the holder), 400 (body: `to_email` must be an email; unknown fields are 400 as everywhere), then in the transaction: 404 if someone else moved the ticket first, 400 if `to_email` is the holder's own address, then 409 `ticket_void`, `ticket_checked_in`, `transfer_closed`, `transfer_limit_reached` in that order. | D1; the 409s in the order the spec lists them |
+| T3 | Cancelled event | Its tickets are void (D23), so a transfer is 409 `ticket_void`, not `transfer_closed`. A valid ticket of a started event, or of an event that is not published, is `transfer_closed`. "Started" is compared with the database clock once the ticket row is locked. | Rule order in the spec: void first |
+| T4 | Locks | `lockEvent` (shared) then the ticket row `FOR UPDATE`: a subset of the orders module's order (event, ticket types, order, tickets), so it cannot deadlock with a refund; a check-in takes only the ticket row; an event cancellation holds the event exclusively and so runs before or after. The losing request re-reads the row under the lock: a second transfer finds another holder (404), a transfer after a check-in finds `checked_in`, a check-in after a transfer finds no ticket with its code (404), a transfer after a refund finds `void`. | "Exactly one action wins" |
+| T5 | New code | `newTicketCode()`, the generator orders and imports use (192 random bits, base64url). | Same shape, so check-in's code check still applies |
+| T6 | Limit | `transfer_count` is checked under the row lock, and the database refuses a count above 3 (CHECK). | Cannot be passed by racing |
+| T7 | Code on order reads | `GET /api/orders/{id}`: a ticket that has been transferred and is held by someone other than the caller is shown without the `code` key, unless the caller is a member of the order's org. A ticket never transferred is shown exactly as before. `GET /api/me/orders` lists orders without tickets, so it needed no change. | "Without `code` for tickets someone else now holds" |
+| T8 | Webhook | `ticket.transferred` with `{ticket, from_email, to_email}`, the ticket without its code, queued in the transfer's transaction. Added to the event type constraints (migration 0730) and to `WEBHOOK_EVENT_TYPES`, so webhooks can subscribe to it. | As stated |
+| T9 | Responses | Both routes return `{ticket}` with the code (the caller is the holder). Every ticket object gains `transfer_count`. | As stated |
+| T10 | Logs | Nothing in the module logs; requests are logged by the server without bodies, so no code or email reaches a log line. | No third-party data in logs |
+
+## Files outside the module
+
+- `migrations/0730_ticket_transfers.sql`
+- `src/server.ts` (registers the module)
+- `src/shared/rows.ts` (`transfer_count`, `ticket.transferred`)
+- `src/shared/serializers.ts` (`transfer_count` on tickets)
+- `src/http/errors.ts` (`transfer_closed`, `transfer_limit_reached`)
+- `src/modules/orders/read.ts` (selects `transfer_count`), `src/modules/orders/index.ts` (code hidden on the buyer's order read)
+- The door module needed no change: attendee lists read `t.*` and the export reads `holder_email`, which is always the current holder.

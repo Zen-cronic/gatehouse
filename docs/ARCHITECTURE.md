@@ -1055,6 +1055,15 @@ Locks, in the order they are taken:
 
 Two requests that lock each other's rows in opposite order (two leads removing each other) are a deadlock for the database; `withTransaction` runs the loser again.
 
+## Transfers module
+
+`src/modules/transfers/` (Addendum B, part 4): `GET /api/tickets/:ticketId` and `POST /api/tickets/:ticketId/transfer`, both user routes for the ticket's current holder only. Judgment calls are in `docs/decisions/transfers.md`.
+
+- `load` finds the ticket by id and `holder_email = lower(caller's email)`; anyone else gets 404. Emails are stored lower-cased, so this ignores case.
+- The transfer runs one transaction: `lockEvent` (shared), then the ticket `FOR UPDATE`, which is the orders module's lock order. Under the lock: still the holder (404), `to_email` not the holder's (400), then 409 `ticket_void`, `ticket_checked_in`, `transfer_closed` (not published, or started by the database clock), `transfer_limit_reached` (3). Then one `UPDATE` sets `holder_email`, a new `newTicketCode()` and `transfer_count + 1`, and `ticket.transferred` is queued with the ticket without its code plus `from_email` and `to_email`.
+- A check-in with the old code that waited on the row finds no ticket with that code (404); a refund that waited voids the transferred ticket; a second transfer finds another holder (404).
+- Reads elsewhere: every ticket carries `transfer_count`. `GET /api/orders/:orderId` leaves out `code` on a transferred ticket held by someone else, unless the caller is a member of the order's org. `GET /api/me/tickets`, the attendee list and the export read `holder_email`, which is always the current holder.
+
 ## Migrations
 
 Files are `migrations/NNNN_lower_case_name.sql`. The `migrate` service applies them as the owner of the schema before the API starts. Each runs once, in its own transaction, in number order, and is recorded in `schema_migrations`. A file whose number is lower than one already applied still runs, so the ranges below can land in any order. Never edit a migration that is on `main`; add a new one.
@@ -1067,6 +1076,7 @@ Files are `migrations/NNNN_lower_case_name.sql`. The `migrate` service applies t
 | 0300 to 0399 | refunds |
 | 0400 to 0499 | door |
 | 0500 to 0599 | webhooks |
+| 0730 to 0739 | transfers (Addendum B) |
 | 0600 to 0699 | teams (foundation) |
 | 0700 to 0709 | fees and tax (Addendum B) |
 
