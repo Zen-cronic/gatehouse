@@ -3,12 +3,12 @@
 // hold (ORDER_HOLD_SECONDS 3 to 10) so holds lapse during the run.
 //
 // Four workload events are added to the seeded org:
-//   E1 general admission, 400 tickets, fee 250, tax 13%, in a team with a lead,
+//   E1 general admission, 4,000 tickets, fee 250, tax 13%, in a team with a lead,
 //      code TAKE20 (20% off, at most 25 redemptions)
-//   E2 general admission, 300 tickets, no fee, no tax, code FRIENDS (500 cents off,
+//   E2 general admission, 3,000 tickets, no fee, no tax, code FRIENDS (500 cents off,
 //      unlimited); the owner cancels E2 halfway through the run
-//   E3 seated (120 seats) when the API takes `seats`, otherwise general
-//      admission, 120; fee 100, tax 5%
+//   E3 seated (1,200 seats) when the API takes `seats`, otherwise general
+//      admission, 1,200; fee 100, tax 5%
 //   E4 general admission, 60 tickets (sells out), no code
 // CLIENTS buyers (default 50) for SECONDS (default 180): order with and without
 // a code, on seated and unseated types; pay (5% declined); cancel; leave holds
@@ -67,14 +67,14 @@ const promo = async (eventId, body) => (await must(await api('POST', `/api/orgs/
 
 const leadTeam = lead.memberships.find((m) => m.role === 'lead').team;
 const e1 = await makeEvent('Harbourfront Winter Jazz Night', { team: leadTeam, tax: 1300 });
-const t1 = await must(await makeType(e1.id, { name: 'General Admission', price_cents: 4500, fee_cents: 250, quantity: 400 }), 201, 'E1 type');
+const t1 = await must(await makeType(e1.id, { name: 'General Admission', price_cents: 4500, fee_cents: 250, quantity: 4000 }), 201, 'E1 type');
 const e2 = await makeEvent('Danforth Comedy Showcase');
-const t2 = await must(await makeType(e2.id, { name: 'General Admission', price_cents: 2500, quantity: 300 }), 201, 'E2 type');
+const t2 = await must(await makeType(e2.id, { name: 'General Admission', price_cents: 2500, quantity: 3000 }), 201, 'E2 type');
 const e3 = await makeEvent('Roncesvalles String Quartet', { tax: 500 });
-const labels = Array.from({ length: 120 }, (_, i) => `${String.fromCharCode(65 + Math.floor(i / 20))}${(i % 20) + 1}`);
+const labels = Array.from({ length: 1200 }, (_, i) => `${String.fromCharCode(65 + Math.floor(i / 50))}${(i % 50) + 1}`);
 let seatedRes = await makeType(e3.id, { name: 'Orchestra', price_cents: 6000, fee_cents: 100, seats: labels });
 const seated = seatedRes.status === 201;
-if (!seated) seatedRes = await makeType(e3.id, { name: 'Orchestra', price_cents: 6000, fee_cents: 100, quantity: 120 });
+if (!seated) seatedRes = await makeType(e3.id, { name: 'Orchestra', price_cents: 6000, fee_cents: 100, quantity: 1200 });
 const t3 = await must(seatedRes, 201, 'E3 type');
 const e4 = await makeEvent('Kensington Vinyl Swap');
 const t4 = await must(await makeType(e4.id, { name: 'General Admission', price_cents: 1500, quantity: 60 }), 201, 'E4 type');
@@ -161,7 +161,7 @@ await Promise.all([...buyers.map((_, i) => client(i)), canceller]);
 const ran = (Date.now() - t0) / 1000;
 
 // Let every hold lapse and the sweeper run.
-const holdRow = psql("select coalesce(max(extract(epoch from expires_at - created_at)), 0) from orders where org_id = '" + org + "' and expires_at is not null");
+const holdRow = psql("select coalesce(max(extract(epoch from expires_at - created_at)), 0) from orders where event_id in (" + events.map((e) => `'${e.ev.id}'`).join(',') + ") and expires_at is not null");
 const holdSeconds = Math.ceil(Number(holdRow || 0));
 await sleep(Math.min(holdSeconds, 15) * 1000 + 8000);
 
