@@ -301,7 +301,8 @@ export function register(app: FastifyInstance): void {
         );
         const lockIds = [...new Set([ticketTypeId, ...sharing.map((row) => row.id)])].sort();
         await lockTicketTypes(tx, lockIds, event.id);
-        await releaseLapsedHolds(tx, lockIds);
+        // The locks are already held, so the release takes none of its own.
+        await releaseLapsedHolds(tx, lockIds, { locked: true });
         // A hold that lapsed after the locks were taken is not counted either.
         const lapsed = await lapsedHolds(tx, event.id);
         const current = withoutLapsed(
