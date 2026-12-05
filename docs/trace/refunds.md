@@ -4,6 +4,8 @@ Spec: `SPEC.md` ("API: refunds, ledger and waitlist", "Cancelling an event", the
 
 Origin: SPEC (written in the spec), DECISION (pinned by a `DECISIONS.md` id), DERIVED (a usual hidden check), ASSUMED (spec and decisions both silent; nothing is asserted).
 
+Updated 2026-12-05: D31 now follows the spec's order: every 400 before any 409, an exact replay before the ticket checks, and `idempotency_conflict` before the order's state. R-RS1 and R-RS5 now expect 400. R-RI4 and R-RI7 compare whole bodies, R-RI10 is new, and two ASSUMED rows are now settled.
+
 Updated 2026-12-05: D34 changed. A release promotes at any time before the event starts, so R-WP10 now expects a promotion after `sales_end`, and R-WP11 is new: no promotion once the event has started.
 
 Updated 2026-12-05: D31 narrowed. An empty or repeating `ticket_ids` is now a body fault and returns 400 before the order's state, so R-RS1 and R-RS5 no longer send an empty list expecting 409. R-RS2 now covers both states, and R-RS3a, R-RS6 and R-RS7 are new.
@@ -28,14 +30,14 @@ Status is `failing` until the routes land: the tests were written before the app
 | R-RF8 | Released stock can be bought again | DERIVED | full-and-partial: R-RF8 | failing |
 | R-RF9 | One `refund` entry per refund call | SPEC, D32 | full-and-partial: R-RF9 | failing |
 | R-RF10 | A 0-amount refund still writes one entry of 0 | D32 | full-and-partial: R-RF10 | failing |
-| R-RS1 | A pending or cancelled order is 409 `invalid_order_state` when `ticket_ids` holds an unknown id or a ticket of another paid order | SPEC, D31 | tests/refunds/order-state.test.mjs: R-RS1 | passing |
-| R-RS2 | A faulty body (missing, empty, repeated id, not a list, numbers) on a pending or cancelled order is 400 before the state | D31 | order-state: R-RS2 | failing until the D31 change lands |
+| R-RS1 | A pending or cancelled order with an unknown ticket or another order's ticket is 400 (an unpaid order has no tickets) | D31 | tests/refunds/order-state.test.mjs: R-RS1 | failing until the D31 change lands |
+| R-RS2 | A faulty body (missing, empty, repeated id, not a list, numbers) on a pending or cancelled order is 400 | D31 | order-state: R-RS2 | failing |
 | R-RS3 | An empty list on a paid order is 400 | D31 | order-state: R-RS3 | failing |
 | R-RS3a | A repeated id on a paid order is 400 | D31 | order-state: R-RS3a | passing |
 | R-RS4 | The failed calls change no order, ticket or ledger entry | SPEC | order-state: R-RS4 | failing |
-| R-RS6 | A second refund of an order whose only ticket is void, with a new key, is 409 `invalid_order_state` | D31 | order-state: R-RS6 | passing |
+| R-RS6 | A second refund, with a new key, of an order whose tickets are all void is 409 `invalid_order_state`. This is the only way to reach `invalid_order_state` on this route, because every 400 comes first and unpaid orders have no tickets (see also R-RE3, R-EC11). | SPEC, D31 | order-state: R-RS6 | passing |
 | R-RS7 | A void ticket of a partially refunded order is 409 `already_refunded` | SPEC, D31 | order-state: R-RS7 (also errors: R-RE4) | passing |
-| R-RS5 | An expired order: an empty list is 400; an unknown id or another order's ticket is 409 `invalid_order_state` | SPEC, D31 | tests/refunds/order-state.expiry.test.mjs (gated on `ORDER_HOLD_SECONDS` 1 to 5) | skipped unless gated on |
+| R-RS5 | An expired order is 400 for an empty list, an unknown id or another order's ticket | D31 | tests/refunds/order-state.expiry.test.mjs (gated on `ORDER_HOLD_SECONDS` 1 to 5) | skipped unless gated on |
 | R-RE2 | An unknown ticket id on a paid order is a 400 | D31 | errors: R-RE2 | failing |
 | R-RE3 | A `refunded` order is 409 `invalid_order_state`, checked before the tickets | SPEC, D31 | errors: R-RE3 | failing |
 | R-RE4 | A void ticket is 409 `already_refunded` | SPEC | errors: R-RE4 | failing |
@@ -57,12 +59,13 @@ Status is `failing` until the routes land: the tests were written before the app
 | R-RI1 | Same key and body returns the original 201 and refunds once | SPEC, D26 | tests/refunds/idempotency.test.mjs: R-RI1 | failing |
 | R-RI2 | Ticket ids in another order are the same body | D26 | idempotency: R-RI2 | failing |
 | R-RI3 | Same key, different body is 409 `idempotency_conflict` | SPEC | idempotency: R-RI3 | failing |
-| R-RI4 | A replay returns the original after the order changed | SPEC | idempotency: R-RI4 | failing |
+| R-RI4 | A replay returns the whole original 201 body, even after the order is fully refunded | SPEC, D26, D31 | idempotency: R-RI4 | failing |
 | R-RI5 | A failed request does not use up its key | SPEC | idempotency: R-RI5 | failing |
 | R-RI6 | Keys are scoped per operation | D26 | idempotency: R-RI6 | failing |
-| R-RI7 | Identical requests with one key at the same instant refund once | SPEC | idempotency: R-RI7 | failing |
+| R-RI7 | Identical requests with one key at the same instant: every answer is 201 with the same body; one refund and one entry | SPEC | idempotency: R-RI7 | failing |
 | R-RI8 | The same ticket refunded with different keys at once: one 201, the rest `already_refunded` | SPEC | idempotency: R-RI8 | failing |
 | R-RI9 | Two disjoint refunds at once both succeed and the order ends `refunded` | DERIVED | idempotency: R-RI9 | failing |
+| R-RI10 | A used key with a different valid list is 409 `idempotency_conflict`, even once the order is refunded | D31 | idempotency: R-RI10 | failing |
 
 ## Event cancellation
 
@@ -147,11 +150,9 @@ Status is `failing` until the routes land: the tests were written before the app
 
 | Point | Why nothing is asserted |
 |---|---|
-| Whether the losing requests among identical concurrent refunds with one key get the replayed 201 or a 409 | Spec says only "the same key never refunds twice". R-RI7 accepts 201 or 409 and checks that one refund and one entry exist. |
 | Joining a waitlist when the ticket type's own sales window (`sales_start`, `sales_end`) is closed but the event has not started | Spec names only "published event that hasn't started"; D34 does not say whether the ticket type window counts for joining. |
 | What happens to the waitlist and the released unit when stock is released after the event has started | D34 says nobody is promoted; whether the unit goes back to `remaining` or the entries stay is not stated. R-WP11 checks only that no order is created. |
 | The status of a free order (price 0) after its event is cancelled, and whether it gets a 0-amount refund entry | D32 now covers API refund calls only and D33 gives entries to orders with paid-for tickets, but neither names the free order's status. R-EC15 asserts only that its tickets are void and `refunded_cents` does not move. |
 | What `GET .../waitlist/me` returns on a cancelled event | Both "the list was cleared" and "the event is no longer public" give 404, so R-EC8 asserts 404 without telling them apart. |
 | Whether promotion happens inside the releasing request or a moment later through the sweeper | Spec says "automatically". The promotion tests poll for up to 3 seconds instead of asserting it is synchronous. |
 | Order of the losing codes when a refund races an event cancel (`already_refunded` or `invalid_order_state`) | Depends on which lands first; R-LC2 accepts either. |
-| Whether the replay of a refund key returns the order as it was then or as it is now | Spec says "returns the original response"; R-RI4 checks only the refund id and status. |

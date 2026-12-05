@@ -1,6 +1,7 @@
-// Refunds: the order's state is checked before the tickets (D31).
-// Pending and cancelled orders return 409 invalid_order_state whatever
-// tickets are named; only a malformed body comes first.
+// Refunds: the order of checks on non-refundable orders (D31). Every 400
+// comes before any 409, so an unpaid order (which has no tickets) answers
+// 400 for any ticket list. invalid_order_state is reached only by a second
+// refund of an order whose tickets are all void (R-RS6).
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { api, expectError } from '../helpers/api.mjs';
@@ -35,18 +36,18 @@ const ticketLists = () => [
   ['a ticket from another paid order', [s.tickets[0].id]],
 ];
 
-test('R-RS1 D31: a pending or cancelled order returns 409 invalid_order_state for any well-formed ticket list', async (t) => {
+test('R-RS1 D31: a pending or cancelled order with an unknown ticket or another order\'s ticket returns 400 validation_error', async (t) => {
   for (const [stateName, order] of states()) {
     for (const [listName, ids] of ticketLists()) {
       await t.test(`${stateName} order, ${listName}`, async () => {
         const res = await refund(s.owner.token, s.org.id, order.id, ids);
-        expectError(res, 409, 'invalid_order_state');
+        expectError(res, 400, 'validation_error');
       });
     }
   }
 });
 
-test('R-RS2 D31: a faulty body on a pending or cancelled order is 400 validation_error before the state', async (t) => {
+test('R-RS2 D31: a faulty body on a pending or cancelled order is 400 validation_error', async (t) => {
   const cases = [
     ['missing ticket_ids', {}],
     ['an empty list', { ticket_ids: [] }],

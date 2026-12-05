@@ -15,7 +15,7 @@ test('R-RI1: the same key and body returns the original 201 response and refunds
   assert.equal(first.status, 201, first.text);
   const replay = await refund(s.owner.token, s.org.id, s.order.id, body, { key });
   assert.equal(replay.status, 201, replay.text);
-  assert.equal(replay.body.refund.id, first.body.refund.id);
+  assert.deepEqual(replay.body, first.body);
   assert.equal(replay.body.refund.amount_cents, 1800);
   assert.equal(replay.body.order.status, 'partially_refunded');
   const entries = await refundEntries(s);
@@ -46,7 +46,7 @@ test('R-RI3: the same key with a different body returns 409 idempotency_conflict
   assert.equal((await refundEntries(s)).length, 1);
 });
 
-test('R-RI4: the replay still returns the original 201 after the order changed', async () => {
+test('R-RI4 D26 D31: the replay returns the whole original 201 body after the order is fully refunded', async () => {
   const s = await paidOrderSetup({ quantity: 2 });
   const key = uniq('refund');
   const first = await refund(s.owner.token, s.org.id, s.order.id, [s.tickets[0].id], { key });
@@ -55,7 +55,7 @@ test('R-RI4: the replay still returns the original 201 after the order changed',
   assert.equal(rest.status, 201, rest.text);
   const replay = await refund(s.owner.token, s.org.id, s.order.id, [s.tickets[0].id], { key });
   assert.equal(replay.status, 201, replay.text);
-  assert.equal(replay.body.refund.id, first.body.refund.id);
+  assert.deepEqual(replay.body, first.body, 'D26: the stored original response, unchanged');
   assert.equal((await refundEntries(s)).length, 2);
 });
 
@@ -80,19 +80,15 @@ test('R-RI6 D26: a key the same user used for an order does not block a refund',
   assert.equal(res.body.refund.order_id, s.order.id);
 });
 
-test('R-RI7: two identical requests with the same key at the same instant refund once', async () => {
+test('R-RI7: identical requests with one key at the same instant all get the same 201 and refund once', async () => {
   const s = await paidOrderSetup({ quantity: 2, price_cents: 2200 });
   const key = uniq('refund');
   const body = [s.tickets[0].id];
   const results = await Promise.all(
     Array.from({ length: 6 }, () => refund(s.owner.token, s.org.id, s.order.id, body, { key })),
   );
-  const ok = results.filter((r) => r.status === 201);
-  assert.ok(ok.length >= 1, `at least one 201, got ${results.map((r) => r.status)}`);
-  for (const r of results) {
-    if (r.status !== 201) assert.equal(r.status, 409, `only 201 or 409, got ${r.status} ${r.text}`);
-  }
-  assert.equal(new Set(ok.map((r) => r.body.refund.id)).size, 1, 'every 201 carries the same refund');
+  for (const r of results) assert.equal(r.status, 201, `every answer is 201, got ${r.status} ${r.text}`);
+  for (const r of results.slice(1)) assert.deepEqual(r.body, results[0].body, 'every answer is the same body');
   const entries = await refundEntries(s);
   assert.equal(entries.length, 1);
   assert.equal(entries[0].amount_cents, 2200);
@@ -125,4 +121,16 @@ test('R-RI9: two refunds that together cover the whole order at the same instant
   const { summary } = await ledgerAll(s.owner.token, s.org.id);
   assert.equal(summary.refunded_cents, 2000);
   assert.equal(summary.net_cents, 0);
+});
+
+test('R-RI10 D31: a used key with a different valid list is 409 idempotency_conflict, even once the order is refunded', async () => {
+  const s = await paidOrderSetup({ quantity: 2 });
+  const key = uniq('refund');
+  const both = [s.tickets[0].id, s.tickets[1].id];
+  const first = await refund(s.owner.token, s.org.id, s.order.id, both, { key });
+  assert.equal(first.status, 201, first.text);
+  assert.equal(first.body.order.status, 'refunded');
+  const other = await refund(s.owner.token, s.org.id, s.order.id, [s.tickets[0].id], { key });
+  expectError(other, 409, 'idempotency_conflict');
+  assert.equal((await refundEntries(s)).length, 1);
 });
