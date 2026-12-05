@@ -111,7 +111,12 @@ export async function runMixed({ seconds = 60, clients = 30, during } = {}) {
     repro.push(`summary ${JSON.stringify(summary)}; expected gross ${grossExpected}, refunded ${refundedExpected}, net ${grossExpected - refundedExpected}; entries sum gross ${gross}, refunded ${refunded}`);
   }
   if (cancelRes.status !== 200) repro.push(`event cancel answered ${cancelRes.status} ${cancelRes.text}`);
-  const fivexx = responses.filter((r) => r.status >= 500);
+  // An outage window ({ from, to } in epoch ms) returned by `during` (C12):
+  // a 5xx for a request that overlaps it is counted, not failed.
+  const win = duringResult?.outage;
+  const inOutage = (r) => win && r.startedAt <= win.to && r.endedAt >= win.from;
+  const outage5xx = responses.filter((r) => r.status >= 500 && inOutage(r)).length;
+  const fivexx = responses.filter((r) => r.status >= 500 && !inOutage(r));
   if (fivexx.length) repro.push(`${fivexx.length} 5xx responses, e.g. ${fivexx[0].method} ${fivexx[0].path} -> ${fivexx[0].status} ${fivexx[0].text.slice(0, 200)}`);
   const unexpected = responses.filter((r) => r.status === 409 && !['sold_out', 'invalid_order_state', 'already_refunded', 'sales_closed', 'event_cancelled'].includes(code(r)));
   if (unexpected.length) repro.push(`unexpected 409s: ${JSON.stringify(tally(unexpected))}`);
@@ -122,6 +127,7 @@ export async function runMixed({ seconds = 60, clients = 30, during } = {}) {
       requests: responses.length,
       orders: orders.length,
       paid_seen: seenPaid.size,
+      outage_5xx: outage5xx,
       gross_cents: summary?.gross_cents ?? -1,
       refunded_cents: summary?.refunded_cents ?? -1,
       responses: tally(responses),

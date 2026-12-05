@@ -23,19 +23,20 @@ export async function api(method, path, { token, body, headers = {}, form, timeo
     payload = JSON.stringify(body);
   }
   const started = performance.now();
+  const startedAt = Date.now();
   let res;
   try {
     res = await fetch(BASE_URL + path, { method, headers: h, body: payload, signal: AbortSignal.timeout(timeoutMs) });
   } catch (err) {
     const ms = performance.now() - started;
-    return { status: 0, body: null, text: String(err?.cause?.code || err?.name || err), ms, method, path };
+    return { status: 0, body: null, text: String(err?.cause?.code || err?.name || err), ms, method, path, startedAt, endedAt: Date.now() };
   }
   const text = await res.text();
   const ms = performance.now() - started;
   timings.push(ms);
   let parsed = null;
   try { parsed = text ? JSON.parse(text) : null; } catch { parsed = null; }
-  return { status: res.status, body: parsed, text, ms, headers: res.headers, method, path };
+  return { status: res.status, body: parsed, text, ms, headers: res.headers, method, path, startedAt, endedAt: Date.now() };
 }
 
 export function code(res) {
