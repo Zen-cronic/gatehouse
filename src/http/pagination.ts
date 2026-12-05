@@ -4,13 +4,15 @@ import { validationError } from './errors';
 
 // Pagination (D7, D8, E8). Every list is ordered by the `seq` column, oldest
 // first. The cursor holds the seq of the last item of the page and a MAC
-// over that seq and the list's binding (method, path with its ids, and the
+// over that seq and the list's binding (GET, path with its ids, and the
 // route's declared filters), so the server only accepts a cursor it issued
 // for that same list. A different `limit` is fine.
 
 export const DEFAULT_LIMIT = 50;
 export const MAX_LIMIT = 100;
 const MAC_BYTES = 16;
+const ZERO = 0x30;
+const NINE = 0x39;
 
 export interface PageRequest {
   /** Page size, 1 to 100. Query with `LIMIT limit + 1` to learn whether more rows follow. */
@@ -43,13 +45,23 @@ function decodeCursor(binding: string, cursor: unknown): number {
   if (typeof cursor !== 'string' || cursor.length < 23 || cursor.length > 64 || !/^[A-Za-z0-9_-]+$/.test(cursor)) {
     throw invalid;
   }
-  const raw = Buffer.from(cursor, 'base64url');
-  // Reject a second spelling of the same bytes.
-  if (raw.toString('base64url') !== cursor || raw.length <= MAC_BYTES) throw invalid;
-  const seq = raw.subarray(MAC_BYTES).toString('ascii');
-  if (!/^[1-9][0-9]{0,15}$/.test(seq)) throw invalid;
-  if (!timingSafeEqual(raw.subarray(0, MAC_BYTES), mac(binding, seq))) throw invalid;
-  return Number(seq);
+  const digits = Buffer.from(cursor, 'base64url').subarray(MAC_BYTES);
+  // The sequence number is read byte by byte: only the bytes "0" to "9"
+  // count as digits, and no text decoding is involved.
+  if (digits.length < 1 || digits.length > 16 || digits[0] === ZERO) throw invalid;
+  let seq = 0;
+  for (const byte of digits) {
+    if (byte < ZERO || byte > NINE) throw invalid;
+    seq = seq * 10 + (byte - ZERO);
+  }
+  if (!Number.isSafeInteger(seq)) throw invalid;
+  // The cursor must be, character for character, the one this server issues
+  // for that position in this list. That one comparison covers the MAC and
+  // every other spelling or byte form of the same value.
+  const issued = Buffer.from(encodeCursor(binding, seq), 'ascii');
+  const given = Buffer.from(cursor, 'ascii');
+  if (given.length !== issued.length || !timingSafeEqual(given, issued)) throw invalid;
+  return seq;
 }
 
 function parseLimit(raw: unknown): number {
