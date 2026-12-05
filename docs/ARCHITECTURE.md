@@ -445,8 +445,27 @@ An order's ticket types are read first without a lock (`readOrderLines`; the lin
 
 - `serializeOrder` shows it as `expired`.
 - Pay and cancel go through `transitionOrder` with `hold: 'live'`, compared with the database clock under the row lock; a lapsed order is expired and released in that same request, and the answer is 409.
-- `releaseLapsedHolds(tx, lockedTicketTypeIds)` expires the lapsed orders that hold the given ticket types and releases their stock. Call it after locking the ticket types and before reading `remaining` or calling `reserveStock`, wherever the answer must be right at that instant (checkout does; the waitlist join should). An order that also holds a ticket type the caller has not locked is skipped and reported in `unlockedTicketTypeIds`; checkout starts again with those locked.
+- `releaseLapsedHolds` (below) expires the lapsed orders that hold the given ticket types and releases their stock, inside the caller's transaction.
 - The `order-expiry` loop expires what is left, each order in its own transaction.
+
+#### The lapsed-hold seam
+
+```ts
+import { releaseLapsedHolds } from '../orders/holds';   // src/modules/orders/holds.ts
+
+releaseLapsedHolds(
+  tx: Tx,
+  ticketTypeIds: readonly string[],
+  options?: { locked?: boolean },
+): Promise<{ expired: number; unlockedTicketTypeIds: string[] }>
+```
+
+One function for every module that reads or reserves stock and must not count a lapsed, not yet swept hold as taken (D29): checkout, the CSV import, the waitlist join, a quantity edit, a refund. It is the same code path as the sweeper: each lapsed order goes to `expired` through `transitionOrder`, its units go back through `releaseStock`, and the waitlist is served first, oldest order first. Do not write a second copy.
+
+- Call it inside your transaction, after the shared lock on the event (`lockEvent`, or your own `SELECT ... FROM events ... FOR SHARE`) and before `reserveStock` or before reading `held`, `sold` or `remaining`.
+- By default it takes the ticket type locks it needs itself, in ascending id: the ids given plus any other ticket type a lapsed order holds. It locks only when there is something to release; the usual case is one indexed read that finds nothing. A caller that already holds every ticket type of the event (the import) may call it the same way.
+- A caller that has locked only its own ticket types passes `{ locked: true }`. The function then takes no lock, and a lapsed order that also holds a ticket type outside the list is left alone and reported in `unlockedTicketTypeIds` (checkout starts again with those locked; anyone else can leave them to the sweeper).
+- Read the ticket type row again afterwards: `held` has changed, and a promotion may have taken the released unit.
 
 Released stock always goes through `releaseStock`, which calls `promoteWaitlist`: while units remain and sales are open, the first person waiting gets an order for one ticket at the current price (`source = 'waitlist'`; `pending` with a normal hold, or `paid` with its ticket when free), leaves the waitlist, and `waitlist.promoted` is queued, all in the releasing transaction.
 
