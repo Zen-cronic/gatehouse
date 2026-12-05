@@ -135,6 +135,7 @@ Every significant change is reviewed by a model that did not write it: see `harn
 
 | Time | Range | Reviewer | Findings | Confirmed | Fixed in |
 |---|---|---|---|---|---|
+| 11:59 | `fb249c2..ed52a2f` (foundation: pipeline, schema, seams, gate scripts) | Codex `gpt-6.2-astra`, xhigh | 14 | 13 accepted (9 code, 2 tests, 1 decision changed: D28, 1 gate script); 1 rejected (D31 kept, reason in DECISIONS.md) | pending |
 
 ## What enforced what
 
