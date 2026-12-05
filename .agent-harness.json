@@ -6,9 +6,9 @@
     "test_setup": "docker compose config -q >/dev/null 2>&1 || exit 0; docker compose up -d --wait --build",
     "test_setup_timeout_seconds": 300,
     "test_paths": ["tests/", "docs/TRACE.md"],
-    "compose_file": "compose.yaml",
+    "compose_file": "docker-compose.yml",
     "compose_env": "none",
-    "health_url": "http://localhost:8080/health"
+    "health_url": "http://localhost:8080/api/health"
   },
   "done_check": true
 }
