@@ -28,6 +28,16 @@ Judgment calls made while building the skeleton, the request pipeline and the sc
 |---|---|---|---|
 | F16 | Bearer tokens | 256 random bits. The database stores only the SHA-256 of a token. | A slow hash is for low-entropy secrets; a random token needs none, and a leaked database still yields no usable token |
 
+| F31 | Password hashing | argon2id from `node:crypto` with 19 MiB of memory, 2 passes and 1 lane (the OWASP minimum), a 16-byte salt and a 32-byte tag, stored as a PHC string. At most 4 hashes run at once; further requests wait in line. | The spec asks for a slow salted hash; the cap keeps a burst of logins from using every worker thread |
+| F32 | Timing | Login always does one full hash, against a throwaway hash when the email has no account. Register hashes the password before it looks at the email. | Response time must not show whether an email exists |
+| F33 | Login input | The email is any string of 1 to 254 characters, lower-cased; a malformed address is a failed login (401, counted), not a 400. A password over 1,024 characters is a 400. An empty password is a failed login. | Login should not describe the account rules beyond what register already shows |
+| F34 | Limit under concurrency | Failed attempts for one email are recorded one at a time under a per-email lock. However many arrive together, exactly 11 are answered 401 and the rest 429. `Retry-After` is the number of seconds until the eleventh most recent failure leaves the 60-second window. | D12 says a 429 is not counted, so the count can never pass 11 |
+| F35 | Limit and the right password | The limit is checked before the password and again after it, so a right password that arrives while the limit comes on still gets 429. | D12 |
+| F36 | Org list order | `GET /api/orgs` is ordered by when each org was created, not by when the caller joined it. The member list is ordered by when each member was added. | D7: lists are in creation order of the items they return |
+| F37 | Org name | 1 to 200 characters, like the other names (D11, D16). Need not be unique. | The spec gives no limit |
+| F38 | Role change to the same role | Returns 200 and changes nothing. Promoting never hits the last-owner rule. | PATCH is a "set" |
+| F39 | Last-owner check | Inside the lock the rule counts the owners other than the target. A member removed by a request that finished while this one waited gives 404. | D43 |
+
 ## Data model
 
 | Id | Open point | Our call | Why |

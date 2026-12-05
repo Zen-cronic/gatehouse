@@ -286,6 +286,17 @@ findMembership(orgId, userId): Promise<{ org: OrgRow; role: Role } | null>
 
 `findMembership` is for user routes whose access depends on org membership, for example `GET /api/orders/{orderId}` (the buyer, or a member of the event's org).
 
+## Identity (auth and orgs modules)
+
+Built in step 2; other modules use it only through the pipeline (`ctx.user`, `ctx.org`, `ctx.role`).
+
+- `src/modules/auth/passwords.ts`: argon2id from `node:crypto` (19 MiB, 2 passes, 1 lane), stored as a PHC string. At most 4 hashes run at once and the rest wait in line, so a burst of logins cannot take the worker threads or the memory other routes need. `verifyPassword(password, null)` does a full dummy hash, so an unknown email costs the same time as a wrong password.
+- `src/modules/auth/sessions.ts`: a session token is 256 random bits; `sessions.token_hash` holds only its SHA-256; it lasts 24 hours; logout deletes the row.
+- `src/modules/auth/login-limit.ts`: the D12 limit. Failures are rows in `login_attempts`; recording one takes a per-email advisory lock, so exactly 11 concurrent wrong attempts get 401 and the rest 429.
+- `src/modules/orgs/index.ts`: org and member routes. Changing or removing an owner locks the org's owner rows first and counts the other owners inside the lock (D43).
+- `ctx.user` is `{ id, email, name, created_at, sessionId }`. A buyer's `holder_email` and `holder_name` come from `ctx.user.email` and `ctx.user.name`.
+- A loop named `auth-cleanup` deletes expired sessions and old login attempts once a minute.
+
 ## Tables
 
 All in `migrations/0001_initial_schema.sql` (`0002` relaxes one format check). Each column has a matching field in `src/shared/rows.ts`.
