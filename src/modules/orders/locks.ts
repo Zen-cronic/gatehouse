@@ -8,6 +8,8 @@ import type { EventStatus, TicketTypeRow } from '../../shared/rows';
 //   2. the event: its place in line,    queueOnEvent (inside lockEvent)
 //      then the row, shared             lockEvent
 //   3. ticket type rows, ascending id   lockTicketTypes
+//      then at most one promo code row, when the order names a code
+//      (lockPromoCode in src/modules/promo/redeem.ts)
 //   4. the order row                    lockOrder
 //   5. waitlist entries, tickets
 //

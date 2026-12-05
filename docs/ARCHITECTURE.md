@@ -928,6 +928,7 @@ Every transaction that changes orders or stock takes its row locks in this order
 1. the idempotency key (`claimIdempotencyKey`)
 2. the event: `lockEvent(tx, eventId)`, which first takes a place in the event's line (`queueOnEvent(tx, eventId, 'shared')`, an advisory lock) and then the row, shared (`SELECT ... FOR SHARE`)
 3. ticket type rows in ascending id: `lockTicketTypes(tx, ids, eventId?)`
+   - 3a. at most one promo code row, only when the order names a code: `lockPromoCode` (see "Promo module")
 4. the order row: `lockOrder(tx, orderId)`
 5. waitlist entries and tickets
 
@@ -1063,6 +1064,35 @@ No row is taken shared and upgraded later. Two team writes therefore never wait 
 - A check-in with the old code that waited on the row finds no ticket with that code (404); a refund that waited voids the transferred ticket; a second transfer finds another holder (404).
 - Reads elsewhere: every ticket carries `transfer_count`. `GET /api/orders/:orderId` leaves out `code` on a transferred ticket held by someone else, unless the caller is a member of the order's org; `GET /api/me/orders` items carry their `tickets` under the same rule (`listTicketsOfBuyerOrders`). `GET /api/me/tickets`, the attendee list and the export read `holder_email`, which is always the current holder.
 
+## Promo module
+
+`src/modules/promo/` holds promo codes (Addendum B, part 1). Judgment calls are in `docs/decisions/promo.md`.
+
+| File | What | Notes |
+|---|---|---|
+| `index.ts` | `POST`, `GET .../events/:eventId/promo-codes`; `PATCH .../promo-codes/:promoId` | Owners and staff. `load` scopes the event to the path's org and the caller's teams (B7: 404) and the code to the event. Each write checks the caller again with `lockAccess`. No delete route. |
+| `codes.ts` | The row, the response shape, the body schemas, `LIVE_REDEMPTIONS_SQL` | `redemptions` is never stored: it is the count of live rows in `promo_redemptions`, so it cannot drift or go below zero. |
+| `redeem.ts` | `lockPromoCode`, `usablePromoCode`, `checkRedeemable`, `recordRedemption` | Called by order creation (`src/modules/orders/checkout.ts`) inside its transaction. |
+
+Tables (migration 0710): `promo_codes` (one per event and code; the code is stored in upper case, so `UNIQUE (event_id, code)` ignores case) and `promo_redemptions` (one row per order that used a code, live until `released_at` is set).
+
+How an order uses a code:
+
+1. The normalised code is part of the idempotency fingerprint. A request with no `promo_code` has the fingerprint it had before promo codes existed.
+2. After the ticket type locks, `lockPromoCode` takes the code's row lock (`FOR UPDATE`). The four invalid cases answer 400 `invalid_promo_code` with one message, with the other 400s.
+3. After the sales window check and the release of lapsed holds, `checkRedeemable` expires pending orders that used the code and have lapsed (with their stock, in this transaction), then answers 409 `promo_code_already_used`, then 409 `promo_code_exhausted`, both before any stock is reserved (B4).
+4. `placeOrder` gets the discount rule; the discount is computed by `priceOrder`, nowhere else. A waitlist promotion never passes a rule.
+5. `recordRedemption` writes the redemption row once the order exists.
+
+Releasing: `transitionOrder` (the one place an order's status changes) sets `released_at` in the same statement that moves an order from `pending` to `cancelled` or `expired`. That covers the buyer's cancel, an expiry at request time, the sweeper and an event cancellation. A refund is a change from `paid` and releases nothing.
+
+The two guarantees and the lock that carries them:
+
+- **Never more than `max_redemptions`.** A redemption is only written by a transaction that holds the code's row lock, so redemptions of one code are made one after the other. The count is read in a statement that runs after the lock is held, and the insert carries the same condition. The PATCH that lowers the maximum takes the same lock before it compares.
+- **Once per user.** The same lock, and the partial unique index `promo_redemptions_one_live_per_user`.
+
+Where the code lock sits in the lock order: after the event and the ticket types, before any order row (position 3a in the list under "Lock order"). It cannot deadlock, because a transaction holds at most one code row, only an order using the code and a PATCH of the code ever lock one, and nothing that releases a redemption touches the code row: a release changes only the redemption row of an order whose row lock the transaction already holds. So a transaction that holds an order row or waits in the event's line never waits for a code, and the sweeper, a cancel and a payment never take one.
+
 ## Migrations
 
 Files are `migrations/NNNN_lower_case_name.sql`. The `migrate` service applies them as the owner of the schema before the API starts. Each runs once, in its own transaction, in number order, and is recorded in `schema_migrations`. A file whose number is lower than one already applied still runs, so the ranges below can land in any order. Never edit a migration that is on `main`; add a new one.
@@ -1078,6 +1108,7 @@ Files are `migrations/NNNN_lower_case_name.sql`. The `migrate` service applies t
 | 0730 to 0739 | transfers (Addendum B) |
 | 0600 to 0699 | teams (foundation) |
 | 0700 to 0709 | fees and tax (Addendum B) |
+| 0710 to 0719 | promo codes |
 
 ## Running it
 

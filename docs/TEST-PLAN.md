@@ -169,6 +169,38 @@ Run against the transfers stack by a security agent on another model, a load age
 | TS5 | Security | Mass assignment of `holder_email`, `code`, `transfer_count`, `status` in the transfer body | 400, nothing changes |
 | TS6 | Security | Many transfers at once at the third and fourth step | `transfer_count` never passes 3 |
 
+### Promo codes
+
+Runners: the load agent (Claude Opus, skill `load-pass`, scripts `load/scenarios/promo-*.mjs`, report `reports/load/promo-codes.md`), the security pass (Claude Opus, skill `security-pass`, scripts `security/promo-*.mjs`, report `reports/security/promo-codes.md`) and a contract and concurrency test written from the spec text alone by a second tool (Codex CLI). All three run against the promo builder's own stack before the landing, and get only the spec, the base URL and these scenarios. The black-box tests are `tests/promo/`; the builder's race tests are `tests/regression/promo-*.test.mjs`.
+
+#### Performance
+
+| Id | Scenario | Load | Pass |
+|---|---|---|---|
+| P15 | Order creation with a promo code | 50 clients, at least 30 s | p95 under 500 ms, no 5xx; compared with the same load without a code |
+
+#### Correctness under load
+
+Each runs 10 rounds; one bad round fails it.
+
+| Id | Scenario | Pass |
+|---|---|---|
+| C21 | 30 users order with one code that has `max_redemptions` 5, all at once | Exactly 5 orders; 25 answers of 409 `promo_code_exhausted`; `redemptions` reads 5 |
+| C22 | One user sends 10 orders with the same code at once, with different keys, and again with one key | Different keys: one order, 9 answers of 409 `promo_code_already_used`. One key: ten identical 201 answers, one order. `redemptions` reads 1 |
+| C23 | Holds lapse while new orders use the code (stack with a short hold) | `redemptions` never above the maximum; no order accepted while every place is live; after the lapse every place is usable again and no more; a user whose order lapsed can use the code again once |
+| C24 | `max_redemptions` is lowered by PATCH while orders with the code arrive; pending orders are cancelled while others order | Every PATCH is 200 or 409 `max_redemptions_below_used`; every order is 201 or 409 `promo_code_exhausted`; `redemptions` equals the live orders and is never above the stored maximum |
+
+#### Security
+
+| Id | Check | Pass |
+|---|---|---|
+| S19 | A code of another event or another org, on an order and on every promo route | 400 `invalid_promo_code` on the order; 404 on the routes; nothing changes |
+| S20 | Staff of another team on the three promo routes | 404, before any 400; staff in no team, covering staff and owners are allowed |
+| S21 | Guessing codes: unknown, inactive, outside the window, not covering the order | Same status, code, message and shape; no timing difference that tells them apart; nothing held or counted |
+| S22 | Mass assignment on create and edit: `redemptions`, `id`, `event_id`, `created_at`, and the fields that cannot change | 400; nothing changes |
+| S23 | A discount never exceeds the price and never touches a fee | No ticket with a negative price paid; fees and their tax are charged in full; no negative total |
+| S24 | The count never goes negative or drifts: repeated cancels, cancel with expiry, replays, pay with cancel, refunds | `redemptions` equals the orders with the code that are pending or were paid; a refund releases nothing |
+
 ## Hand-in criteria
 
 - P1 to P8 pass on the seeded org; P9 and P10 pass or are listed in the README's known limitations with numbers.

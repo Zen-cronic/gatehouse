@@ -35,6 +35,7 @@ tags:
   - name: orgs
   - name: teams
   - name: events
+  - name: promo
   - name: public
   - name: orders
   - name: refunds
@@ -645,6 +646,86 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
 
+  /api/orgs/{orgId}/events/{eventId}/promo-codes:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [promo]
+      operationId: listPromoCodes
+      summary: The event's promo codes, in creation order (owners and staff; Addendum B)
+      description: |
+        Staff in teams get 404 for an event they do not cover (B7).
+        `redemptions` is the number of orders using the code that are pending
+        or were paid.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of promo codes.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PromoCodeList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [promo]
+      operationId: createPromoCode
+      summary: Create a promo code for an event (owners and staff)
+      description: |
+        The code is matched without regard to case and returned in upper
+        case. The same code twice on one event is 409 `promo_code_taken`. A
+        ticket type of another event in `ticket_type_ids` is 400.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PromoCodeCreate' }
+      responses:
+        '201':
+          description: The new promo code.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PromoCodeEnvelope' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+
+  /api/orgs/{orgId}/events/{eventId}/promo-codes/{promoId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/EventId'
+      - $ref: '#/components/parameters/PromoId'
+    patch:
+      tags: [promo]
+      operationId: updatePromoCode
+      summary: Change a promo code's maximum, end time or active flag (owners and staff)
+      description: |
+        Only `max_redemptions`, `ends_at` and `active` can change; any other
+        field is 400. A `max_redemptions` below the current `redemptions` is
+        409 `max_redemptions_below_used`. `null` clears `max_redemptions`
+        (unlimited) or `ends_at`. There is no delete: set `active` to `false`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PromoCodeUpdate' }
+      responses:
+        '200':
+          description: The updated promo code.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PromoCodeEnvelope' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+
   /api/events:
     get:
       tags: [public]
@@ -718,6 +799,15 @@ paths:
         `idempotency_conflict`. A total of 0 is created `paid` with its
         tickets (D24); otherwise the order is `pending` with `tickets: []`
         until it is paid.
+
+        `promo_code` (Addendum B) names one promo code of the event. A code
+        that does not exist for this event, is inactive, is outside its time
+        window or covers no ticket type of the order is 400
+        `invalid_promo_code`, with one message for all four. A buyer who
+        already has a pending or paid order with the code gets 409
+        `promo_code_already_used`; a code at its maximum is 409
+        `promo_code_exhausted`; both come before `sold_out`. The code is part
+        of the body for idempotency.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -740,6 +830,9 @@ paths:
                     properties:
                       ticket_type_id: { $ref: '#/components/schemas/Id' }
                       quantity: { type: integer, minimum: 1, maximum: 1000000 }
+                promo_code:
+                  type: string
+                  description: One promo code of the event, in any letter case.
       responses:
         '201':
           description: The order and its tickets.
@@ -1324,6 +1417,11 @@ components:
       in: path
       required: true
       schema: { $ref: '#/components/schemas/Id' }
+    PromoId:
+      name: promoId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
     UserId:
       name: userId
       in: path
@@ -1370,6 +1468,7 @@ components:
       description: |
         Invalid input. `validation_error`, or a more specific code:
         `invalid_local_time`, `invalid_card`, `max_per_order_exceeded`,
+        `invalid_promo_code`,
         `unsupported_media_type`, `team_too_deep`, `team_cycle`.
       content:
         application/json:
@@ -1471,6 +1570,7 @@ components:
                 - invalid_local_time
                 - invalid_card
                 - max_per_order_exceeded
+                - invalid_promo_code
                 - unsupported_media_type
                 - unauthenticated
                 - payment_declined
@@ -1486,6 +1586,10 @@ components:
                 - sold_out
                 - sales_closed
                 - idempotency_conflict
+                - promo_code_taken
+                - promo_code_exhausted
+                - promo_code_already_used
+                - max_redemptions_below_used
                 - invalid_order_state
                 - already_refunded
                 - ticket_checked_in
@@ -1808,6 +1912,86 @@ components:
       additionalProperties: false
       properties:
         ticket_type: { $ref: '#/components/schemas/TicketType' }
+
+    PromoCodeCreate:
+      type: object
+      required: [code, discount_type, discount_value]
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          pattern: '^[A-Za-z0-9-]{4,32}$'
+          description: 4 to 32 letters, digits and hyphens. Nothing is trimmed (B10).
+        discount_type: { type: string, enum: [percent, amount] }
+        discount_value:
+          type: integer
+          minimum: 1
+          description: 1 to 100 for `percent`; cents, at least 1, for `amount`.
+        max_redemptions: { type: [integer, 'null'], minimum: 1, description: '`null` or left out means unlimited.' }
+        ticket_type_ids:
+          type: array
+          items: { $ref: '#/components/schemas/Id' }
+          description: Ticket types of this event. Left out or empty means every ticket type.
+        starts_at: { type: [string, 'null'], format: date-time }
+        ends_at: { type: [string, 'null'], format: date-time, description: Must be after `starts_at`. }
+        active: { type: boolean, default: true }
+    PromoCodeUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        max_redemptions: { type: [integer, 'null'], minimum: 1 }
+        ends_at: { type: [string, 'null'], format: date-time }
+        active: { type: boolean }
+    PromoCode:
+      type: object
+      required:
+        - id
+        - event_id
+        - code
+        - discount_type
+        - discount_value
+        - max_redemptions
+        - ticket_type_ids
+        - starts_at
+        - ends_at
+        - active
+        - redemptions
+        - created_at
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        event_id: { $ref: '#/components/schemas/Id' }
+        code: { type: string, description: Upper case. }
+        discount_type: { type: string, enum: [percent, amount] }
+        discount_value: { type: integer, minimum: 1 }
+        max_redemptions: { type: [integer, 'null'] }
+        ticket_type_ids:
+          type: array
+          items: { $ref: '#/components/schemas/Id' }
+          description: Empty means every ticket type of the event.
+        starts_at: { type: [string, 'null'], format: date-time }
+        ends_at: { type: [string, 'null'], format: date-time }
+        active: { type: boolean }
+        redemptions:
+          type: integer
+          minimum: 0
+          description: Orders using the code that are pending or were paid.
+        created_at: { type: string, format: date-time }
+    PromoCodeEnvelope:
+      type: object
+      required: [promo_code]
+      additionalProperties: false
+      properties:
+        promo_code: { $ref: '#/components/schemas/PromoCode' }
+    PromoCodeList:
+      type: object
+      required: [items, next_cursor]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/PromoCode' }
+        next_cursor: { $ref: '#/components/schemas/NextCursor' }
 
     OrderItem:
       type: object
