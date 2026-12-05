@@ -10,28 +10,22 @@ function transfer(token, ticketId, toEmail) {
   return api('POST', `/api/tickets/${ticketId}/transfer`, { token, body: { to_email: toEmail } });
 }
 
-test('a malformed recipient address is 400 and does not count toward the three', async () => {
+test('a recipient address registration would refuse is 400 and does not count toward the three', async () => {
   const s = await setupPublishedEvent({ quantity: 5 });
   const buyer = await registerUser();
   const { tickets } = await buyTickets(buyer.token, s.event.id, s.ticketType.id, 1);
-  for (const bad of [
-    `reader@bad/domain.example`,
-    `<b>${uniq('x')}</b>@example.org`,
-    `${uniq('x')}@-edge.example.org`,
-    `${uniq('x')}@[127.0.0.1]`,
-    `${uniq('x')}@example..org`,
-    `a..${uniq('x')}@example.org`,
-    `.${uniq('x')}@example.org`,
-    `${uniq('x')}.@example.org`,
-  ]) {
+  for (const bad of ['not-an-email', `${uniq('x')} y@example.org`, `${uniq('x')}@localhost`, `${uniq('x')}@example.org `, `zoë-${uniq('x')}@example.org`]) {
+    const reg = await api('POST', '/api/auth/register', { body: { email: bad, password: `pw-${uniq('p')}-long-enough`, name: 'Odile Branković' } });
+    assert.equal(reg.status, 400, 'registration refuses it too');
     expectError(await transfer(buyer.token, tickets[0].id, bad), 400, 'validation_error');
   }
   const read = await api('GET', `/api/tickets/${tickets[0].id}`, { token: buyer.token });
-  assert.equal(read.status, 200);
   assert.equal(read.body.ticket.transfer_count, 0);
-  // Ordinary forms still pass.
-  const ok = await transfer(buyer.token, tickets[0].id, `Mira.O'Hanlon+gift-${uniq('x')}@Mail.Example-Host.org`);
+  // Upper case is the same address, stored the way registration stores it.
+  const to = `Mira.OHanlon+${uniq('x')}@Example.ORG`;
+  const ok = await transfer(buyer.token, tickets[0].id, to);
   assert.equal(ok.status, 200);
+  assert.equal(ok.body.ticket.holder_email, to.toLowerCase());
 });
 
 test('after a transfer the holder name is empty: never the previous holder\'s, never an account name the sender did not give', async () => {

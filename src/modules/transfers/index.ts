@@ -36,19 +36,10 @@ import { lockEvent } from '../orders';
 export const MAX_TRANSFERS = 3;
 
 /**
- * A recipient address: the shared email rule (D4), and then the common
- * internet form, so an address that cannot receive mail does not use up one
- * of the three transfers. Local part: dot-separated runs of letters, digits
- * and ! # $ % & ' * + / = ? ^ _ ` { | } ~ - (no quoted forms); domain:
- * labels of letters, digits and inner hyphens.
+ * A recipient address: exactly the rule registration uses (D4), lower-cased
+ * the same way. Anything it refuses is 400 before the ticket is touched.
  */
-const RECIPIENT = /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
-const recipientEmail = v.custom<string>((value, reject) => {
-  const email = v.email().parse(value, 'to_email');
-  if (!RECIPIENT.test(email)) reject('must be an email address that can receive mail');
-  return email;
-});
-const transferBody = v.object({ to_email: recipientEmail });
+const transferBody = v.object({ to_email: v.email() });
 
 /**
  * Stage 2: the ticket, if the caller holds it now. Emails are stored
