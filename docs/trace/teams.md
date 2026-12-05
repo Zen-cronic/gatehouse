@@ -1,6 +1,6 @@
 # Trace: team routes (Addendum A)
 
-Spec: `SPEC.md` "Addendum A: Teams" (the seven new team routes only) and `DECISIONS.md` section C, calls A1 to A19, as of 2026-12-05.
+Spec: `SPEC.md` "Addendum A: Teams" (the seven new team routes only) and `DECISIONS.md` section C, calls A1 to A20, as of 2026-12-05.
 Test files are under `tests/teams/`, with shared helpers in `tests/teams/_teams.mjs`. How teams change the existing routes is traced by the `tests/team-access/` writers, not here.
 
 Status at commit time: every file fails with `404 not_found` on the first team route, because the routes are not built yet.

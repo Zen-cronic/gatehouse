@@ -27,7 +27,7 @@ const ALLOW = new Set([
   // Image names, scanner rule sets, IANA zone names, build output, priority labels
   'grafana/k6', 'postgres:17-alpine', 'semgrep/semgrep', 'p/default', 'p/nodejs', 'p/typescript', 'p/javascript',
   'America/Toronto', 'america/toronto', 'US/Eastern', 'Asia/Calcutta', 'Asia/KOLKATA', 'Asia/Kolkata',
-  'dist/setup-database.js', '.git/index.lock', '.test.mjs', 'P0', 'P0s', 'P1s',
+  'dist/setup-database.js', 'dist/server.js', '.git/index.lock', '.test.mjs', 'P0', 'P0s', 'P1s',
   // Folders named relative to src/ in the README's repository map
   'README.md:db/', 'README.md:http/', 'README.md:shared/', 'README.md:modules/',
   // An image digest, not a commit

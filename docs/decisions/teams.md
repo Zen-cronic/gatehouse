@@ -1,6 +1,6 @@
 # Decisions: teams module
 
-Judgment calls made while building `src/modules/teams/` (Addendum A). The addendum's open points are settled in `DECISIONS.md` section C (A1 to A19); this file records how the module carries them out and the smaller calls those left open. Who may see and lead what is in `src/shared/access.ts` (F52 to F56 in `docs/decisions/foundation.md`).
+Judgment calls made while building `src/modules/teams/` (Addendum A). The addendum's open points are settled in `DECISIONS.md` section C (A1 to A20); this file records how the module carries them out and the smaller calls those left open. Who may see and lead what is in `src/shared/access.ts` (F52 to F56 in `docs/decisions/foundation.md`).
 
 | Id | Open point | Our call | Why |
 |---|---|---|---|

@@ -2,7 +2,7 @@
 
 **Start here**, in this order: this file, [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`DECISIONS.md`](DECISIONS.md), [`HARNESS.md`](HARNESS.md), [`docs/TEST-PLAN.md`](docs/TEST-PLAN.md).
 
-Gatehouse is a multi-tenant event-ticketing API built to [`SPEC.md`](SPEC.md), including Addendum A (teams): organizations create events and sell tickets, buyers order and pay, staff check people in, and webhooks report what happened. It is one Node 24 process (TypeScript, Fastify 5, the `pg` driver) in front of PostgreSQL 17, run by Docker Compose. This file is the index: it holds how to run the service and its tests, and points to where everything else lives.
+Gatehouse is a multi-tenant event-ticketing API built to [`SPEC.md`](SPEC.md), including Addendum A (teams), with Addendum B (promo codes, fees and tax, reserved seats, transfers) in progress: organizations create events and sell tickets, buyers order and pay, staff check people in, and webhooks report what happened. It is one Node 24 process (TypeScript, Fastify 5, the `pg` driver) in front of PostgreSQL 17, run by Docker Compose. This file is the index: it holds how to run the service and its tests, and points to where everything else lives.
 
 ## Run it
 
@@ -35,7 +35,7 @@ docker compose up -d --wait --build
 npm test        # node --test --test-force-exit --test-timeout=60000 "tests/**/*.test.mjs"
 ```
 
-The landing gate, `harness/scripts/land.sh`, runs every test file on its own against a rebuilt stack. It then restarts the stack with a 3 second hold and an allowed webhook host and runs the 14 timing files (`*.expiry.test.mjs`, `*.delivery.test.mjs`) again, because hold expiry and webhook delivery cannot be tested in reasonable time with a 600 second hold and every private address blocked. To run that second pass by hand:
+The landing gate, `harness/scripts/land.sh`, runs every test file on its own against a rebuilt stack. It then restarts the stack with a 3 second hold and an allowed webhook host and runs the 19 timing files (`*.expiry.test.mjs`, `*.delivery.test.mjs`) again, because hold expiry and webhook delivery cannot be tested in reasonable time with a 600 second hold and every private address blocked. To run that second pass by hand:
 
 ```sh
 ORDER_HOLD_SECONDS=3 WEBHOOK_RETRY_BASE_SECONDS=1 WEBHOOK_ALLOWED_HOSTS=host.docker.internal \
@@ -70,15 +70,16 @@ The static scanners (Semgrep CE, Gitleaks, Trivy 0.77.0 pinned by digest, `npm a
 
 | Kind | What it checks | Path | Files | Results |
 |---|---|---|---|---|
-| Functional, by area | The spec, area by area: `door` 12, `events` 15, `identity` 7, `ledger` 5, `orders` 12, `platform` 4, `refunds` 7, `waitlist` 4, `webhooks` 10 | `tests/<area>/` | 76 | gate output |
-| Regression | One file per bug found in review, failing without its fix | `tests/regression/` | 52 | gate output |
+| Functional, by area | The spec, area by area: `door` 12, `events` 15, `identity` 7, `ledger` 5, `orders` 12, `platform` 4, `refunds` 7, `waitlist` 6, `webhooks` 10 | `tests/<area>/` | 78 | gate output |
+| Regression | One file per bug found in review, failing without its fix | `tests/regression/` | 60 | gate output |
 | Teams | Addendum A: the team routes | `tests/teams/` | 8 | gate output |
-| Team access | Addendum A: team rules on events, door, money and webhooks | `tests/team-access/` | 21 | gate output |
-| Trace | Each spec sentence mapped to the test that checks it | `docs/trace/` | 8 | |
+| Team access | Addendum A: team rules on events, door, money and webhooks | `tests/team-access/` | 23 | gate output |
+| Addendum B | Promo codes `promo` 8, fees and tax `pricing` 5, reserved seats `seats` 9, transfers `transfers` 11; written from the spec before the code; the gate shows which pass | `tests/promo/`, `tests/pricing/`, `tests/seats/`, `tests/transfers/` | 33 | gate output |
+| Trace | Each spec sentence mapped to the test that checks it; index in [`docs/README.md`](docs/README.md) | `docs/trace/` | 11 | |
 | Load and stress | P1 to P14 (performance), C1 to C20 (correctness under load) | `load/`, plan in `docs/TEST-PLAN.md` | | `reports/load/` |
 | Security | S1 to S18: two-tenant matrix, fuzzing, attack scripts, static scans | `security/`, plan in `docs/TEST-PLAN.md` | | `reports/security/` |
 
-Shared test helpers are in `tests/helpers/`. 157 test files in all.
+Shared test helpers are in `tests/helpers/`. 202 test files in all.
 
 Latest results, from the report files themselves:
 
@@ -133,7 +134,7 @@ Nine more diagrams (start-up, the API process, the pipeline, buying a ticket, or
 
 ## Decisions
 
-[`DECISIONS.md`](DECISIONS.md) holds the judgment calls where the spec is silent: A, behaviour the spec leaves open (ids such as D12, which tests carry in their titles); B, engineering choices; C, the addenda, with Addendum A's open points A1 to A20; D, answers from the organizer. Each module's builder recorded finer calls in `docs/decisions/<module>.md` (`foundation`, `events`, `orders`, `refunds`, `door`, `webhooks`, `teams`).
+[`DECISIONS.md`](DECISIONS.md) holds the judgment calls where the spec is silent: A, behaviour the spec leaves open (ids such as D12, which tests carry in their titles); B, engineering choices; C, the addenda, with Addendum A's open points A1 to A20 and Addendum B's B1 to B14; D, answers from the organizer. Each module's builder recorded finer calls in `docs/decisions/<module>.md` (`foundation`, `events`, `orders`, `refunds`, `door`, `webhooks`, `teams`).
 
 ## How it was built
 
@@ -141,11 +142,10 @@ Nine more diagrams (start-up, the API process, the pipeline, buying a ticket, or
 
 ## Known limitations
 
-- When this file was written, the team routes of Addendum A were not yet on `main`; the access seam, the tables and `team_id` on events are, and the team tests stay red until the routes land. `TIMELINE.md`
+- The routes of Addendum B (promo codes, reserved seats, transfers) are not on `main` yet; their tests are, and the ones for missing routes fail until each part lands. `TIMELINE.md`
 - A client paging the ledger while payments are written can miss an entry that commits after a later one was read; paging again finds it, and the summary is not affected. `docs/decisions/refunds.md` (R15)
 - Email addresses are printable ASCII only. `docs/decisions/foundation.md` (F7)
 - Requests in flight while the database restarts answer 500; the API process stays up. `docs/decisions/foundation.md` (F50), `reports/load/1304-c135190.md`
-- Cancelling an event while many buyers keep ordering on it can answer 500 after 20 seconds; the fix is not on `main` yet. `HARNESS.md` (review log, 13:00)
 - One API process runs the HTTP server and every background loop; the per-webhook delivery limit holds per process. `DECISIONS.md` (E9), `docs/decisions/webhooks.md` (W15)
 - CSV exports are capped in number, not in size: memory is up to 8 times the largest export. `docs/decisions/door.md` (G19, G20)
 - While sales are closed, a lapsed unit with a waiting buyer shows as taken for up to one sweep. `docs/decisions/events.md` (V6)
@@ -158,12 +158,12 @@ Nine more diagrams (start-up, the API process, the pipeline, buying a ticket, or
 |---|---|
 | `src/` | The API: `server.ts`, `config.ts`, `db/`, `http/`, `shared/`, `modules/` |
 | `migrations/` | SQL migrations, applied by the one-shot `migrate` service |
-| `tests/` | Functional, regression and team tests; helpers in `tests/helpers/` |
+| `tests/` | Functional, regression, team and Addendum B tests; helpers in `tests/helpers/` |
 | `load/` | Load and correctness-under-load scripts, seed, runner |
 | `security/` | Attack scripts and fuzzer settings |
 | `reports/` | Load and security results, one file per run |
-| `docs/` | Architecture, test plan, OpenAPI, walkthrough, trace, module decisions |
+| `docs/` | Architecture, test plan, OpenAPI, walkthrough, trace, module decisions; index in [`docs/README.md`](docs/README.md) |
 | `harness/`, `.claude/` | Agent rules, hooks, scripts, skills and agent definitions |
-| `SPEC.md` | The spec, with Addendum A appended |
+| `SPEC.md` | The spec, with Addenda A and B appended |
 | `DECISIONS.md`, `HARNESS.md`, `TIMELINE.md`, `AGENTS.md` | Decisions, how it was built, the steering log, agent rules |
 | `Dockerfile`, `docker-compose.yml`, `package.json` | Build and run |

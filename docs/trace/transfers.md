@@ -1,6 +1,6 @@
 # Trace: ticket transfers (Addendum B, part 4)
 
-Spec: `SPEC.md` "Addendum B", section "4. Ticket transfers", with the original spec and Addendum A for the routes it touches (check-in, attendees, CSV export, orders, refunds, ledger, webhooks). Read with `DECISIONS.md` section C rows B1 to B11 (B6 and B7 apply here) and section A (D1, D2, D4, D6, D11, D30, D35, D36, D39, D41).
+Spec: `SPEC.md` "Addendum B", section "4. Ticket transfers", with the original spec and Addendum A for the routes it touches (check-in, attendees, CSV export, orders, refunds, ledger, webhooks). Read with `DECISIONS.md` section C rows B1 to B14 (B6 and B7 apply here) and section A (D1, D2, D4, D6, D11, D30, D35, D36, D39, D41).
 
 Tests are black-box over HTTP in `tests/transfers/`, on the helper `tests/helpers/transfers.mjs`. Each file makes its own users, org, event and tickets and runs alone. No failure message prints a response body or a ticket code: statuses go through `brief(res)`, and codes are compared with `sameCode`, `differentCode` and `leaks`, which print nothing but a label.
 

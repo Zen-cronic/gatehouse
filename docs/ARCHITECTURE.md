@@ -467,6 +467,7 @@ src/config.ts             getConfig(): environment and secrets
 src/db/pool.ts            db (pool), Tx, Queryable
 src/db/tx.ts              withTransaction, isUniqueViolation, pgErrorCode
 src/db/migrate.ts         migration runner, the API's database role, start-up waits
+src/db/int8.ts            bigint to number, refused past 2^53 - 1
 src/setup-database.ts     entry point of the migrate service
 src/http/app.ts           Fastify instance, error body, 404, request log
 src/http/route.ts         publicRoute, userRoute, orgRoute: the pipeline
@@ -476,6 +477,8 @@ src/http/pagination.ts    limit, signed cursors, {items, next_cursor}
 src/http/auth.ts          authenticate, loadMembership, findMembership
 src/http/multipart.ts     reads one uploaded file from a multipart body
 src/http/health.ts        GET /api/health
+src/http/headers.ts       response header values, percent-encoded outside printable ASCII
+src/http/client-signal.ts a signal aborted when the client leaves before the response
 src/shared/ids.ts         newId, isUuid, newSessionToken, hashSessionToken, newTicketCode, newWebhookSecret
 src/shared/time.ts        toIso, toIsoRequired, parseTimestamp
 src/shared/limits.ts      MAX_PRICE_CENTS, MAX_TICKET_QUANTITY, MAX_PER_ORDER
@@ -485,6 +488,8 @@ src/shared/stock.ts       seam: reserve, commit and release stock; waitlist prom
 src/shared/webhook-events.ts  seam: enqueueWebhookEvent (the outbox)
 src/shared/loops.ts       seam: background loop registry
 src/shared/access.ts      seam: team access (the only place team rules live)
+src/shared/access-rules.ts  the team rules that need no database, used through access.ts
+src/shared/process-faults.ts  log an uncaught error and keep the process up
 src/shared/safe-error.ts  describeError: what may be logged about an error
 src/modules/<name>/index.ts   exports register(app); one folder per module
 ```
@@ -494,7 +499,7 @@ Modules: `auth`, `orgs` (orgs and members), `events` (events, ticket types, publ
 Rules for a module:
 
 - Add routes only inside your `register(app)`, with the route helpers below. Never call `app.get` or `app.route` directly: that would skip the pipeline.
-- Import from `src/http`, `src/db` and `src/shared`. Do not import another module's files. If two modules need the same thing, it belongs in `src/shared` (tell the lead).
+- Import from `src/http`, `src/db` and `src/shared`. Do not import another module's files; the exceptions in the code are the order functions exported by `src/modules/orders` and `setEventCancelHandler` from `src/modules/events` (see [Orders module](#orders-module)). If two modules need the same thing, it belongs in `src/shared` (tell the lead).
 - Return objects only through the serializers in `src/shared/serializers.ts`.
 - SQL is plain text with `$1` parameters. Never build SQL from input.
 - The code is CommonJS: write imports without a file extension (`import { db } from '../../db/pool'`).
@@ -709,7 +714,7 @@ setWaitlistPromoter(fn: (tx: Tx, ticketTypeId: string) => Promise<void>): void
 
 - `reserveStock` returns `false` and changes nothing when fewer than `units` remain (answer 409 `sold_out`).
 - `releaseStock` is the only way stock is given back: order cancel, order expiry, refunds and event cancellation all call it. It lowers the counter and then calls the waitlist promoter in the same transaction. Event cancellation passes `promote: false`.
-- The promoter does nothing until the orders module calls `setWaitlistPromoter` in its `register`. It must promote as many waiting users as units remain, and nobody when the waitlist is empty or sales are closed.
+- The promoter does nothing until the orders module calls `setWaitlistPromoter` in its `register`. It must promote as many waiting users as units remain, and nobody when the waitlist is empty, the event is not published or the event has started (D34; the ticket type's own sales window does not matter).
 - Each call locks the ticket type row until the transaction ends. A transaction that touches several ticket types must take them in ascending id order.
 - The counters change only when a hold is released, and the expiry sweeper does that up to a second after `expires_at`. D29 wants `remaining`, new orders and the waitlist to be right at request time, so the orders module should release the lapsed holds of the ticket types it is about to touch (inside the same transaction, before `reserveStock`) instead of waiting for the sweeper.
 
@@ -780,7 +785,7 @@ Built in step 2; other modules use it only through the pipeline (`ctx.user`, `ct
 
 ## Tables
 
-All in `migrations/0001_initial_schema.sql` (`0002` relaxes one format check). Each column has a matching field in `src/shared/rows.ts`.
+Created in `migrations/0001_initial_schema.sql`. Later migrations: `0002` accepts local times with or without seconds; `0003` keeps sales windows to the millisecond; `0200` stores idempotent responses as sent (`json`, not `jsonb`); `0300` makes void tickets final; `0301` stamps a ledger entry with its write time; `0500` marks deleted webhooks instead of removing them and adds a delivery lease; `0501` orders delivery attempts as they finished; `0600` adds `teams`, `team_memberships`, `events.team_id` and `webhooks.created_by` and `scope`. Each column has a matching field in `src/shared/rows.ts`.
 
 | Table | Holds | Notes |
 |---|---|---|
@@ -885,7 +890,7 @@ setEventCancelHandler(async (tx: Tx, event: EventRow) => { ... });
 | `tickets.ts`, `ledger.ts` | `issueTickets`, `recordPayment` |
 | `read.ts` | `loadVisibleOrder` (scoped to the caller in SQL: the buyer, or a member who may see the event), `readOrderWithTickets` (one statement, one snapshot, the same check again) and the three list queries; the org list is filtered by `coveredEventsSql` from `src/shared/access.ts` |
 
-The refunds module imports from `src/modules/orders` (the folder's `index.ts` re-exports everything below). This is the one allowed import between modules: these functions must exist once.
+Other modules import these from `src/modules/orders` (the folder's `index.ts` re-exports everything below), so they exist once: refunds (`refund.ts`, `event-cancel.ts`, `waitlist.ts`), events (`index.ts`) and door (`import.ts`). The only other import between modules is refunds taking `setEventCancelHandler` from `src/modules/events`.
 
 ### One place each
 
