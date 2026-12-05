@@ -36,7 +36,7 @@ const incidents = [];
 
 async function call(method, path, opts) {
   const res = await api(method, path, { timeoutMs: 15000, ...opts });
-  if (res.status === 0 || res.status >= 500) incidents.push({ at: new Date(res.startedAt).toISOString(), line: show(res, opts?.body), ms: Math.round(res.ms) });
+  if (res.status === 0 || res.status >= 500) incidents.push({ at: new Date(res.startedAt).toISOString(), line: show(res, opts?.body?.code ? { ...opts.body, code: '<code>' } : opts?.body), ms: Math.round(res.ms) });
   return res;
 }
 const checkIn = (c, cd) => call('POST', `/api/orgs/${c.org.id}/events/${c.event.id}/check-in`, { token: c.owner.token, body: { code: cd } });

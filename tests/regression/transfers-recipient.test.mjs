@@ -20,6 +20,9 @@ test('a malformed recipient address is 400 and does not count toward the three',
     `${uniq('x')}@-edge.example.org`,
     `${uniq('x')}@[127.0.0.1]`,
     `${uniq('x')}@example..org`,
+    `a..${uniq('x')}@example.org`,
+    `.${uniq('x')}@example.org`,
+    `${uniq('x')}.@example.org`,
   ]) {
     expectError(await transfer(buyer.token, tickets[0].id, bad), 400, 'validation_error');
   }
@@ -31,7 +34,7 @@ test('a malformed recipient address is 400 and does not count toward the three',
   assert.equal(ok.status, 200);
 });
 
-test('after a transfer the holder name is the recipient\'s, never the previous holder\'s', async () => {
+test('after a transfer the holder name is empty: never the previous holder\'s, never an account name the sender did not give', async () => {
   const s = await setupPublishedEvent({ quantity: 5 });
   const buyer = await registerUser({ name: 'Ingeborg Valcourt' });
   const { tickets } = await buyTickets(buyer.token, s.event.id, s.ticketType.id, 2);
@@ -42,7 +45,7 @@ test('after a transfer the holder name is the recipient\'s, never the previous h
 
   const att = await api('GET', `/api/orgs/${s.org.id}/events/${s.event.id}/attendees`, { token: s.owner.token });
   const byId = new Map(att.body.items.map((x) => [x.id, x]));
-  assert.equal(byId.get(tickets[0].id).holder_name, 'Leopold Amankwah');
+  assert.equal(byId.get(tickets[0].id).holder_name, '');
   assert.equal(byId.get(tickets[1].id).holder_name, '');
   const search = await api('GET', `/api/orgs/${s.org.id}/events/${s.event.id}/attendees?q=Valcourt`, { token: s.owner.token });
   assert.equal(search.body.items.length, 0);

@@ -38,10 +38,11 @@ export const MAX_TRANSFERS = 3;
 /**
  * A recipient address: the shared email rule (D4), and then the common
  * internet form, so an address that cannot receive mail does not use up one
- * of the three transfers. Local part: letters, digits and . ! # $ % & ' * +
- * / = ? ^ _ ` { | } ~ -; domain: labels of letters, digits and inner hyphens.
+ * of the three transfers. Local part: dot-separated runs of letters, digits
+ * and ! # $ % & ' * + / = ? ^ _ ` { | } ~ - (no quoted forms); domain:
+ * labels of letters, digits and inner hyphens.
  */
-const RECIPIENT = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
+const RECIPIENT = /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
 const recipientEmail = v.custom<string>((value, reject) => {
   const email = v.email().parse(value, 'to_email');
   if (!RECIPIENT.test(email)) reject('must be an email address that can receive mail');
@@ -93,9 +94,9 @@ async function transferTicket(tx: Tx, user: AuthUser, ticketId: string, eventId:
   const updated = await tx.one<TicketRow>(
     `UPDATE tickets
         SET holder_email = $2, code = $3, transfer_count = transfer_count + 1,
-            -- The recipient's own name when they have an account; never the
-            -- previous holder's name next to the new holder's email.
-            holder_name = COALESCE((SELECT u.name FROM users u WHERE u.email = $2), '')
+            -- Never the previous holder's name next to the new holder's
+            -- email, and no account's name disclosed to the sender: empty.
+            holder_name = ''
       WHERE id = $1 AND status = 'valid'
      RETURNING *`,
     [ticket.id, toEmail, newTicketCode()],
