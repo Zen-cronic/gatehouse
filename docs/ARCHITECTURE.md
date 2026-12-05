@@ -344,6 +344,18 @@ Things to know:
 | `import.ts` | `POST .../attendees/import` | Parses and checks the whole file, then in one transaction checks the event, reserves stock with `reserveStock(..., 'sold')` per ticket type in id order, and inserts every ticket in one statement |
 | `covers.ts` | `PUT .../cover`, `GET /api/events/:eventId/cover` | Type from the first bytes, bytes in `event_covers`, `events.has_cover` set in the same transaction; served only for published events |
 
+## Webhooks module
+
+`src/modules/webhooks/` holds the webhook routes (owners only) and the delivery worker. Other modules only call `enqueueWebhookEvent`; nothing here is imported by them. Judgment calls are in `docs/decisions/webhooks.md`.
+
+| File | Routes | How |
+|---|---|---|
+| `index.ts` | `POST`, `GET .../webhooks`, `DELETE .../webhooks/:webhookId`, `GET .../webhooks/:webhookId/deliveries` | `loadWebhook` scopes the webhook to the path's org at stage 2. Create checks the URL, makes the secret, stores it sealed and returns it once. Delete cascades to pending deliveries. Starts the worker |
+| `address-rules.ts` | | `parseWebhookUrl`: WHATWG parse plus the shape rules (scheme, no credentials, no odd spellings, blocked names, IP literals). `isBlockedAddress`: the IPv4 and IPv6 ranges, including the forms that embed an IPv4 address. `resolveTarget`: one lookup, every answer checked. `checkUrlForRegistration` accepts a name that does not resolve |
+| `sender.ts` | | `sendAttempt`: checks the URL again, resolves once, connects to the checked IP with the original Host header and TLS server name, signs `timestamp + "." + body` at send time, no redirects, 5 seconds for the whole attempt, at most 64 KB of the answer read |
+| `worker.ts` | | The `webhook-delivery` loop: woken by `LISTEN` on `WEBHOOK_NOTIFY_CHANNEL`, by a timer for the next retry and by a 1 second poll. Claims due rows in one `FOR UPDATE SKIP LOCKED` statement that sets `locked_until`, sends outside any transaction (32 in flight, 4 per webhook), then records the attempt and the next state in one transaction guarded by the attempt count |
+| `secret-box.ts` | | AES-256-GCM for the stored secret, keyed by `deriveKey('webhook-secret-encryption')`, the webhook id as associated data |
+
 ## Migrations
 
 Files are `migrations/NNNN_lower_case_name.sql`. Each runs once, in its own transaction, in number order, and is recorded in `schema_migrations`. A file whose number is lower than one already applied still runs, so the ranges below can land in any order. Never edit a migration that is on `main`; add a new one.
