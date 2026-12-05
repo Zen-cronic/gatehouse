@@ -5,7 +5,7 @@
   "description": "Gatehouse: a multi-tenant event ticketing API",
   "license": "UNLICENSED",
   "engines": {
-    "node": ">=24"
+    "node": ">=24.7.0 <25"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
