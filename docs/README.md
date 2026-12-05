@@ -6,7 +6,7 @@ The index of this folder: what each document is for, in reading order, and the c
 
 | Document | What it is for | Describes |
 |---|---|---|
-| [`ARCHITECTURE.md`](ARCHITECTURE.md) | How the API is put together: layout, the request pipeline, the shared seams, each module, tables and migrations | `src/`, `migrations/` |
+| [`ARCHITECTURE.md`](ARCHITECTURE.md) | How the API is put together: nine diagrams, layout, the request pipeline, the shared seams, each module, tables and migrations | `src/`, `migrations/` |
 | [`WALKTHROUGH.md`](WALKTHROUGH.md) | A five-minute `curl` tour: register, org, event, order, pay, tickets | the running API |
 | [`openapi.yaml`](openapi.yaml) | The API contract, every route and shape | `src/modules/` |
 | [`TEST-PLAN.md`](TEST-PLAN.md) | The load, stress and security scenarios (P, C and S ids) with pass criteria, and who runs each | `load/`, `security/`, results in `reports/` |
@@ -57,7 +57,7 @@ Load, stress, contract and security results live outside `docs/`, one file per r
 
 | Folder | What is in it |
 |---|---|
-| [`../reports/load/`](../reports/load/) | 38 load runs: `1216-e7e1b2f.md` to `1321-6efa193.md` (P1 to P10, C1 to C13), `1402-2ec47d9.md` to `1434-2ec47d9.md` (Addendum A: P11 to P14, C14 to C20, P1 to P8 again), `1443-40b1549.md` to `1539-4993a74.md` (lock fixes, the combined workload, lapsed holds, the order-commit change), `promo-codes.md`, `seats-1421.md` and `transfers-1428.md` (Addendum B parts) |
+| [`../reports/load/`](../reports/load/) | 39 load runs: `1216-e7e1b2f.md` to `1321-6efa193.md` (P1 to P10, C1 to C13), `1402-2ec47d9.md` to `1434-2ec47d9.md` (Addendum A: P11 to P14, C14 to C20, P1 to P8 again), `1443-40b1549.md` to `1539-4993a74.md` (lock fixes, the combined workload, lapsed holds, the order-commit change), `ft-fees-tax.md`, `promo-codes.md`, `seats-1421.md` and `transfers-1428.md` (Addendum B parts) |
 | [`../reports/security/`](../reports/security/) | 8 security passes (`1240-40b1549.md`: S1 to S4 and S11; `1300-a721e52.md`: pass 2; `1420-0a6c509.md`: teams, S13 to S18; `ft-fees-tax.md`: fees and tax, scripts `security/ft-*.mjs`; `transfers-1406.md`: transfers, scripts `security/transfers-*.mjs`; `promo-codes.md`: promo codes, scripts `security/promo-*.mjs`; `1526-7882441-round3.md`: round 3 over everything on `main`, scripts `security/combined-*.mjs`; `seats-1410.md`: reserved seats), with the raw scanner output beside them (`*.sarif`, `npm-audit.json`, the `schemathesis` folder) |
 | [`../reports/e2e/`](../reports/e2e/) | End-to-end journeys across features (`tests/combined/`): `1517-4cf8482.md` |
 | [`../reports/conformance/`](../reports/conformance/) | 4 conformance rounds (`1410-b087d2a.md` to `1511-9aa95d2.md`): the running API checked sentence by sentence against the spec, by the scripts in `conformance/` (how to run them: the top of `conformance/lib.mjs`) |

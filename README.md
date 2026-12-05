@@ -66,7 +66,7 @@ flowchart LR
 A modular monolith. Each area of the spec is one folder under `src/modules/`. Every request passes one pipeline in `src/http/`, which runs the checks in the spec's order before any handler.
 Stock, team access, the webhook outbox and the background loops are shared code in `src/shared/`; the few imports between modules (mostly the order lock helpers) are listed in `docs/ARCHITECTURE.md`.
 Money is integer cents, and stock and money change under row locks taken in one fixed order.
-[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) has the detailed diagrams (start-up, the pipeline, buying a ticket, order states, stock, webhooks, team access, the data model) and a section per module.
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) has nine detailed diagrams (start-up, the API process, the pipeline, buying a ticket, order states, stock and the waitlist, webhooks, team access, the data model) and a section per module.
 
 ## Documentation
 
