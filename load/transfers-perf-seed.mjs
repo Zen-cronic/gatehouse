@@ -80,5 +80,7 @@ const seed = {
   counts: { holder_tickets: HOLDER_TICKETS - ms.length, recipient_tickets: ms.length, door_tickets: DOOR_TICKETS },
   seed_transfer: transfer,
 };
-writeFileSync(outPath, JSON.stringify(seed));
-console.log(JSON.stringify(seed));
+// The file holds the three bearer tokens; keep it outside the repo. Print only ids and counts.
+writeFileSync(outPath, JSON.stringify(seed), { mode: 0o600 });
+const { owner: _o, holder: _h, recipient: _r, ...shown } = seed;
+console.log(JSON.stringify({ ...shown, tokens: `written to ${outPath}, not printed` }));

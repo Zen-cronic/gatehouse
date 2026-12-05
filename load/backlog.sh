@@ -36,7 +36,7 @@ n=0
 while [ "$(lapsed)" -lt "$TARGET" ] && [ $n -lt 6 ]; do
   n=$((n + 1))
   docker run --rm -i --add-host=host.docker.internal:host-gateway -v "$REPO/load:/load:ro" \
-    -e BASE_URL="http://host.docker.internal:${BASE_URL##*:}" grafana/k6 run --quiet --no-summary /load/k6/p7.js >/dev/null 2>&1
+    -e BASE_URL="http://host.docker.internal:${BASE_URL##*:}" grafana/k6 run --quiet /load/k6/p7.js >/dev/null 2>&1
   note "order creation run $n done, lapsed pending orders: $(lapsed)"
 done
 

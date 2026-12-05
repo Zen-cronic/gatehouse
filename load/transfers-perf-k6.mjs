@@ -27,8 +27,11 @@ import exec from 'k6/execution';
 import { check } from 'k6';
 import { Counter, Trend } from 'k6/metrics';
 
-const BASE = (__ENV.BASE_URL || 'http://host.docker.internal:8190').replace(/\/$/, '');
-if (!/:8190$/.test(BASE)) throw new Error(`refusing to run against ${BASE}: only port 8190`);
+const PORT = __ENV.PORT || '8190';
+const BASE = (__ENV.BASE_URL || `http://host.docker.internal:${PORT}`).replace(/\/$/, '');
+// Only this machine, on the port given: localhost or 127.0.0.1, or the host as
+// seen from the k6 container (host.docker.internal).
+if (!new RegExp(`^http://(localhost|127\\.0\\.0\\.1|host\\.docker\\.internal):${PORT}$`).test(BASE)) throw new Error(`refusing to run against ${BASE}: only localhost on port ${PORT}`);
 const seed = JSON.parse(__ENV.SEED);
 const HOLD = __ENV.HOLD || '45s';
 
