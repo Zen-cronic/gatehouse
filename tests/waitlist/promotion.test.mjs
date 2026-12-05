@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { api, expectError } from '../helpers/api.mjs';
-import { registerUser, buyTickets, payOrder, setupPublishedEvent } from '../helpers/fixtures.mjs';
+import { registerUser, buyTickets, payOrder, setupPublishedEvent, localTime } from '../helpers/fixtures.mjs';
 import {
   refund,
   getOrder,
@@ -174,12 +174,29 @@ test('R-WP9: when a promoted order is cancelled, the next person is promoted', a
   expectError(await waitlistMe(a.token, t.event.id, t.ticketType.id), 404, 'not_found');
 });
 
-test('R-WP10 D34: no promotion once sales have closed', async () => {
-  const t = await soldOutSetup({ quantity: 1 });
-  const [a] = await queue(t, 1);
+test('R-WP10 D34: a release after the ticket type\'s sales_end still promotes, while the event has not started', async () => {
+  const t = await soldOutSetup({ quantity: 1, price_cents: 1800 });
+  const [a, b] = await queue(t, 2);
   const closeAt = new Date(Date.now() - 60_000).toISOString();
   const p = await patchTicketType(t.owner.token, t.org.id, t.event.id, t.ticketType.id, { sales_end: closeAt });
   assert.equal(p.status, 200, p.text);
+  assert.equal((await cancelOrder(t.holder.token, t.holdOrder.id)).status, 200);
+  const order = await promotedOrder(a, t);
+  assertOneTicketOrder(order, t, 1800);
+  expectError(await waitlistMe(a.token, t.event.id, t.ticketType.id), 404, 'not_found');
+  assert.deepEqual((await waitlistMe(b.token, t.event.id, t.ticketType.id)).body, { position: 1 });
+});
+
+test('R-WP11 D34: once the event has started, a release promotes nobody', async () => {
+  const t = await soldOutSetup({ quantity: 1 });
+  const [a] = await queue(t, 1);
+  // Move the event's start into the past (D17 allows editing an event after it starts).
+  const ev = await api('PATCH', `/api/orgs/${t.org.id}/events/${t.event.id}`, {
+    token: t.owner.token,
+    body: { starts_at_local: localTime(-1, 10), ends_at_local: localTime(5, 10) },
+  });
+  assert.equal(ev.status, 200, ev.text);
+  assert.ok(new Date(ev.body.event.starts_at) < new Date(), 'the event has started');
   assert.equal((await cancelOrder(t.holder.token, t.holdOrder.id)).status, 200);
   assert.equal((await ordersFor(a.token, t.event.id)).length, 0);
 });

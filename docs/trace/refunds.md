@@ -4,6 +4,8 @@ Spec: `SPEC.md` ("API: refunds, ledger and waitlist", "Cancelling an event", the
 
 Origin: SPEC (written in the spec), DECISION (pinned by a `DECISIONS.md` id), DERIVED (a usual hidden check), ASSUMED (spec and decisions both silent; nothing is asserted).
 
+Updated 2026-12-05: D34 changed. A release promotes at any time before the event starts, so R-WP10 now expects a promotion after `sales_end`, and R-WP11 is new: no promotion once the event has started.
+
 Updated 2026-12-05: D31 narrowed. An empty or repeating `ticket_ids` is now a body fault and returns 400 before the order's state, so R-RS1 and R-RS5 no longer send an empty list expecting 409. R-RS2 now covers both states, and R-RS3a, R-RS6 and R-RS7 are new.
 
 Updated 2026-12-05: R-WP8 frees the unit with a refund (a free order is created `paid`, so it cannot be cancelled); R-WP8a added. A run against the app on main passed 160 of 164, with the 4 expiry tests skipped.
@@ -137,7 +139,8 @@ Status is `failing` until the routes land: the tests were written before the app
 | R-WP8 | A refunded free ticket promotes the first in line to a `paid` order with one ticket, `expires_at` null, no payment entry, one refund entry of 0 | SPEC, D24, D32 | promotion: R-WP8 | passing |
 | R-WP8a | Cancelling a paid free order is 409 `invalid_order_state` and promotes nobody | SPEC | promotion: R-WP8a | passing |
 | R-WP9 | A cancelled promoted order promotes the next in line | SPEC | promotion: R-WP9 | failing |
-| R-WP10 | No promotion once sales have closed | D34 | promotion: R-WP10 | failing |
+| R-WP10 | A release after the ticket type's `sales_end`, before the event starts, still promotes: pending order for one ticket, off the list, next moves up | D34 | promotion: R-WP10 | failing until the D34 change lands |
+| R-WP11 | Once the event has started, a release promotes nobody | D34 | promotion: R-WP11 | failing |
 | R-WX1..WX3 | Expiry of a hold or of a promoted order promotes the next; an empty queue puts the unit back on sale | SPEC | tests/waitlist/promotion.expiry.test.mjs (gated on `ORDER_HOLD_SECONDS` 1 to 5) | skipped unless gated on |
 
 ## ASSUMED (nothing asserted)
@@ -146,7 +149,7 @@ Status is `failing` until the routes land: the tests were written before the app
 |---|---|
 | Whether the losing requests among identical concurrent refunds with one key get the replayed 201 or a 409 | Spec says only "the same key never refunds twice". R-RI7 accepts 201 or 409 and checks that one refund and one entry exist. |
 | Joining a waitlist when the ticket type's own sales window (`sales_start`, `sales_end`) is closed but the event has not started | Spec names only "published event that hasn't started"; D34 does not say whether the ticket type window counts for joining. |
-| What happens to the waitlist entries and the released unit when stock is released after sales close | D34 says no promotion; whether the unit goes back to `remaining` or the entries remain is not stated. R-WP10 checks only that no order is created. |
+| What happens to the waitlist and the released unit when stock is released after the event has started | D34 says nobody is promoted; whether the unit goes back to `remaining` or the entries stay is not stated. R-WP11 checks only that no order is created. |
 | The status of a free order (price 0) after its event is cancelled, and whether it gets a 0-amount refund entry | D32 now covers API refund calls only and D33 gives entries to orders with paid-for tickets, but neither names the free order's status. R-EC15 asserts only that its tickets are void and `refunded_cents` does not move. |
 | What `GET .../waitlist/me` returns on a cancelled event | Both "the list was cleared" and "the event is no longer public" give 404, so R-EC8 asserts 404 without telling them apart. |
 | Whether promotion happens inside the releasing request or a moment later through the sweeper | Spec says "automatically". The promotion tests poll for up to 3 seconds instead of asserting it is synchronous. |
