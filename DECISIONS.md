@@ -117,7 +117,35 @@ Field names are the spec's own. A relation is `<name>_id`. Every object has `id`
 
 ## C. Addenda
 
-None yet.
+### Addendum A: Teams (released 13:00 EST, text appended to `SPEC.md`)
+
+**What changes.** Before: a member's org role alone decided access (owner or staff). After: staff who belong to at least one team see and manage only the events they cover; a team lead may also refund, read the ledger and manage their own webhooks for the events they lead. Owners, staff in no team, buyers and public routes are unchanged.
+
+**Stored data.** Migration 0600 adds `teams`, `team_memberships`, `events.team_id` (null for every existing event) and `webhooks.created_by` and `webhooks.scope` (existing webhooks become `org` scope, which is how they already behave). No existing row changes meaning, so a database created before the addendum upgrades in place.
+
+**What we kept.** The request pipeline and its check order (D1), cursors (D7), the write-time re-check of the caller, and every existing route and shape. All team rules live in one shared file, `src/shared/access.ts`; no module writes its own team query.
+
+| # | Open in the addendum | Our call | Why |
+|---|---|---|---|
+| A1 | Check order on team routes | The spec's order holds: 401, 404, 403, 400, 409, with D1's place for lookups named in the body. A target user who is not an org member is 404 before a lead's 403. Removing someone who is not in the team is 404 before 403. A caller who could not manage any team at all gets 403 before the body is read. | "Return the first that applies in this order" |
+| A2 | Team names | Required, trimmed, 1 to 200 characters. Not unique. | Nothing says they are unique |
+| A3 | Listing teams and team members | Any org member sees every team of the org and its members, in creation order, with the usual cursor. | The route table says "any org member" |
+| A4 | `team_too_deep` on a move | Checked against the deepest descendant of the moved team. `team_cycle` is checked before depth. `parent_team_id: null` on PATCH makes the team a root. A PATCH with neither field is 400 `validation_error`. | "so that any team would be deeper" |
+| A5 | "Events" that block deleting a team | Any event with that `team_id`, whatever its status. | A cancelled event still belongs to the team |
+| A6 | Staff creating an event with a team they do not cover | 403. A team of another org, or one that does not exist, is 404. | They can see the team in the list, so it exists for them |
+| A7 | Sending an event's current `team_id` on update | Not a change: allowed for anyone who may update the event. | Only "changing" needs the extra right |
+| A8 | Staff who lead nothing changing an event's team | 403 if they can see the event, 404 if not. Only an owner can give a team to an event that has none, or take a team away. | "Nobody leads an event that has no team"; "leads can't move an event to no team" |
+| A9 | Who may read the ledger | Owners (everything), and anyone who is lead of at least one team (only entries of events they lead; the summary covers the same entries and may be all zeros). Other staff 403. | Rule 5 and "Leads" |
+| A10 | A lead refunding an order of an event they cover but do not lead | 403. An order of an event they cannot see is 404. | Rule 8 for 404; rule 5 for the right |
+| A11 | Webhook routes | Owner, or lead of at least one team; other staff 403. A lead lists only their own webhooks; another's webhook is 404 for them, its deliveries included. Owners see and delete every webhook of the org. A webhook's scope (`org` or `lead`) is fixed by its creator's role when it is created. | "The lead only sees and deletes their own"; "owners keep full access to everything" |
+| A12 | A former lead's webhooks | Kept, and they receive nothing. The former lead gets 403 on the webhook routes until they lead a team again. | "Keeps their webhooks, which receive nothing until they lead events again" |
+| A13 | `team_id` on public event objects | Included. | "Returned on every event object" |
+| A14 | An owner who is demoted to staff while in teams | Their team memberships count from that moment. | Rule 2 only holds while they are an owner |
+| A15 | Shapes | Team: `{id, name, parent_team_id, created_at}`. Team member item: `{user: {id, email, name}, role}`. Adding a member answers `{team_id, user, role}`. | Same style as the org member shapes |
+| A16 | Creating a team as a lead | `parent_team_id` is required in effect: a lead who omits it gets 403 (only owners create roots). The parent must be a team the caller leads or a descendant of one. | "The lead of a team, or of any of its ancestors, can create child teams under it" |
+| A17 | "Already in a team of that subtree" | The user must already belong to a team inside the subtree of a team that the caller leads and that contains the target team. | "That subtree" is the lead's own |
+| A18 | First team and last team | Counted over every team of the org. A caller who is not an org owner gets 403 when the add would be the user's first team or the removal would leave them in none, themselves included. | "Only an org owner can" |
+| A19 | Races | Adding or removing a team member locks the target user's org membership row, so two leads cannot both remove "not the last" team of one user. Creating, moving and deleting teams take one lock per org, so depth and cycle checks see a settled tree. | Otherwise a race would hand a staff member the whole org |
 
 ## D. Answers from the organizer
 
