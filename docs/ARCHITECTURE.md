@@ -453,6 +453,63 @@ Released stock always goes through `releaseStock`, which calls `promoteWaitlist`
 
 `order.paid` when an order is paid (including a free order at creation and a free promotion) and `waitlist.promoted` for each promotion, both with `data: {order}`, in the transaction of the change.
 
+## Refunds module
+
+`src/modules/refunds/`: the refund route, the ledger route, the waitlist routes, and what cancelling an event does to its orders, tickets, stock, ledger and waitlist. Judgment calls are in `docs/decisions/refunds.md`. It builds on the orders module's seams (idempotency keys, order status changes, the lock order, hold release) and never copies them.
+
+| File | Routes | How |
+|---|---|---|
+| `index.ts` | `POST /api/orgs/:orgId/orders/:orderId/refunds`, `GET /api/orgs/:orgId/ledger`, `POST` and `DELETE /api/events/:eventId/ticket-types/:ttId/waitlist`, `GET .../waitlist/me` | Registers the routes and the event-cancel handler. The refund route's `load` scopes the order to the path's org (404) and reads nothing else |
+| `refund.ts` | | `refundTickets`: one transaction, the checks in the order of D31 |
+| `void-tickets.ts` | | The three steps every refund goes through: `insertRefunds`, `voidTickets` (the gate), `writeRefundEntries` |
+| `ledger.ts` | | `readLedgerPage`: the page and the whole-org summary in one statement |
+| `waitlist.ts` | | `joinWaitlist`, `leaveWaitlist`, `waitlistPosition` |
+| `event-cancel.ts` | | `cancelEventEffects`, registered with `setEventCancelHandler` |
+
+### A refund
+
+One transaction, in this order:
+
+1. The caller's membership row is read again with a shared lock: still an owner, or 404 or 403. A removal running at the same time is either seen or waits.
+2. `claimIdempotencyKey` (operation `refund`). The fingerprint is the route with its ids plus the sorted ticket ids. A replay returns the stored response at once.
+3. Locks, in the orders module's order: `lockEvent` (shared), `lockTicketTypes` for every ticket type of the order (ascending id), `lockOrder`. Everything after this is read under those locks.
+4. The checks of D31: the order's state, the list (empty, repeated), tickets that are not part of the order, the key used for another request, then the tickets one by one (`SELECT ... FOR UPDATE`, so a check-in running now is either seen or waits).
+5. The work: a `refunds` row; `voidTickets`; the order's status through `transitionOrder` (`refunded` when no ticket is left that is not void, otherwise `partially_refunded`); `releaseStock(..., from: 'sold')` per ticket type, which serves the waitlist first; one `refund` ledger entry; `order.refunded` with `{order, refund}`; `storeIdempotentResponse`.
+
+A failure anywhere rolls all of it back, the key included.
+
+### Paying a ticket back exactly once
+
+`voidTickets` is the only statement that pays a ticket back. It is one `UPDATE ... WHERE status <> 'void' RETURNING`, grouped by refund, and its result is checked before anything is written to the ledger: every ticket the caller locked must have changed, and the prices returned for each refund must add up to that refund's amount. The ledger entry then copies the refund row's amount. Behind it are three constraints in the database: the trigger of migration 0300 (a void ticket refuses every later update), the unique index that allows one ledger entry per refund, and the append-only triggers on `ledger_entries`.
+
+Money is whole cents throughout: `sumCents` adds safe integers and throws on anything else, and SQL sums are `SUM(...)::bigint`.
+
+### The ledger route
+
+`GET /api/orgs/:orgId/ledger` (owners) runs one statement: a `totals` CTE (`SUM(amount_cents) FILTER (WHERE type = ...)` over the whole org, answered from the index on `(org_id, type)` that carries the amount) joined to a `page` CTE (`seq > cursor ORDER BY seq LIMIT n + 1`). The page and the summary therefore come from one snapshot, on every page, and `net_cents` is computed in the same statement. Nothing stores a running total.
+
+### The waitlist routes
+
+Each route's `load` needs a published event and a ticket type of that event (404 otherwise).
+
+- Join runs in a transaction: `lockEvent` (shared), `lockTicketTypes`, `sales_closed` once the event has started, `releaseLapsedHolds` so `remaining` is right at that instant, `not_sold_out` when units remain, then the insert (`already_on_waitlist` on the unique index) and the position. Joins for one ticket type run one after the other under its row lock.
+- Leave is one `DELETE`; position is one `SELECT` that counts the entries with a `seq` at or below the caller's.
+- Promotion is not here. `releaseStock` and `stockIncreased` call the orders module's promoter in the releasing transaction.
+
+### Event cancellation
+
+`cancelEventEffects(tx, event)` runs inside the cancel transaction of the events module, which holds the event row for the change. Every other transaction that touches the event's orders or stock takes a shared lock on that row first, so none is running; only a check-in can be, and the statements here wait for its row.
+
+1. Lock the event's ticket types (ascending id), then its open orders.
+2. Pending orders: `cancelled` (or `expired` when the hold had already lapsed), through `transitionOrder`; their held units go back with `promote: false`.
+3. Tickets: every ticket that is not void is locked and read; each order whose tickets add up to more than 0 gets one refund row; `voidTickets` voids them all, free and imported tickets with no refund; the sold units go back with `promote: false`.
+4. Paid and partially refunded orders become `refunded`.
+5. One `refund` ledger entry per refund row.
+6. The waitlist of the event is deleted.
+7. One `order.refunded` per refund. The events module then queues `event.cancelled`.
+
+It uses only `tx`, so a retry after a deadlock repeats nothing outside the database.
+
 ## Migrations
 
 Files are `migrations/NNNN_lower_case_name.sql`. The `migrate` service applies them as the owner of the schema before the API starts. Each runs once, in its own transaction, in number order, and is recorded in `schema_migrations`. A file whose number is lower than one already applied still runs, so the ranges below can land in any order. Never edit a migration that is on `main`; add a new one.
