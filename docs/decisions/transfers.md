@@ -69,3 +69,12 @@ Judgment calls made while building ticket transfers (`src/modules/transfers/`, A
 | P1 | The k6 host check accepted any host on :8190 | Fixed on main in a767a7c |
 | P2 | Race incidents could hold a full code | Fixed: codes are replaced before an incident is recorded |
 | P2 | The race runner, the k6 checks and the post-load check can pass on unexpected statuses or void tickets | Recorded for the load scripts' next pass; the reported runs had zero 5xx, zero unexpected statuses and read-back matching every answer |
+
+## Third post-landing review (Codex, 29be379..df5446f)
+
+| Severity | Finding | Ruling |
+|---|---|---|
+| P1 | `reader@bad/domain.example` is accepted and uses up a transfer | Kept by the coordinator's ruling: see T11 (registration accepts the same string, one email rule) |
+| P1 | Names copied by the earlier build (e903cd7) stay on transferred tickets and in queued webhook payloads after an upgrade | Fixed: migration 0731 clears `holder_name` on every ticket with `transfer_count > 0` and in stored `ticket.transferred` payloads |
+| P2 | A failed race round could print a ticket code in its report | Fixed: every report line passes through a code redaction before it is printed or written |
+| Rule | The recipient test passes with the old and new validators | True: T11 loosened the rule back to D4, so there was no failing state to show; the test pins the D4 behaviour and that a refused address does not count |

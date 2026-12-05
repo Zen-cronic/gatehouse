@@ -33,6 +33,8 @@ import { api, BASE_URL, buy, code, createOrg, ledger, listAll, registerUsers, se
 const ROUNDS = Number(process.env.ROUNDS || 10);
 const want = process.argv.slice(2);
 const incidents = [];
+/** Replaces every ticket code (exactly 32 base64url characters, unlike a 36-character id) with <code>. */
+const redactCodes = (text) => String(text).replace(/(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{32}(?![A-Za-z0-9_-])/g, '<code>');
 
 async function call(method, path, opts) {
   const res = await api(method, path, { timeoutMs: 15000, ...opts });
@@ -382,6 +384,8 @@ for (const s of SCENARIOS) {
   for (let n = 1; n <= ROUNDS; n++) {
     let r;
     try { r = await s.round(c, n); } catch (err) { r = { ok: false, numbers: {}, repro: [`round ${n} threw: ${err.stack || err}`] }; }
+    // Ticket codes (32 base64url characters) never reach the output or the report.
+    r.repro = r.repro.map(redactCodes);
     rounds.push(r);
     console.log(`${s.id} round ${n}/${ROUNDS}: ${r.ok ? 'ok' : 'BAD'} ${JSON.stringify(r.numbers)}`);
     for (const line of r.repro) console.log(`  ${line}`);
