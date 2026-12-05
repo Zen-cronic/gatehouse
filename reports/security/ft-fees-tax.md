@@ -5,7 +5,36 @@
 - Commit: `1fdac72` (`git rev-parse --short HEAD`) for every final run. The first runs of FT-S1 and FT-S2 were against an earlier build (`252144c`) because a landing rebuilt the stack partway through. Both were run again on `1fdac72` with the same results.
 - Scope: fee and tax amounts on orders, order lines and tickets; who can set `fee_cents` and `tax_rate_bps`; limits and rounding; the lead ledger summary; refunds and event cancellation; the waitlist promotion and idempotent replay paths that price orders. Sections 1, 3 and 4 (promo codes, seats, transfers) are not built on this stack and were not tested.
 
-## Result
+## Update 2026-12-05 19:39 UTC (14:39 EST): checks tightened after review
+
+A code review of the checks (not the API) found that some of them were too lenient. They were tightened, and every script was run again against http://localhost:8189 at commit `e7eaf2b` between 19:38 and 19:40 UTC. **332 checks pass, 0 fail, and there are still no findings.** The changes:
+
+- `ft-lib.mjs`: setup errors now report only the step, the status and the error code, never a response body (a register or login body holds a token). Other places in the scripts that printed a body now print only the error code. Only a refused connection (ECONNREFUSED) is retried, so a write is never sent twice. A repeated ledger cursor now fails instead of looping. The S5 order and attendee list walks fail on a repeated cursor too.
+- FT-S1: an amount field in the order body or in a line must now give 400 `validation_error` (D2), with no new order in `/api/me/orders` and `remaining` unchanged. A 201 is no longer accepted.
+- FT-S2: staff in Beta creating an event in Alpha must get 403 `forbidden` (DECISIONS.md A6), not 404.
+- FT-S4: a lead removed from their last team must get 403 `forbidden`. Any 200 fails.
+- FT-S5: 15 concurrent same-key refunds must all answer 201 with the same body.
+- FT-S5 race: each named ticket's `refunded_cents` is now tied to its own refund's answer:
+  - a refund that answered 201 must have returned 2 × (price + tax), and its tickets must record price paid + tax;
+  - a refund that lost must have answered 409 `invalid_order_state` or `already_refunded`, and its tickets must record the cancellation amount;
+  - the ticket no refund named must record the cancellation amount.
+
+  A run no longer fails when no refund lost. In this run, refunds won 46 times and lost 2.
+- Extra X5: all 30 purchases must answer 201 and all 4 edits 200 before amounts are compared.
+
+| Script | Pass | Fail |
+|---|---|---|
+| `ft-s1-buyer-amounts.mjs` | 68 | 0 |
+| `ft-s2-who-sets.mjs` | 28 | 0 |
+| `ft-s3-limits.mjs` | 114 | 0 |
+| `ft-s4-lead-ledger.mjs` | 53 | 0 |
+| `ft-s5-refunds.mjs` | 31 | 0 |
+| `ft-s5-race.mjs 8` | 17 | 0 |
+| `ft-extra.mjs` | 21 | 0 |
+
+The sections below are from the first pass at `1fdac72`. They still describe what each scenario showed.
+
+## Result (first pass)
 
 **No findings.** FT-S1, FT-S2, FT-S3, FT-S4 and FT-S5 all pass on this stack, and so do the extra checks. 331 checks, 0 failures.
 

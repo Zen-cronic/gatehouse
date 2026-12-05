@@ -1,0 +1,47 @@
+{
+  "fee": {
+    "create": {
+      "p50": 61,
+      "p95": 379,
+      "p99": 1594,
+      "max": 3000,
+      "count": 10959
+    },
+    "pay": {
+      "p50": 75,
+      "p95": 407,
+      "p99": 1715,
+      "max": 3335,
+      "count": 10985
+    },
+    "statuses": {},
+    "non_2xx_rate": 0,
+    "thresholds_failed": [],
+    "exit": 0
+  },
+  "plain": {
+    "create": {
+      "p50": 61,
+      "p95": 363,
+      "p99": 1503,
+      "max": 2905,
+      "count": 11336
+    },
+    "pay": {
+      "p50": 75,
+      "p95": 377,
+      "p99": 1547,
+      "max": 2820,
+      "count": 11362
+    },
+    "statuses": {},
+    "non_2xx_rate": 0,
+    "thresholds_failed": [],
+    "exit": 0
+  },
+  "ratio": {
+    "create": 1.044077134986226,
+    "pay": 1.0795755968169762
+  },
+  "pass": true
+}

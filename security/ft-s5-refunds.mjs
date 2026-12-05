@@ -61,8 +61,8 @@ r.check('15 concurrent refunds of one ticket: exactly one 201, rest 409, no 5xx'
 // e) 15 concurrent with the same key on another ticket.
 const keyE = uniq('re');
 const eres = await Promise.all(Array.from({ length: 15 }, () => refund(owner, org.id, d.order.id, [d.tickets[1].id], keyE)));
-const eIds = new Set(eres.filter((x) => x.status === 201).map((x) => x.body.refund.id));
-r.check('15 concurrent same-key refunds: one refund id, no 5xx', eIds.size === 1 && eres.every((x) => x.status < 500), `ids ${eIds.size} statuses ${JSON.stringify([...new Set(eres.map((x) => x.status))])}`);
+const eBodies = new Set(eres.map((x) => x.text));
+r.check('15 concurrent same-key refunds: all 201 with the same body (one refund, replays)', eres.every((x) => x.status === 201) && eBodies.size === 1, `statuses ${JSON.stringify([...new Set(eres.map((x) => x.status))])}, distinct bodies ${eBodies.size}`);
 const ledgerD = (await readLedger(owner.token, org.id)).items.filter((i) => i.order_id === d.order.id && i.type === 'refund');
 r.check('order d has exactly two refund entries', ledgerD.length === 2 && ledgerD.every((i) => i.amount_cents === 2000 + tax1), JSON.stringify(ledgerD.map((i) => i.amount_cents)));
 
@@ -134,6 +134,7 @@ for (let cursor = null; ;) {
   const q = cursor ? `?limit=100&cursor=${encodeURIComponent(cursor)}` : '?limit=100';
   const page = await api('GET', `/api/orgs/${org.id}/orders${q}`, { token: owner.token });
   allOrders.push(...page.body.items);
+  if (page.body.next_cursor && page.body.next_cursor === cursor) throw new Error('order list repeated a cursor');
   cursor = page.body.next_cursor;
   if (!cursor) break;
 }
@@ -154,6 +155,7 @@ for (const e of [ev, evg, evh]) {
       if (t.refunded_cents > 0) taxExp -= t.tax_cents;
       if (t.refunded_cents > t.price_paid_cents + t.fee_cents + t.tax_cents) overpaid += 1;
     }
+    if (page.body.next_cursor && page.body.next_cursor === cursor) throw new Error('attendee list repeated a cursor');
     cursor = page.body.next_cursor;
     if (!cursor) break;
   }

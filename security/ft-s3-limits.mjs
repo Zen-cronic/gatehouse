@@ -126,7 +126,7 @@ r.check('quantity of 400 digits is a 4xx', hugeQty.status >= 400 && hugeQty.stat
 const maxRes = await order(buyer, big.id, types.slice(0, 10).map((t) => ({ ticket_type_id: t.id, quantity: 1000 })));
 const mo = maxRes.body?.order;
 const expTotal = 10_000 * perTicket; // 2,500,000,000,000
-r.check('max order created', maxRes.status === 201, `status ${maxRes.status} in ${maxRes.ms.toFixed(0)} ms ${maxRes.text.slice(0, 200)}`);
+r.check('max order created', maxRes.status === 201, `status ${maxRes.status} ${maxRes.body?.error?.code ?? ''} in ${maxRes.ms.toFixed(0)} ms`);
 if (maxRes.status === 201) {
   r.check('max order total exact (2,500,000,000,000)', mo.total_cents === expTotal && mo.subtotal_cents === 1e12 && mo.fees_cents === 1e12 && mo.tax_cents === 5e11,
     JSON.stringify({ s: mo.subtotal_cents, f: mo.fees_cents, t: mo.tax_cents, tot: mo.total_cents }));

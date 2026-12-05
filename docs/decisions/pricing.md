@@ -36,3 +36,23 @@ Judgment calls made while building fees and tax (Addendum B, part 2): `src/modul
 | A ledger whose sums pass 2^53 - 1 cents answers 500 | Kept as decided (M14, R28) |
 | Question: does a cancellation also return the fee an earlier refund kept? | No (M10). The ticket is already void and records what it was paid back; the ledger rule "refunded_cents equals the sum of refunded_cents over every void ticket" would not hold otherwise |
 
+## Review of the second landing (`042186f..2d1aa28`, Codex `gpt-6.2-astra`)
+
+No finding was about the API's code. Thirteen were about the checks added by that landing.
+
+| Finding | Ruling |
+|---|---|
+| `security/ft-lib.mjs`: a failed setup step copied part of a response into its error, which could hold a session token | Confirmed by reading the helper. Fixed: an error names the step, the status and the error code only; three more prints of response text in the scripts were removed |
+| M14: a ledger sum past 2^53 - 1 cents answers 500 | Kept (M14, R28). Raised twice by the reviewer; listed for the lead as an open point |
+| The Codex `buyers` check accepts any price combination seen in the whole run | Confirmed. Tightened by a later security round (first in commit `0749a3b`, then carried by the fees and tax branch): an order sent after an acknowledged edit must carry that version or a later one. Re-run: 0 findings. FT-C2 and `security/ft-extra.mjs` check the same under load |
+| `security/ft-s4-lead-ledger.mjs` accepted a 200 for a lead removed from their last team | Tightened: 403 `forbidden` is required. The API answers 403 |
+| `security/ft-s5-race.mjs` did not tie a ticket's amount to the refund that won, counted any non-201 as a lost race, and failed a run in which no refund lost | Tightened on all three points. 46 refunds won and 2 lost in the re-run, every amount right |
+| `security/ft-extra.mjs` could pass with no order created | Tightened: all 30 purchases must answer 201 and all 4 edits 200 |
+| `security/ft-s5-refunds.mjs` accepted 409s for equal refund requests with one key | Tightened: all 15 must replay the same 201 and body. The API does |
+| `security/ft-s1-buyer-amounts.mjs` accepted a 201 for an order that carries an amount field | Tightened: 400 `validation_error`, no order created, `remaining` unchanged. The API answers 400 |
+| `security/ft-s2-who-sets.mjs` accepted 404 where A6 says 403 | Tightened: 403 for a team of the same org the caller does not cover. The API answers 403 |
+| `security/ft-lib.mjs`: a repeated cursor looped for ever; a write could be sent twice after a lost response | Fixed: a repeated cursor fails the check; only a refused connection is retried |
+| `tests/regression/openapi-flow-descriptions.test.mjs` refused valid mappings (a quoted description with a comma, a description followed by another key) | Confirmed with both examples. The test now splits a one-line mapping at its top-level commas and requires every piece to be `key: value`; it still catches the original fault |
+
+After the tightening every script passes on port 8189: 332 checks, 0 failures.
+

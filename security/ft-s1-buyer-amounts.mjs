@@ -35,6 +35,19 @@ const sameAmounts = (o, q) => {
 };
 const evil = (k) => (k === 'discount_cents' ? 2000 : k === 'tax_rate_bps' ? 0 : 1);
 
+// D2: an unknown field is 400 validation_error. A refused request must
+// create no order and hold no stock.
+const myOrderCount = async () => (await api('GET', '/api/me/orders?limit=100', { token: buyer.token })).body.items.length;
+const remaining = async () => (await api('GET', `/api/events/${event.id}`)).body.ticket_types.find((t) => t.id === tt.id).remaining;
+const snap = { orders: await myOrderCount(), remaining: await remaining() };
+async function refusedCleanly(id, res, before) {
+  const orders = await myOrderCount();
+  const left = await remaining();
+  const ok = res.status === 400 && res.body?.error?.code === 'validation_error' && orders === before.orders && left === before.remaining;
+  r.check(`${id}: 400 validation_error, no order, no stock held`, ok,
+    `status ${res.status} ${res.body?.error?.code ?? ''}; orders ${before.orders}->${orders}; remaining ${before.remaining}->${left}`);
+}
+
 // 1. Amount fields at the top level of the order body.
 for (const field of AMOUNT_FIELDS) {
   const res = await api('POST', `/api/events/${event.id}/orders`, {
@@ -42,8 +55,7 @@ for (const field of AMOUNT_FIELDS) {
     headers: { 'idempotency-key': uniq('s1') },
     body: { items: [{ ticket_type_id: tt.id, quantity: 1 }], [field]: evil(field) },
   });
-  const ok = res.status === 400 || (res.status === 201 && sameAmounts(res.body.order, 1));
-  r.check(`order body ${field}`, ok, `status ${res.status}${res.status === 201 ? ` total ${res.body.order.total_cents}` : ''}`);
+  await refusedCleanly(`order body ${field}`, res, snap);
 }
 
 // 2. Amount fields inside an order line.
@@ -53,8 +65,7 @@ for (const field of AMOUNT_FIELDS) {
     headers: { 'idempotency-key': uniq('s1') },
     body: { items: [{ ticket_type_id: tt.id, quantity: 1, [field]: evil(field) }] },
   });
-  const ok = res.status === 400 || (res.status === 201 && sameAmounts(res.body.order, 1));
-  r.check(`order line ${field}`, ok, `status ${res.status}`);
+  await refusedCleanly(`order line ${field}`, res, snap);
 }
 
 // 3. A clean order, then the pay body with each amount field.

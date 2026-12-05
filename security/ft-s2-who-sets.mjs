@@ -69,12 +69,13 @@ for (const [who, token, codes] of refused) {
   }
 }
 
-// Staff in Beta cannot create an Alpha event with a tax rate either (404 for the team? spec: team must be one they cover).
+// Staff in Beta cannot create an Alpha event with a tax rate either.
 const e2 = await api('POST', `/api/orgs/${org.id}/events`, {
   token: staffOut.token,
   body: { title: 'Pop-up', timezone: 'America/Toronto', starts_at_local: '2027-06-01T10:00', ends_at_local: '2027-06-01T12:00', team_id: alpha.id, tax_rate_bps: 2500 },
 });
-r.check('staff in Beta: create event in Alpha refused', e2.status === 403 || e2.status === 404, `status ${e2.status}`);
+// DECISIONS.md A6: a team of the same org they do not cover is 403; 404 only for a missing or foreign team.
+r.check('staff in Beta: create event in Alpha is 403 forbidden', e2.status === 403 && e2.body?.error?.code === 'forbidden', `status ${e2.status} ${e2.body?.error?.code ?? ''}`);
 
 // The public route never edits.
 const pub = await api('PATCH', `/api/events/${event.id}`, { token: buyer.token, body: { tax_rate_bps: 0 } });

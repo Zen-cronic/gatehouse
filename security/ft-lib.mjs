@@ -2,7 +2,10 @@
 // Node 24, no dependencies. BASE_URL defaults to http://localhost:8189.
 //
 // Every script prints PASS or FAIL per check and exits non-zero on a FAIL.
-// A refused connection is retried after 20 s (the stack may be busy).
+// Only a refused connection (ECONNREFUSED, nothing was sent) is retried,
+// after 20 s; any other failure is thrown, so a write is never sent twice.
+// Response bodies are never printed: errors carry only the operation, the
+// status and the error code (a register or login body holds a token).
 
 import { randomBytes } from 'node:crypto';
 
@@ -35,8 +38,9 @@ export async function api(method, path, { token, body, headers = {}, rawBody } =
       }
       return { status: res.status, body: parsed, text, ms };
     } catch (err) {
-      if (attempt >= 3) throw err;
-      console.log(`  (connection failed: ${err.cause?.code ?? err.message}; retrying in 20 s)`);
+      const code = err.cause?.code ?? err.cause?.errors?.[0]?.code;
+      if (code !== 'ECONNREFUSED' || attempt >= 3) throw new Error(`${method} ${path.split('?')[0]}: request failed (${code ?? err.message})`);
+      console.log(`  (connection refused; retrying in 20 s)`);
       await new Promise((r) => setTimeout(r, 20_000));
     }
   }
@@ -55,7 +59,7 @@ export function localTime(days, hour) {
 
 export function must(step, res, status) {
   if (res.status !== status) {
-    throw new Error(`setup step "${step}" expected ${status}, got ${res.status}: ${res.text.slice(0, 300)}`);
+    throw new Error(`setup step "${step}" expected ${status}, got ${res.status} ${res.body?.error?.code ?? ''}`.trim());
   }
   return res.body;
 }
@@ -173,6 +177,7 @@ export async function readLedger(token, orgId) {
   let cursor = null;
   let summary = null;
   let status = 200;
+  const seen = new Set();
   for (;;) {
     const q = cursor ? `?limit=100&cursor=${encodeURIComponent(cursor)}` : '?limit=100';
     const res = await api('GET', `/api/orgs/${orgId}/ledger${q}`, { token });
@@ -181,6 +186,8 @@ export async function readLedger(token, orgId) {
     items.push(...res.body.items);
     cursor = res.body.next_cursor;
     if (!cursor) break;
+    if (seen.has(cursor)) throw new Error(`ledger of org ${orgId}: next_cursor repeated, the walk would loop`);
+    seen.add(cursor);
   }
   return { status, items, summary };
 }

@@ -224,26 +224,36 @@ export async function buyers(c) {
   const edits = [];
   let p=101, f=9, r=500;
   const ticketKey = u => JSON.stringify(pick(u,ticketFields));
-  valid.add(ticketKey(unit(p,f,r)));
+  // states[k] is the price version in force after k edits; acked counts the
+  // edits whose answer the client has read. An order sent after edit k was
+  // acknowledged must carry states[k] or a later one (security round 3: the
+  // earlier check accepted any version seen in the whole run).
+  const states = [ticketKey(unit(p,f,r))];
+  valid.add(states[0]);
   for (let i=0; i<12; i++) {
     p = 113+3*i;
     edits.push([t.path,{price_cents:p}]);
-    valid.add(ticketKey(unit(p,f,r)));
+    states.push(ticketKey(unit(p,f,r)));
     f = 10+2*i;
     edits.push([t.path,{fee_cents:f}]);
-    valid.add(ticketKey(unit(p,f,r)));
+    states.push(ticketKey(unit(p,f,r)));
     r = 900+71*i;
     edits.push([e.path,{tax_rate_bps:r}]);
-    valid.add(ticketKey(unit(p,f,r)));
+    states.push(ticketKey(unit(p,f,r)));
   }
+  for (const k of states) valid.add(k);
+  let acked = 0;
   async function edit() {
-    for (const [path,fields] of edits) await patch(path,c.owner,fields);
+    for (const [path,fields] of edits) { await patch(path,c.owner,fields); acked++; }
   }
   const ids = [];
   async function shop(token) {
     for (let round=0;round<4;round++) {
       const q=round+2;
+      const lo = acked;
       const d = await create(c,e,[line(t,1),line(t,q-1)],token);
+      // One edit can commit before its answer is read, so acked + 1 is the newest possible version.
+      const inForce = new Set(states.slice(lo, acked + 2));
       ids.push(d.order.id);
       const paid = await pay(token,d.order.id);
       const read = await detail(c,d.order.id);
@@ -253,6 +263,7 @@ export async function buyers(c) {
       for (const v of versions) observe('observed ticket prices, fees and taxes',v);
       same('one price version per type per order',versions.length,1,{order:d.order.id,versions});
       same('concurrent ticket version exists',versions.every(k=>valid.has(k)),true,{order:d.order.id,versions});
+      same('version in force when the order was sent (no stale price after an acknowledged edit)',versions.every(k=>inForce.has(k)),true,{order:d.order.id,versions,acknowledged:lo});
       for (const [phase,data] of [['created',d],['paid',paid],['read',read]]) {
         checkOrder('concurrent buyers',data,read.tickets,phase);
       }

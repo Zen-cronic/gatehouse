@@ -1,0 +1,15 @@
+FT-C2: 10 rounds of 20 s, 30 clients, http://localhost:8189
+FT-C2 round 1/10: ok {"requests":1904,"orders":923,"paid":923,"configurations":59,"mixes":0,"out_of_window":0,"responses":{"200":981,"201":923},"landing_reruns":0}
+FT-C2 round 2/10: ok {"requests":1864,"orders":905,"paid":905,"configurations":55,"mixes":0,"out_of_window":0,"responses":{"200":959,"201":905},"landing_reruns":0}
+FT-C2 round 3/10: ok {"requests":2335,"orders":1138,"paid":1138,"configurations":60,"mixes":0,"out_of_window":0,"responses":{"200":1197,"201":1138},"landing_reruns":0}
+FT-C2 round 4: landing seen during the round, not counted; running it again
+landing in progress (.env.landing present): waiting
+FT-C2 round 4: landing seen during the round, not counted; running it again
+FT-C2 round 4/10: ok {"requests":2183,"orders":1060,"paid":1060,"configurations":64,"mixes":0,"out_of_window":0,"responses":{"200":1123,"201":1060},"landing_reruns":2}
+FT-C2 round 5/10: ok {"requests":1311,"orders":639,"paid":639,"configurations":34,"mixes":0,"out_of_window":0,"responses":{"200":672,"201":639},"landing_reruns":2}
+FT-C2 round 6/10: ok {"requests":1422,"orders":691,"paid":691,"configurations":41,"mixes":0,"out_of_window":0,"responses":{"200":731,"201":691},"landing_reruns":2}
+FT-C2 round 7/10: ok {"requests":1817,"orders":887,"paid":887,"configurations":44,"mixes":0,"out_of_window":0,"responses":{"200":930,"201":887},"landing_reruns":2}
+FT-C2 round 8/10: ok {"requests":1865,"orders":899,"paid":899,"configurations":68,"mixes":0,"out_of_window":0,"responses":{"200":966,"201":899},"landing_reruns":2}
+FT-C2 round 9/10: ok {"requests":2087,"orders":1010,"paid":1010,"configurations":68,"mixes":0,"out_of_window":0,"responses":{"200":1077,"201":1010},"landing_reruns":2}
+FT-C2 round 10/10: ok {"requests":2535,"orders":1232,"paid":1232,"configurations":72,"mixes":0,"out_of_window":0,"responses":{"200":1303,"201":1232},"landing_reruns":2}
+RESULT {"id":"FT-C2","status":"pass","rounds":10,"bad_rounds":0,"numbers":{"requests":19323,"orders":9384,"paid":9384,"configurations":565,"mixes":0,"out_of_window":0,"responses":{"200":9939,"201":9384},"landing_reruns":14,"latency_ms":{"requests":22894,"p50":211,"p95":1145,"p99":2125}}}

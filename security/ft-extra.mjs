@@ -113,10 +113,13 @@ const worker = async () => {
 for (let w = 0; w < 10; w += 1) running.push(worker());
 await Promise.all(running);
 const orders = results.filter((x) => x.body?.order);
+const editResults = results.filter((x) => x.body?.ticket_type);
+r.check('X5 all 30 purchases answered 201', orders.length === 30 && orders.every((x) => x.status === 201), `${orders.length} orders, statuses ${[...new Set(orders.map((x) => x.status))]}`);
+r.check('X5 all 4 edits answered 200', editResults.length === 4 && editResults.every((x) => x.status === 200), `${editResults.length} edits`);
 const okSet = orders.every((x) => {
   const o = x.body.order;
   return sets.some(([p, f]) => o.subtotal_cents === p && o.fees_cents === f && o.tax_cents === expectedTax(p, f, 1300) && o.total_cents === p + f + o.tax_cents);
 });
-r.check('X5 every order matches one price/fee set, tax exact', okSet && results.every((x) => x.status < 500), `${orders.length} orders, statuses ${[...new Set(results.map((x) => x.status))]}`);
+r.check('X5 every order matches one price/fee set, tax exact', orders.length === 30 && okSet && results.every((x) => x.status < 500), `${orders.length} orders, statuses ${[...new Set(results.map((x) => x.status))]}`);
 
 r.finish();

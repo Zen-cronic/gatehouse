@@ -1,0 +1,48 @@
+{
+  "seed_summary": {
+    "gross_cents": 21288240,
+    "refunded_cents": 578280,
+    "net_cents": 20709960,
+    "fees_cents": 750000,
+    "tax_cents": 1782960
+  },
+  "lead_summary": {
+    "gross_cents": 7729200,
+    "refunded_cents": 300800,
+    "net_cents": 7428400,
+    "fees_cents": 510000,
+    "tax_cents": 961400
+  },
+  "owner": {
+    "ledger": {
+      "p50": 53,
+      "p95": 108,
+      "p99": 155,
+      "max": 488,
+      "count": 59648
+    },
+    "statuses": {},
+    "thresholds_failed": [],
+    "exit": 0
+  },
+  "lead": {
+    "ledger": {
+      "p50": 108,
+      "p95": 200,
+      "p99": 292,
+      "max": 559,
+      "count": 25453
+    },
+    "statuses": {},
+    "thresholds_failed": [],
+    "exit": 0
+  },
+  "baseline": {
+    "P6": 24,
+    "P12": null
+  },
+  "ratio": {
+    "owner_vs_P6": 4.5,
+    "lead_vs_P12": null
+  }
+}

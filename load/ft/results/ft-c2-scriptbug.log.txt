@@ -1,0 +1,69 @@
+FT-C2: 10 rounds of 20 s, 30 clients, http://localhost:8189
+FT-C2 round 1/10: BAD {"requests":2593,"orders":1261,"paid":638,"configurations":72,"mixes":0,"out_of_window":0,"responses":{"200":1332,"201":1261}}
+  org 0e55827f-0826-424c-9afc-0133c25c6160, event 65ae8c3c-2343-48bb-9191-5efee87c40ab, ticket type a9d61592-f4b6-4825-b442-b8eee5cdcc59
+  order c32cf700-1fdc-4a97-ab8a-738fde6e810d: 2 tickets for quantity 4
+  order c32cf700-1fdc-4a97-ab8a-738fde6e810d: tickets sum pp 5000 fee 500 tax 716 vs order 10000/1000/1432
+  order 31d0a81c-b2c0-4734-bd93-af3601e95fa0: 4 tickets for quantity 3
+  order 31d0a81c-b2c0-4734-bd93-af3601e95fa0: tickets sum pp 10000 fee 1000 tax 1432 vs order 7500/750/1074
+  order 19b97780-03e5-4bbe-a2cb-015edd28895d: tickets sum pp 5000 fee 500 tax 716 vs order 2074/26/274
+  order 8a275371-6775-486a-9fad-1bcf055a5df6: 2 tickets for quantity 3
+  order 8a275371-6775-486a-9fad-1bcf055a5df6: tickets sum pp 5000 fee 500 tax 716 vs order 3111/39/411
+  order 7a781fe3-45b9-4092-b7f7-6c9ccc2da9a3: 2 tickets for quantity 1
+  order 7a781fe3-45b9-4092-b7f7-6c9ccc2da9a3: tickets sum pp 2074 fee 26 tax 274 vs order 1037/13/137
+  order 3f8b4c00-f279-4e5a-96d1-fe3f88cfe7b7: 3 tickets for quantity 2
+  order 3f8b4c00-f279-4e5a-96d1-fe3f88cfe7b7: tickets sum pp 3111 fee 39 tax 411 vs order 2074/26/114
+  order 55d8a4b3-a268-4853-b080-066147266d3f: tickets sum pp 2074 fee 26 tax 274 vs order 2074/26/114
+  order 8e2011ef-d5c9-4bbe-9b17-2bafc7e9a5f8: 2 tickets for quantity 3
+  order 8e2011ef-d5c9-4bbe-9b17-2bafc7e9a5f8: tickets sum pp 2074 fee 26 tax 114 vs order 3111/39/171
+  order e40c0909-23be-4514-b23f-20b4cda565a0: tickets sum pp 3111 fee 39 tax 171 vs order 3333/117/186
+FT-C2 round 2/10: BAD {"requests":1855,"orders":902,"paid":436,"configurations":52,"mixes":0,"out_of_window":0,"responses":{"200":953,"201":902}}
+  org 0e394064-be93-4154-90b3-bc3c5bcadda8, event ecd02950-9863-47ba-81b0-4c381ee363d1, ticket type 96362c47-9c43-43ca-b224-589387b364c6
+  order 1b72c19e-7d3f-4429-9376-933f9a894942: 1 tickets for quantity 4
+  order 1b72c19e-7d3f-4429-9376-933f9a894942: tickets sum pp 2500 fee 250 tax 358 vs order 10000/1000/1432
+  order 1711bda9-48c5-4d2a-9211-6075ba4c7aba: 4 tickets for quantity 2
+  order 1711bda9-48c5-4d2a-9211-6075ba4c7aba: tickets sum pp 10000 fee 1000 tax 1432 vs order 5000/500/716
+  order 4e7b5482-3195-41cc-b66c-4fee2a17668f: 2 tickets for quantity 3
+  order 4e7b5482-3195-41cc-b66c-4fee2a17668f: tickets sum pp 5000 fee 500 tax 716 vs order 7500/750/1074
+  order 04c96ede-5178-43fb-a2ba-493863448093: 3 tickets for quantity 2
+  order 04c96ede-5178-43fb-a2ba-493863448093: tickets sum pp 7500 fee 750 tax 1074 vs order 5000/500/716
+  order a2ef9531-2f8e-4450-94e1-dd4e5080e8fa: 2 tickets for quantity 1
+  order a2ef9531-2f8e-4450-94e1-dd4e5080e8fa: tickets sum pp 5000 fee 500 tax 716 vs order 2500/250/358
+  order 61a74793-7c56-464a-858b-cead4d52aa55: 1 tickets for quantity 3
+  order 61a74793-7c56-464a-858b-cead4d52aa55: tickets sum pp 2500 fee 250 tax 358 vs order 7500/750/1074
+  order db9bed54-39fc-4bc4-9e84-cc5eb3748f06: 3 tickets for quantity 1
+  order db9bed54-39fc-4bc4-9e84-cc5eb3748f06: tickets sum pp 7500 fee 750 tax 1074 vs order 2500/250/358
+  order 29fd92d9-394c-40b3-a80c-296c56b3b62a: 1 tickets for quantity 2
+FT-C2 round 3/10: BAD {"requests":2093,"orders":1017,"paid":508,"configurations":60,"mixes":0,"out_of_window":0,"responses":{"200":1076,"201":1017}}
+  org 0a52cd80-4d2b-4bd3-a892-c3773229e428, event 79c67b9a-f5d3-49c8-a58a-34f8c2ae2ffd, ticket type 7d74cc1f-4667-4a30-bc55-d0c2055cfcca
+  order c306607f-e9ba-4180-8003-e51cc16104ca: 4 tickets for quantity 2
+  order c306607f-e9ba-4180-8003-e51cc16104ca: tickets sum pp 10000 fee 1000 tax 1432 vs order 2074/26/274
+  order 58ae11d1-cebc-44a5-9c65-b92fb9566c4a: 3 tickets for quantity 1
+  order 58ae11d1-cebc-44a5-9c65-b92fb9566c4a: tickets sum pp 7500 fee 750 tax 1074 vs order 1037/13/137
+  order e80464bf-e008-4756-ad83-a78ca3ad36a9: 2 tickets for quantity 3
+  order e80464bf-e008-4756-ad83-a78ca3ad36a9: tickets sum pp 2074 fee 26 tax 274 vs order 3111/39/411
+  order 4f139d53-7cb5-424a-a153-31380efc88c8: 2 tickets for quantity 1
+  order 4f139d53-7cb5-424a-a153-31380efc88c8: tickets sum pp 5000 fee 500 tax 716 vs order 1037/13/137
+  order 2455a018-94d2-4707-b348-085e35b67a02: 2 tickets for quantity 3
+  order 2455a018-94d2-4707-b348-085e35b67a02: tickets sum pp 2074 fee 26 tax 274 vs order 3111/39/171
+  order 35e62701-79eb-4ce5-8377-c35d2b234315: 3 tickets for quantity 2
+  order 35e62701-79eb-4ce5-8377-c35d2b234315: tickets sum pp 3111 fee 39 tax 411 vs order 2074/26/114
+  order 65bbbd0b-9eb6-448b-97fc-dc1fcc13a74c: 2 tickets for quantity 3
+  order 65bbbd0b-9eb6-448b-97fc-dc1fcc13a74c: tickets sum pp 2074 fee 26 tax 114 vs order 3111/39/171
+  order dc6a294d-f40c-464a-8b20-061eeaa4f99a: 1 tickets for quantity 4
+FT-C2 round 4/10: BAD {"requests":1434,"orders":698,"paid":339,"configurations":39,"mixes":0,"out_of_window":0,"responses":{"200":736,"201":698}}
+  org 9c387afc-1772-4a3f-8561-96b386286c3b, event c9b92acb-f2ef-4505-b803-81abe37d2b91, ticket type 5132ae6a-2082-4833-9675-5a3c89e17955
+  order 9f0ba3cb-02dd-424d-9d3c-2762bfcd8a2f: 2 tickets for quantity 4
+  order 9f0ba3cb-02dd-424d-9d3c-2762bfcd8a2f: tickets sum pp 5000 fee 500 tax 716 vs order 10000/1000/1432
+  order bb0f09f0-bc7f-4065-8b5c-7ae3dc42c356: tickets sum pp 10000 fee 1000 tax 1432 vs order 4148/52/548
+  order d7a90ccb-75a6-4f9f-8cae-a4308ace8f98: 3 tickets for quantity 2
+  order d7a90ccb-75a6-4f9f-8cae-a4308ace8f98: tickets sum pp 7500 fee 750 tax 1074 vs order 2074/26/274
+  order dfc7c072-19ad-4d4f-a55d-f5c578e0bd72: 4 tickets for quantity 2
+  order dfc7c072-19ad-4d4f-a55d-f5c578e0bd72: tickets sum pp 10000 fee 1000 tax 1432 vs order 2074/26/274
+  order f2c317e9-102b-4bf6-a872-6ae0eeb7014e: 1 tickets for quantity 2
+  order f2c317e9-102b-4bf6-a872-6ae0eeb7014e: tickets sum pp 1037 fee 13 tax 137 vs order 2074/26/274
+  order bf83c13b-997f-49e3-962f-0822f2336eb1: 2 tickets for quantity 1
+  order bf83c13b-997f-49e3-962f-0822f2336eb1: tickets sum pp 2074 fee 26 tax 274 vs order 1037/13/57
+  order 49755576-c886-4e4e-a6e2-bffb387635ee: 4 tickets for quantity 2
+  order 49755576-c886-4e4e-a6e2-bffb387635ee: tickets sum pp 4148 fee 52 tax 548 vs order 2074/26/114
+  order d374ac3c-8f46-4c4a-b585-b9242187b6f1: 4 tickets for quantity 1
+  order d374ac3c-8f46-4c4a-b585-b9242187b6f1: tickets sum pp 4148 fee 52 tax 548 vs order 1037/13/57

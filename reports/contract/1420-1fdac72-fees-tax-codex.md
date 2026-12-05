@@ -27,6 +27,10 @@ No difference from the spec in any scenario. 11 scenarios, 793 requests, 1,568 c
 - A refund that loses the race with an event cancellation: the spec gives 409 for both `invalid_order_state` and `already_refunded` and no order between them. The API answered `invalid_order_state` in all four pairs.
 - How the refund entries of a cancellation are grouped is not stated. The API writes one per order (D33).
 
+## One check tightened after the run
+
+As Codex wrote it, the `buyers` scenario accepted, for each order, any combination of price, fee and rate that was set at some point in the run, so it would not have noticed an order priced with a value that had already been replaced. A later security round tightened `reports/contract/codex-fees-tax/fees-cases.mjs` (first in commit `0749a3b`, then handed to the fees and tax branch): an order sent after an edit was acknowledged must carry that version or a later one. The other scripts are as Codex wrote them. The tightened scenario was run again on port 8189 at 15:20 EST: 0 findings. The same rule is checked under load by FT-C2 (`reports/load/ft-fees-tax.md`) and by the edit-race check in `security/ft-extra.mjs`.
+
 ## Not covered by this run
 
 Promo codes, reserved seats and transfers (not built on this stack when it ran). Load beyond 12 requests in flight: see the load report.
