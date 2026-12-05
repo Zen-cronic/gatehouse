@@ -2,7 +2,7 @@ import type { Queryable, Tx } from '../db/pool';
 import { notFound } from '../http/errors';
 import { buildAccess } from './access-rules';
 import type { Access } from './access-rules';
-import type { Role } from './rows';
+import type { OrgRow, Role } from './rows';
 
 // Team access (Addendum A). This file is the only place where the team rules
 // live: what a caller may see and what a caller leads. Modules ask it; they
@@ -22,13 +22,26 @@ export type { Access, SqlCondition } from './access-rules';
 // Deeper than any tree the API allows (5 levels): it only stops a runaway walk.
 const MAX_WALK = 8;
 
+/** A member of an org, as one statement found them: the org, their role and what their teams give them. */
+export interface MemberAccess {
+  org: OrgRow;
+  role: Role;
+  access: Access;
+}
+
 /**
- * The caller's access in an org. No query for an owner; one query for staff:
- * their teams and every team below them.
+ * The only read that access is built from. One statement answers three
+ * things from one snapshot: is the caller a member of the org, with which
+ * role, and (for staff) which teams are in the subtree of a team they belong
+ * to. A removal deletes the caller's team rows with the membership, so teams
+ * read by a later statement than the membership could be empty for someone
+ * who is no longer a member, and "staff in no team" means unrestricted. Here
+ * that cannot happen: no row means not a member, and the teams always belong
+ * to the membership and the role on the same row. The teams of an owner are
+ * not read.
  */
-export async function loadAccess(q: Queryable, orgId: string, userId: string, role: Role): Promise<Access> {
-  if (role === 'owner') return buildAccess(orgId, userId, role, []);
-  const subtree = await q.rows<{ id: string; led: boolean }>(
+async function readMemberAccess(q: Queryable, orgId: string, userId: string): Promise<MemberAccess | null> {
+  const rows = await q.rows<OrgRow & { role: Role; team_id: string | null; led: boolean | null }>(
     `WITH RECURSIVE walk AS (
        SELECT tm.team_id AS id, (tm.role = 'lead') AS led, 1 AS depth
          FROM team_memberships tm
@@ -39,10 +52,49 @@ export async function loadAccess(q: Queryable, orgId: string, userId: string, ro
          JOIN walk ON t.parent_team_id = walk.id
         WHERE t.org_id = $1 AND walk.depth < ${MAX_WALK}
      )
-     SELECT id, bool_or(led) AS led FROM walk GROUP BY id`,
+     SELECT o.id, o.seq, o.name, o.slug, o.created_at, m.role, s.id AS team_id, s.led
+       FROM orgs o
+       JOIN memberships m ON m.org_id = o.id
+       LEFT JOIN LATERAL (
+         SELECT walk.id, bool_or(walk.led) AS led FROM walk WHERE m.role <> 'owner' GROUP BY walk.id
+       ) s ON true
+      WHERE o.id = $1 AND m.user_id = $2`,
     [orgId, userId],
   );
-  return buildAccess(orgId, userId, role, subtree);
+  const first = rows[0];
+  if (!first) return null;
+  const subtree: Array<{ id: string; led: boolean }> = [];
+  for (const row of rows) {
+    if (row.team_id !== null) subtree.push({ id: row.team_id, led: row.led === true });
+  }
+  const org: OrgRow = { id: first.id, seq: first.seq, name: first.name, slug: first.slug, created_at: first.created_at };
+  return { org, role: first.role, access: buildAccess(org.id, userId, first.role, subtree) };
+}
+
+/**
+ * For the request pipeline: the org named by the path, the caller's role in
+ * it and their access, from one statement. An org that does not exist and an
+ * org the caller is not a member of look the same: 404 `not_found`.
+ */
+export async function loadMemberAccess(q: Queryable, orgId: string, userId: string): Promise<MemberAccess> {
+  const member = await readMemberAccess(q, orgId, userId);
+  if (!member) throw notFound();
+  return member;
+}
+
+/**
+ * The caller's access in an org, for a caller whose role was read a moment
+ * ago. An owner costs no query: an owner's access comes from the role alone.
+ * For staff, one statement reads the membership again together with the
+ * teams, and the access is built from what that statement saw: the standard
+ * 404 when the membership is gone, and the role it found when the role has
+ * changed. The role passed in is never paired with teams read later.
+ */
+export async function loadAccess(q: Queryable, orgId: string, userId: string, role: Role): Promise<Access> {
+  if (role === 'owner') return buildAccess(orgId, userId, role, []);
+  const member = await readMemberAccess(q, orgId, userId);
+  if (!member) throw notFound();
+  return member.access;
 }
 
 /** The lock that orders changes to an org's team tree against the reads that rely on it. */

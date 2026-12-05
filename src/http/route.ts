@@ -1,11 +1,11 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Readable } from 'node:stream';
 import { db } from '../db/pool';
-import { loadAccess } from '../shared/access';
+import { loadMemberAccess } from '../shared/access';
 import type { Access } from '../shared/access';
 import { isUuid } from '../shared/ids';
 import type { OrgRow, Role } from '../shared/rows';
-import { authenticate, loadMembership } from './auth';
+import { authenticate } from './auth';
 import type { AuthUser } from './auth';
 import { clientGoneSignal } from './client-signal';
 import { forbidden, notFound, payloadTooLarge, validationError } from './errors';
@@ -362,10 +362,11 @@ function define(app: FastifyInstance, kind: Kind, spec: CommonSpec<never, unknow
     const sentKey = spec.idempotencyKey ? req.headers['idempotency-key'] : undefined;
     const gate: Gate = { params, sentIdempotencyKey: typeof sentKey === 'string' ? sentKey : null, user, res: undefined };
     if (kind === 'org' && user) {
-      const membership = await loadMembership(params.orgId as string, user.id);
-      gate.org = membership.org;
-      gate.role = membership.role;
-      gate.access = await loadAccess(db, membership.org.id, user.id, membership.role);
+      // One statement: the membership, the role and the teams always agree.
+      const member = await loadMemberAccess(db, params.orgId as string, user.id);
+      gate.org = member.org;
+      gate.role = member.role;
+      gate.access = member.access;
     }
     // Handlers and gate functions get what they need by name, never the raw request.
     const gateCtx = {
