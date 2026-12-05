@@ -3,6 +3,7 @@ import { request as httpRequest } from 'node:http';
 import type { ClientRequest, IncomingMessage, RequestOptions } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { parseWebhookUrl, resolveTarget, UrlRejected } from './address-rules';
+import type { CheckedAddress, WebhookTarget } from './address-rules';
 
 // One delivery attempt: check the URL again, resolve the host once, check
 // every address, then connect to the checked address. The original host name
@@ -32,7 +33,7 @@ export function isSuccess(outcome: AttemptOutcome): boolean {
 export async function sendAttempt(rawUrl: string, secret: string, body: Buffer): Promise<AttemptOutcome> {
   const deadline = Date.now() + ATTEMPT_TIMEOUT_MS;
 
-  let target;
+  let target: WebhookTarget;
   try {
     target = parseWebhookUrl(rawUrl);
   } catch (err) {
@@ -41,8 +42,7 @@ export async function sendAttempt(rawUrl: string, secret: string, body: Buffer):
   }
   const resolution = await resolveTarget(target, Math.max(1, deadline - Date.now()));
   if (!resolution.ok) return { kind: resolution.reason === 'blocked' ? 'blocked' : 'unresolved' };
-  const remaining = deadline - Date.now();
-  if (remaining <= 0) return { kind: 'timeout' };
+  if (deadline - Date.now() <= 0) return { kind: 'timeout' };
 
   // Signed at send time (D41): the timestamp header and the signed bytes are
   // exactly what goes on the wire.
@@ -56,54 +56,78 @@ export async function sendAttempt(rawUrl: string, secret: string, body: Buffer):
     'X-Gatehouse-Signature': signatureHeader(secret, timestamp, body),
   };
   const https = target.url.protocol === 'https:';
-  const options: RequestOptions & { servername?: string } = {
-    method: 'POST',
-    host: resolution.address,
-    family: resolution.family,
-    port: target.port,
-    path: `${target.url.pathname}${target.url.search}`,
-    headers,
-    setHost: false,
-    // A fresh connection per attempt: a pooled socket could belong to another address.
-    agent: false,
-  };
-  // TLS: verify the certificate against the host name the user registered.
-  if (https && !target.literal) options.servername = target.hostname.replace(/\.+$/, '');
+  // Try the checked addresses in order. Move to the next one only when the
+  // connection could not be made, so a request that may have reached the
+  // receiver is never sent twice in one attempt.
+  for (const candidate of resolution.addresses) {
+    const left = deadline - Date.now();
+    if (left <= 0) return { kind: 'timeout' };
+    const result = await post(candidate, left);
+    if (result.connectFailed && candidate !== resolution.addresses[resolution.addresses.length - 1]) continue;
+    return result.outcome;
+  }
+  return { kind: 'network' };
 
-  return new Promise<AttemptOutcome>((resolve) => {
-    let settled = false;
-    let req: ClientRequest | undefined;
-    const finish = (outcome: AttemptOutcome): void => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve(outcome);
+  function post(candidate: CheckedAddress, timeoutMs: number): Promise<{ outcome: AttemptOutcome; connectFailed: boolean }> {
+    const options: RequestOptions & { servername?: string } = {
+      method: 'POST',
+      host: candidate.address,
+      family: candidate.family,
+      port: target.port,
+      path: `${target.url.pathname}${target.url.search}`,
+      headers,
+      setHost: false,
+      // A fresh connection per attempt: a pooled socket could belong to another address.
+      agent: false,
     };
-    const timer = setTimeout(() => {
-      finish({ kind: 'timeout' });
-      req?.destroy();
-    }, remaining);
+    // TLS: verify the certificate against the host name the user registered.
+    if (https && !target.literal) options.servername = target.hostname.replace(/\.+$/, '');
 
-    const onResponse = (res: IncomingMessage): void => {
-      finish({ kind: 'response', statusCode: res.statusCode ?? 0 });
-      // Read a little of the body so the receiver can finish writing, then close.
-      let read = 0;
-      const stop = setTimeout(() => res.destroy(), Math.max(0, deadline - Date.now()));
-      res.on('data', (chunk: Buffer) => {
-        read += chunk.length;
-        if (read > MAX_RESPONSE_BYTES) res.destroy();
+    return new Promise((resolve) => {
+      let settled = false;
+      let connected = false;
+      let req: ClientRequest | undefined;
+      const finish = (outcome: AttemptOutcome): void => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve({ outcome, connectFailed: !connected && outcome.kind === 'network' });
+      };
+      const timer = setTimeout(() => {
+        finish({ kind: 'timeout' });
+        req?.destroy();
+      }, timeoutMs);
+
+      const onResponse = (res: IncomingMessage): void => {
+        finish({ kind: 'response', statusCode: res.statusCode ?? 0 });
+        // Read a little of the body so the receiver can finish writing, then close.
+        let read = 0;
+        const stop = setTimeout(() => res.destroy(), Math.max(0, deadline - Date.now()));
+        res.on('data', (chunk: Buffer) => {
+          read += chunk.length;
+          if (read > MAX_RESPONSE_BYTES) res.destroy();
+        });
+        res.on('close', () => clearTimeout(stop));
+        res.on('error', () => undefined);
+      };
+
+      try {
+        req = (https ? httpsRequest : httpRequest)(options, onResponse);
+      } catch {
+        finish({ kind: 'network' });
+        return;
+      }
+      req.on('socket', (socket) => {
+        if (!socket.connecting) connected = true;
+        else socket.once('connect', () => (connected = true));
       });
-      res.on('close', () => clearTimeout(stop));
-      res.on('error', () => undefined);
-    };
-
-    try {
-      req = (https ? httpsRequest : httpRequest)(options, onResponse);
-    } catch {
-      finish({ kind: 'network' });
-      return;
-    }
-    req.on('error', () => finish({ kind: 'network' }));
-    req.end(body);
-  });
+      // A 101 is a status the receiver sent: record it (a failure) and close.
+      req.on('upgrade', (res: IncomingMessage, socket) => {
+        finish({ kind: 'response', statusCode: res.statusCode ?? 101 });
+        socket.destroy();
+      });
+      req.on('error', () => finish({ kind: 'network' }));
+      req.end(body);
+    });
+  }
 }

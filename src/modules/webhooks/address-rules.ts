@@ -106,19 +106,26 @@ export function parseWebhookUrl(raw: string, allowedHosts: readonly string[] = g
   return { url, hostname, port, literal, allowed };
 }
 
+export interface CheckedAddress {
+  address: string;
+  family: 4 | 6;
+}
+
 export type Resolution =
-  | { ok: true; address: string; family: 4 | 6 }
+  | { ok: true; addresses: CheckedAddress[] }
   | { ok: false; reason: 'unresolved' | 'blocked' };
 
 /**
  * Resolves the target's host once and checks every address it returns.
- * Returns the address to connect to. An IP literal is returned as is.
+ * Returns the addresses to try, in order: the first IPv4 answer, then the
+ * first IPv6 answer (D40 W10). An IP literal is returned as is. A lookup that
+ * fails or times out is "unresolved": never a pass of the address check.
  */
 export async function resolveTarget(target: WebhookTarget, timeoutMs: number): Promise<Resolution> {
   if (target.literal) {
     const family = isIP(target.hostname) as 4 | 6;
     if (!target.allowed && isBlockedAddress(target.hostname)) return { ok: false, reason: 'blocked' };
-    return { ok: true, address: target.hostname, family };
+    return { ok: true, addresses: [{ address: target.hostname, family }] };
   }
   let answers: { address: string; family: number }[];
   try {
@@ -128,9 +135,13 @@ export async function resolveTarget(target: WebhookTarget, timeoutMs: number): P
   }
   if (answers.length === 0) return { ok: false, reason: 'unresolved' };
   if (!target.allowed && answers.some((answer) => isBlockedAddress(answer.address))) return { ok: false, reason: 'blocked' };
-  // Prefer IPv4: containers often have no IPv6 route out.
-  const chosen = (answers.find((answer) => answer.family === 4) ?? answers[0]) as { address: string; family: number };
-  return { ok: true, address: chosen.address, family: chosen.family === 6 ? 6 : 4 };
+  // IPv4 first (containers often have no IPv6 route out), then IPv6 if IPv4 cannot connect.
+  const addresses: CheckedAddress[] = [];
+  const v4 = answers.find((answer) => answer.family === 4);
+  const v6 = answers.find((answer) => answer.family === 6);
+  if (v4) addresses.push({ address: v4.address, family: 4 });
+  if (v6) addresses.push({ address: v6.address, family: 6 });
+  return { ok: true, addresses };
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
