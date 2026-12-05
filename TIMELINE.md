@@ -4,9 +4,8 @@ How the build was steered: the current status, then one line per steering moment
 
 ## Status
 
-- **Phase:** Every part of the base spec, Addendum A and Addendum B is on main, 247 of 247 test files green at 16:11. The last review fixes land until 16:40 (transfers email rule, lock query, order path); freeze 16:45; one final commit by 17:15.
-- **Verification:** acceptance runs committed (base 737 of 739, Addendum A 459 of 459, Addendum B 228 with no real failure); security round 3 complete, one medium finding fixed; load pass of record and soak on main with every invariant held and every named route under 500 ms at 50 clients; conformance clean after every landing.
-- **Public:** repository public; demo on Render; CI starts a fresh clone on Linux on every push.
+- **Done:** every part of the base spec, Addendum A and Addendum B is on main; the last landing ran 250 of 250 test files green. No open difference from the spec; security round 3 closed with one medium finding fixed; load pass of record and soak held every invariant.
+- **Hand-in:** the repository is public; the final commit follows this one once CI is green.
 
 ## Log
 
@@ -125,3 +124,5 @@ How the build was steered: the current status, then one line per steering moment
 | 16:09 | Docs keeper | Caught that the 16:00 transfers landing had put its decision ids back to T, clashing with teams. Lead ruled K stays; the transfers owner renames in its pending landing. |
 | 16:11 | Seats owner | Landed the seats review fixes, 247 of 247 green; conformance confirmed them with 561 checks plus 13 on the changed rules. |
 | 16:14 | Lead session | Security round 3 closed: one medium finding (the access race), fixed and confirmed; no critical, high or low. The load pass of record and a five-minute soak on main held every invariant with no server error; order creation on one ticket type is 231 ms at 50 clients. |
+| 16:36 | Profiler | Landed the last application change, from a review rated top severity: after a crash-recovery retry, order creation reads the order back before confirming it. 250 of 250 test files green. The review of that landing raised one more high-severity case already ruled in E11 (a reported failure whose order survived keeps its key); recorded, not changed. |
+| 16:40 | Lead session | Final pass committed: comments and reports reworded and local paths removed, the operator's note and a short steering summary in `HARNESS.md`, four test fixtures added to the secret-scan ignore list; history and tree scans clean, link check 0. The operator asked for less operational detail in the graded documents, so `HARNESS.md` keeps how the work was built and checked, and this file keeps the timed log. |
