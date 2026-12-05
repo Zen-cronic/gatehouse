@@ -1,0 +1,14 @@
+{
+  "_comment": "Check commands for the hooks and scripts in harness/. Commands only, never tokens. The agent cannot edit this file (the ship gate guards it): the human changes the test command here if the stack is not Node. For node:test, the package.json test script must quote its glob and always exit: node --test --test-force-exit --test-timeout=60000 \"tests/**/*.test.mjs\" (a bare tests/ folder is loaded as a module on Node 22 and later, and fails). test_setup starts the compose stack before each test run, so black-box tests do not fail with connection refused; it does nothing until a compose file exists. A commit whose files all sit under test_paths skips the test run, so tests written first can be committed while they fail.",
+  "commands": {
+    "test": "npm test",
+    "test_timeout_seconds": 180,
+    "test_setup": "docker compose config -q >/dev/null 2>&1 || exit 0; docker compose up -d --wait --build",
+    "test_setup_timeout_seconds": 300,
+    "test_paths": ["tests/", "docs/TRACE.md"],
+    "compose_file": "compose.yaml",
+    "compose_env": "none",
+    "health_url": "http://localhost:8080/health"
+  },
+  "done_check": true
+}

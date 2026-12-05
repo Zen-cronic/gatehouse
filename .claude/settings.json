@@ -1,0 +1,19 @@
+{
+  "outputStyle": "default",
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "Bash|Edit|Write|MultiEdit",
+        "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/harness/hooks/ship-gate.mjs\"", "timeout": 900 }] }
+    ],
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/harness/hooks/done-check.mjs\"", "timeout": 900 }] }
+    ],
+    "PreCompact": [
+      { "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/harness/hooks/pre-compact.mjs\"", "timeout": 30 }] }
+    ],
+    "SessionStart": [
+      { "matcher": "compact|resume",
+        "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/harness/hooks/session-start.mjs\"", "timeout": 30 }] }
+    ]
+  }
+}
