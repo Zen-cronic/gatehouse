@@ -72,16 +72,23 @@ function string(rules: StringRules): Schema<string> {
   };
 }
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
+// Printable ASCII only, one "@", and a dot in the domain. Letters outside
+// ASCII are refused because their upper and lower case forms do not always
+// pair up one to one (three sigmas, a dotted capital I that grows when
+// lower-cased), so "the same address in another case" would have no single
+// answer. Within ASCII, lower-casing is exact and keeps the length.
+const EMAIL_PATTERN = /^[\x21-\x3f\x41-\x7e]+@[\x21-\x2d\x2f-\x3f\x41-\x7e]+(\.[\x21-\x2d\x2f-\x3f\x41-\x7e]+)+$/;
 
-/** An email address, lower-cased (D4). Nothing is trimmed; at most 254 characters (D11). */
+/**
+ * An email address, lower-cased (D4). Nothing is trimmed; at most 254
+ * characters (D11); ASCII only, so one address has exactly one stored form.
+ */
 function email(): Schema<string> {
   const text = string({ min: 3, max: 254 });
   return {
     parse(value, path) {
       const raw = text.parse(value, path);
-      // eslint-disable-next-line no-control-regex
-      if (!EMAIL_PATTERN.test(raw) || /[\u0000-\u001f\u007f]/.test(raw)) fail(path, 'must be an email address');
+      if (!EMAIL_PATTERN.test(raw)) fail(path, 'must be an email address in ASCII characters');
       return raw.toLowerCase();
     },
   };
