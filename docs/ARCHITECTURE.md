@@ -389,7 +389,7 @@ setEventCancelHandler(async (tx: Tx, event: EventRow) => { ... });
 
 ## Orders module
 
-`src/modules/orders/`: order creation, payment, cancel, expiry, waitlist promotion and the order and ticket reads. It registers the waitlist promoter (`setWaitlistPromoter`) and two background loops: `order-expiry` (every 200 ms) and `idempotency-key-purge` (every minute).
+`src/modules/orders/`: order creation, payment, cancel, expiry, waitlist promotion and the order and ticket reads. It registers the waitlist promoter (`setWaitlistPromoter`) and three background loops: `order-expiry` (every 200 ms), `waitlist-catch-up` (every second) and `idempotency-key-purge` (every minute).
 
 | File | Holds |
 |---|---|
@@ -397,14 +397,14 @@ setEventCancelHandler(async (tx: Tx, event: EventRow) => { ... });
 | `checkout.ts` | `POST /api/events/{eventId}/orders`: body schema, line merging, the order of checks |
 | `place.ts` | `placeOrder`: reserve stock and write an order; shared by checkout and the promoter |
 | `payment.ts` | the mock cards, `payOrder`, `cancelOrder` |
-| `holds.ts` | `lockOrder`, `releaseLapsedHolds`, the expiry sweeper |
-| `promoter.ts` | `promoteWaitlist` |
+| `holds.ts` | `lockOrder`, `releaseLapsedHolds`, `settleLapsedHoldsOfEvent`, the expiry sweeper |
+| `promoter.ts` | `promoteWaitlist`, the waitlist catch-up loop |
 | `pricing.ts` | `priceOrder` |
 | `idempotency.ts` | `requestFingerprint`, `claimIdempotencyKey`, `storeIdempotentResponse` |
 | `state.ts` | `transitionOrder`, `insertOrder` |
 | `locks.ts` | `lockEvent`, `lockTicketTypes`, `salesOpen`, `readOrderLines` |
 | `tickets.ts`, `ledger.ts` | `issueTickets`, `recordPayment` |
-| `read.ts` | `loadVisibleOrder` and the three list queries |
+| `read.ts` | `loadVisibleOrder` (scoped to the caller in SQL), `readOrderWithTickets` (one statement, one snapshot) and the three list queries |
 
 The refunds module imports from `src/modules/orders` (the folder's `index.ts` re-exports everything below). This is the one allowed import between modules: these functions must exist once.
 
@@ -451,23 +451,29 @@ An order's ticket types are read first without a lock (`readOrderLines`; the lin
 #### The lapsed-hold seam
 
 ```ts
-import { releaseLapsedHolds } from '../orders/holds';   // src/modules/orders/holds.ts
+import { releaseLapsedHolds, settleLapsedHoldsOfEvent } from '../orders/holds';   // src/modules/orders/holds.ts
 
 releaseLapsedHolds(
   tx: Tx,
   ticketTypeIds: readonly string[],
   options?: { locked?: boolean },
 ): Promise<{ expired: number; unlockedTicketTypeIds: string[] }>
+
+settleLapsedHoldsOfEvent(eventId: string): Promise<void>
 ```
 
-One function for every module that reads or reserves stock and must not count a lapsed, not yet swept hold as taken (D29): checkout, the CSV import, the waitlist join, a quantity edit, a refund. It is the same code path as the sweeper: each lapsed order goes to `expired` through `transitionOrder`, its units go back through `releaseStock`, and the waitlist is served first, oldest order first. Do not write a second copy.
+Two functions for every module that reads or reserves stock and must not count a lapsed, not yet swept hold as taken (D29). Both are the same code path as the sweeper: each lapsed order goes to `expired` through `transitionOrder`, its units go back through `releaseStock`, and the waitlist is served first, oldest order first. Do not write a second copy.
 
-- Call it inside your transaction, after the shared lock on the event (`lockEvent`, or your own `SELECT ... FROM events ... FOR SHARE`) and before `reserveStock` or before reading `held`, `sold` or `remaining`.
-- By default it takes the ticket type locks it needs itself, in ascending id: the ids given plus any other ticket type a lapsed order holds. It locks only when there is something to release; the usual case is one indexed read that finds nothing. A caller that already holds every ticket type of the event (the import) may call it the same way.
-- A caller that has locked only its own ticket types passes `{ locked: true }`. The function then takes no lock, and a lapsed order that also holds a ticket type outside the list is left alone and reported in `unlockedTicketTypeIds` (checkout starts again with those locked; anyone else can leave them to the sweeper).
+`releaseLapsedHolds` is for code that is inside a transaction: checkout, the CSV import, the waitlist join, a quantity edit.
+
+- Call it after the shared lock on the event (`lockEvent`, or your own `SELECT ... FROM events ... FOR SHARE`) and before `reserveStock` or before reading `held`, `sold` or `remaining`.
+- The usual case is one indexed read that finds nothing. When something has lapsed, it locks every ticket type of the event in ascending id. That is always enough, because an order holds ticket types of one event only. A caller that already holds all of the event's ticket types (the import) calls it the same way.
+- A caller that has locked only some ticket types passes `{ locked: true }`. The function then takes no lock, and a lapsed order that also holds a ticket type outside the list is left alone and reported in `unlockedTicketTypeIds` (checkout then starts again with every ticket type of the event locked).
 - Read the ticket type row again afterwards: `held` has changed, and a promotion may have taken the released unit.
 
-Released stock always goes through `releaseStock`, which calls `promoteWaitlist`: while units remain and sales are open, the first person waiting gets an order for one ticket at the current price (`source = 'waitlist'`; `pending` with a normal hold, or `paid` with its ticket when free), leaves the waitlist, and `waitlist.promoted` is queued, all in the releasing transaction.
+`settleLapsedHoldsOfEvent` is for read routes that show `remaining` (the public event, the event's ticket types). Call it before the read, outside any transaction. Nearly always it is one indexed read; when a hold has lapsed it expires it in a transaction of its own.
+
+Released stock always goes through `releaseStock`, which calls `promoteWaitlist`: while units remain and sales are open, the first person waiting gets an order for one ticket at the current price (`source = 'waitlist'`; `pending` with a normal hold, or `paid` with its ticket when free), leaves the waitlist, and `waitlist.promoted` is queued, all in the releasing transaction. Promotion is paused while sales are closed (D34). To make up for it, checkout calls `promoteWaitlist` for its ticket types before it reserves anything, and the `waitlist-catch-up` loop (`serveWaitlists`) serves any ticket type that is on sale, has a free unit and has people waiting.
 
 ### Webhook events written here
 
