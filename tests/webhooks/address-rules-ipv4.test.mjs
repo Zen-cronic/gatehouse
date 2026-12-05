@@ -33,8 +33,8 @@ const groups = {
   ],
   'look-alike host spellings': [
     'http://127.0.0.1./hook', 'http://127。0。0。1/', 'http://１２７.０.０.１/', 'http://①②⑦.⓪.⓪.①/', 'http://127%2e0%2e0%2e1/',
-    'HTTP://127.0.0.1/', 'http://127.0.0.1\\@example.com/', 'http://example.com@127.0.0.1/', 'http://127.0.0.1#@example.com/',
-    'http://127.0.0.1?@example.com/', 'http://example.com:80@10.0.0.1/', 'http://10.0.0.1:80\\@example.com/',
+    'HTTP://127.0.0.1/', 'http://127.0.0.1\\@hook.invalid/', 'http://hook.invalid@127.0.0.1/', 'http://127.0.0.1#@hook.invalid/',
+    'http://127.0.0.1?@hook.invalid/', 'http://hook.invalid:80@10.0.0.1/', 'http://10.0.0.1:80\\@hook.invalid/',
   ],
 };
 

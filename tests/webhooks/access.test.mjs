@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { api, expectError } from '../helpers/api.mjs';
 import { registerUser } from '../helpers/fixtures.mjs';
-import { PUBLIC_URL, brief, deleteWebhook, listDeliveries, listWebhooks, mustRegister, registerWebhook, setupOrg } from '../helpers/webhooks.mjs';
+import { HOOK_URL, brief, deleteWebhook, listDeliveries, listWebhooks, mustRegister, registerWebhook, setupOrg } from '../helpers/webhooks.mjs';
 
 describe('webhook routes: access', () => {
   let ctx;
@@ -14,7 +14,7 @@ describe('webhook routes: access', () => {
   let stranger;
 
   const routes = (orgId, webhookId) => [
-    ['create', (token) => registerWebhook(token, orgId, PUBLIC_URL, ['order.paid'])],
+    ['create', (token) => registerWebhook(token, orgId, HOOK_URL, ['order.paid'])],
     ['list', (token) => listWebhooks(token, orgId)],
     ['deliveries', (token) => listDeliveries(token, orgId, webhookId)],
     ['delete', (token) => deleteWebhook(token, orgId, webhookId)],
@@ -31,8 +31,8 @@ describe('webhook routes: access', () => {
     ctx = await setupOrg();
     rival = await setupOrg();
     stranger = await registerUser();
-    hook = (await mustRegister(ctx.owner.token, ctx.org.id, PUBLIC_URL, ['order.paid'])).webhook;
-    theirs = (await mustRegister(rival.owner.token, rival.org.id, PUBLIC_URL, ['order.paid'])).webhook;
+    hook = (await mustRegister(ctx.owner.token, ctx.org.id, HOOK_URL, ['order.paid'])).webhook;
+    theirs = (await mustRegister(rival.owner.token, rival.org.id, HOOK_URL, ['order.paid'])).webhook;
   });
 
   test('no token: 401 unauthenticated on every route', async () => {
@@ -71,7 +71,7 @@ describe('webhook routes: access', () => {
   });
 
   test('an owner may use every route', async () => {
-    const made = await registerWebhook(ctx.owner.token, ctx.org.id, PUBLIC_URL, ['order.paid']);
+    const made = await registerWebhook(ctx.owner.token, ctx.org.id, HOOK_URL, ['order.paid']);
     assert.equal(made.status, 201, brief(made));
     assert.equal((await listWebhooks(ctx.owner.token, ctx.org.id)).status, 200);
     assert.equal((await listDeliveries(ctx.owner.token, ctx.org.id, made.body.webhook.id)).status, 200);
@@ -83,7 +83,7 @@ describe('webhook routes: access', () => {
     const path = `/api/orgs/${own.org.id}/members`;
     const up = await api('PATCH', `${path}/${own.staff.user.id}`, { token: own.owner.token, body: { role: 'owner' } });
     assert.equal(up.status, 200, brief(up));
-    assert.equal((await registerWebhook(own.staff.token, own.org.id, PUBLIC_URL, ['order.paid'])).status, 201);
+    assert.equal((await registerWebhook(own.staff.token, own.org.id, HOOK_URL, ['order.paid'])).status, 201);
     const down = await api('PATCH', `${path}/${own.owner.user.id}`, { token: own.staff.token, body: { role: 'staff' } });
     assert.equal(down.status, 200, brief(down));
     expectError(await listWebhooks(own.owner.token, own.org.id), 403, 'forbidden');
@@ -98,7 +98,7 @@ describe('webhook routes: order of checks', () => {
   before(async () => {
     ctx = await setupOrg();
     stranger = await registerUser();
-    hook = (await mustRegister(ctx.owner.token, ctx.org.id, PUBLIC_URL, ['order.paid'])).webhook;
+    hook = (await mustRegister(ctx.owner.token, ctx.org.id, HOOK_URL, ['order.paid'])).webhook;
   });
 
   test('D1: no token wins over an unknown org, an unknown webhook and a bad body: 401', async () => {
@@ -141,7 +141,7 @@ describe('webhook routes: order of checks', () => {
         await deleteWebhook(ctx.owner.token, ctx.org.id, id),
         await listDeliveries(ctx.owner.token, ctx.org.id, id),
         await listWebhooks(ctx.owner.token, id),
-        await registerWebhook(ctx.owner.token, id, PUBLIC_URL, ['order.paid']),
+        await registerWebhook(ctx.owner.token, id, HOOK_URL, ['order.paid']),
       ];
       for (const res of calls) {
         assert.ok(res.status >= 400 && res.status < 500, `${id.slice(0, 30)}: ${brief(res)}`);
@@ -153,7 +153,7 @@ describe('webhook routes: order of checks', () => {
 
   test('D5: a wrong method on a webhook route: 404 not_found', async () => {
     const path = `/api/orgs/${ctx.org.id}/webhooks`;
-    expectError(await api('PATCH', `${path}/${hook.id}`, { token: ctx.owner.token, body: { url: PUBLIC_URL } }), 404, 'not_found');
+    expectError(await api('PATCH', `${path}/${hook.id}`, { token: ctx.owner.token, body: { url: HOOK_URL } }), 404, 'not_found');
     expectError(await api('GET', `${path}/${hook.id}`, { token: ctx.owner.token }), 404, 'not_found');
     expectError(await api('POST', `${path}/${hook.id}/deliveries`, { token: ctx.owner.token, body: {} }), 404, 'not_found');
   });

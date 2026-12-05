@@ -1,9 +1,10 @@
 // Helpers for the webhook tests: registration calls, a local receiver, signatures.
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
+import { lookup } from 'node:dns/promises';
 import { createServer } from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { api } from './api.mjs';
+import { api, uniq } from './api.mjs';
 import { assertEmptyList, brief } from './door.mjs';
 import { registerUser, addMember, createOrg } from './fixtures.mjs';
 
@@ -15,8 +16,21 @@ export const TS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 export const WEBHOOK_KEYS = ['id', 'org_id', 'url', 'events', 'created_at'];
 export const ATTEMPT_KEYS = ['id', 'webhook_id', 'event_id', 'event_type', 'attempt', 'status_code', 'created_at'];
 
-// A public address that passes the URL rules. Tests that use it never trigger an event.
-export const PUBLIC_URL = 'https://example.com/hooks/gatehouse';
+// A webhook URL the API accepts whatever DNS the machine has: a unique host
+// under the reserved .invalid domain never resolves, and D40 accepts a host
+// that does not resolve at registration. Nothing is ever sent to it.
+export function hookUrl(path = '/gatehouse', scheme = 'https') {
+  return `${scheme}://hooks-${uniq('wh')}.invalid${path}`;
+}
+export const HOOK_URL = hookUrl();
+
+// The first loopback, private, link-local or unspecified address this machine
+// resolves `host` to, or null. Tests about real names skip on a non-null answer.
+export async function resolvesInward(host) {
+  const answers = await lookup(host, { all: true }).catch(() => []);
+  const inward = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.|::1$|::$|f[cd][0-9a-f]{2}:|fe[89ab][0-9a-f]:|::ffff:)/i;
+  return answers.map((a) => a.address).find((address) => inward.test(address)) ?? null;
+}
 
 // Delivery tests run only when the stack can reach a receiver on this host.
 export const WEBHOOK_TEST_HOST = process.env.WEBHOOK_TEST_HOST || '';

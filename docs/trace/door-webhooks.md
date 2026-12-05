@@ -6,7 +6,20 @@ Origin is `SPEC` (written in the spec), `DECISION` (a call in `DECISIONS.md`, na
 
 Test files are under `tests/door/` and `tests/webhooks/`. Files named `*.delivery.test.mjs` run only when `WEBHOOK_TEST_HOST` is set.
 
-Status: every test in this table was loaded with `node --check` only. The routes were not built when the tests were written, so no test has run against the app yet.
+Status, last run against `http://localhost:8080` with `node --test --test-force-exit --test-timeout=60000 <file>`:
+
+- `tests/webhooks/`: `access` 16 of 16, `address-rules-ipv4` 9 of 9, `address-rules-ipv6-names` 12 of 12, `registration-validation` 11 of 11, `registration` 17 passed and 2 skipped (the two real-name tests, because this machine's DNS resolves `example.com` and `example.org` to 127.0.0.1). The five `*.delivery.test.mjs` files were skipped: `WEBHOOK_TEST_HOST` was not set.
+- `tests/door/`: `access` 11 of 11, `attendees-pagination` 12 of 12, `cover-fetch` 11 of 11, `cover-upload` 15 of 15, `csv-import-rejects` 14 of 14, `malformed` 10 of 10, `precedence` 9 of 9. Red only where a test needs the refund or ledger route, which answered 404 on that stack: `attendees` 10 of 11, `check-in` 12 of 13, `concurrency-check-in` 4 of 5, `csv-import` 16 of 17, and `csv-export` 5 of 14 (its setup refunds a ticket, so 9 tests were cancelled).
+
+## Names and DNS
+
+No test depends on how the machine resolves a name, except the ones listed here.
+
+- A test that only needs "a webhook URL the API accepts" uses `HOOK_URL` or `hookUrl()` from `tests/helpers/webhooks.mjs`: a unique host under the reserved `.invalid` domain, which never resolves. D40 accepts a host that does not resolve at registration, and nothing is ever sent to it. This covers every test in `access`, `registration` and `registration-validation` apart from the two below.
+- URLs that must be refused for their scheme, shape or user name (W7, W7.a, W8) also use `.invalid` hosts, so the 400 comes from the rule under test and not from an address check.
+- `registration`: "a real public name that resolves to a public address is accepted (example.com)" and "(example.org)" cover U8. Each resolves the name with `node:dns` first and skips, naming the machine's DNS as the reason, when the answer is a loopback or private address.
+- `address-rules-ipv6-names`: the four "a public name that resolves to ..." tests cover U7. Each skips when this machine does not resolve the name to the expected inner address.
+- Delivery tests use `WEBHOOK_TEST_HOST` only.
 
 ## Check-in
 
@@ -129,7 +142,7 @@ Status: every test in this table was loaded with `node --check` only. The routes
 | W5 | The deliveries list exists per webhook and is paginated | SPEC | registration: "a new webhook has an empty deliveries list", "deliveries of an unknown or deleted webhook: 404 not_found" |
 | W6 | The five event types are accepted | SPEC | registration: "every event type can be subscribed, alone or all together" |
 | W6.a | `events` is a non-empty list of known types; duplicates collapse | DECISION D39 | registration: "D39: duplicate event types collapse into one"; registration-validation: "D39: events must be a non-empty list: 400 validation_error", "D39: an unknown event type anywhere in the list: 400 validation_error" |
-| W7 | Only `http` and `https` URLs are accepted | SPEC | registration: "http and https URLs are accepted, with a port, a path and a query"; registration-validation: "only http and https are accepted: other schemes are a 400", "url must be a string holding an absolute URL: 400 validation_error" |
+| W7 | Only `http` and `https` URLs are accepted | SPEC | registration: "http and https URLs are accepted, with a port, a path and a query" (on `.invalid` hosts); registration-validation: "only http and https are accepted: other schemes are a 400", "url must be a string holding an absolute URL: 400 validation_error" |
 | W7.a | A URL with a user name or password is rejected | DECISION D39 | registration-validation: "D39: a URL with a user name or a password is a 400" |
 | W8 | Unknown fields, malformed bodies and oversized bodies | DECISION D2, D6 | registration-validation: "D2: an unknown field in the body: 400 validation_error", "D6: malformed JSON, a body that is not an object, or no body: 400 validation_error", "D6: a JSON body over 1 MB: 413 payload_too_large", "very long or odd values are a 400, never a 500", "nothing was stored by any refused request" |
 | W9 | Only owners manage webhooks: staff 403, non-members and other orgs 404, no token 401 | SPEC | access: the ten tests under "webhook routes: access" |
@@ -147,8 +160,8 @@ Status: every test in this table was loaded with `node --check` only. The routes
 | U5 | IPv4-mapped IPv6 forms are rejected | DECISION D40 | address-rules-ipv6-names: "IPv4-mapped IPv6" |
 | U6 | Unspecified, carrier-grade NAT, multicast and reserved addresses are rejected | DECISION D40 | address-rules-ipv4: "D40: the unspecified address", "D40: carrier-grade NAT, multicast, broadcast and reserved ranges"; address-rules-ipv6-names: "D40: IPv6 multicast and the IPv6 metadata address" |
 | U7 | A host name that resolves to such an address is rejected | SPEC | address-rules-ipv6-names: "other names for loopback inside the container", "a public name that resolves to ... : 400 validation_error" (four names, each skipped when this machine cannot resolve it that way) |
-| U8 | A refused URL stores nothing; public addresses next to the blocked ranges are accepted | DERIVED | both files: the `after` check, "a public address next to a private range is accepted", "a public IPv6 address is accepted" |
-| U9 | A host that does not resolve is accepted at registration and blocked at delivery | DECISION D40, D42 | registration: "D40: a host that does not resolve is accepted at registration"; failures.delivery: "D40, D42: a host that does not resolve is blocked at delivery: attempts with status_code null" |
+| U8 | A refused URL stores nothing; public addresses next to the blocked ranges, and public names, are accepted | DERIVED | both address-rules files: the `after` check, "a public address next to a private range is accepted", "a public IPv6 address is accepted"; registration: "a real public name that resolves to a public address is accepted (example.com)" and "(example.org)", skipped when this machine's DNS points the name inwards |
+| U9 | A host that does not resolve is accepted at registration and blocked at delivery | DECISION D40, D42 | registration: "D40: a host that does not resolve is accepted at registration", and every test that registers `HOOK_URL` or `hookUrl()`; failures.delivery: "D40, D42: a host that does not resolve is blocked at delivery: attempts with status_code null" |
 | U10 | Hosts in `WEBHOOK_ALLOWED_HOSTS` are exempt, matched ignoring case | SPEC | order-paid.delivery: "the allowed host is matched ignoring case" (every delivery test registers the allowed host) |
 
 ## Webhooks: delivery (gated on `WEBHOOK_TEST_HOST`)
@@ -190,7 +203,7 @@ Status: every test in this table was loaded with `node --check` only. The routes
 | ASSUMED-8 | Export escaping of cells that start with a tab or a carriage return (D37 lists them). Getting such a name in depends on ASSUMED-7. | The export tests assert that no cell starts with either, but do not create one. |
 | ASSUMED-9 | The text of `reason` in an import error, and the order of `errors`. | A non-empty string is asserted; rows are compared after sorting. |
 | ASSUMED-10 | The encoding of the webhook secret (hex, base64). | Only a length of at least 40 characters is asserted. |
-| ASSUMED-11 | Whether a webhook `url` is echoed exactly as sent or normalised. | Tests use URLs that are already in normal form. |
+| ASSUMED-11 | Whether a webhook `url` is echoed exactly as sent or normalised. | Tests compare only URLs that are already in normal form (lower-case `.invalid` hosts). |
 | ASSUMED-12 | The meaning of `event_id` on a delivery attempt (the webhook event's `id`, presumably). | Asserted only that all attempts of one delivery share one value. |
 | ASSUMED-13 | Whether two webhooks receive the same `id` for one event. | Not asserted. |
 | ASSUMED-14 | Exact matching of `WEBHOOK_ALLOWED_HOSTS` (a sub-domain of an allowed host must not be exempt). A sub-domain of the test host does not resolve, so D40 accepts it at registration either way. | No test. |
