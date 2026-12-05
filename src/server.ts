@@ -4,7 +4,7 @@ import { assertRuntimeRole, waitForDatabase, waitForMigrations } from './db/migr
 import { closePool } from './db/pool';
 import { buildApp } from './http/app';
 import { registerHealth } from './http/health';
-import { register as registerAuth } from './modules/auth';
+import { prepare as prepareAuth, register as registerAuth } from './modules/auth';
 import { register as registerDoor } from './modules/door';
 import { register as registerEvents } from './modules/events';
 import { register as registerOrders } from './modules/orders';
@@ -63,6 +63,7 @@ async function main(): Promise<void> {
   await waitForDatabase();
   await assertRuntimeRole();
   await waitForMigrations();
+  await prepareAuth();
   registerModules(app);
   await app.listen({ port: config.port, host: config.host });
   startLoops(app.log);

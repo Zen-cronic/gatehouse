@@ -8,11 +8,30 @@ import { registerLoop } from '../../shared/loops';
 import type { UserRow } from '../../shared/rows';
 import { serializeUser } from '../../shared/serializers';
 import { deleteOldAttempts, isLimited, recordFailure } from './login-limit';
-import { hashPassword, verifyPassword } from './passwords';
+import { HashQueueFullError, hashPassword, preparePasswordHashing, verifyPassword } from './passwords';
 import { createSession, deleteSession } from './sessions';
 
 // The same answer for a wrong password and an unknown email.
 const LOGIN_FAILED = 'The email or password is wrong';
+
+/**
+ * When the line of waiting password hashes is full the server is overloaded:
+ * answer 429 `rate_limited` with Retry-After instead of queueing without end.
+ * This is not a rate limit on a caller (D9 still holds).
+ */
+async function hashing<T>(work: Promise<T>): Promise<T> {
+  try {
+    return await work;
+  } catch (err) {
+    if (err instanceof HashQueueFullError) {
+      throw rateLimited(err.retryAfterSeconds, 'The server is busy, try again shortly');
+    }
+    throw err;
+  }
+}
+
+/** Run before the server listens: see `preparePasswordHashing`. */
+export const prepare = preparePasswordHashing;
 
 /** The auth module: register, login, logout and GET /api/me. */
 export function register(app: FastifyInstance): void {
@@ -28,7 +47,7 @@ export function register(app: FastifyInstance): void {
     handler: async (ctx) => {
       // Hash before looking at the email, so the response time does not
       // depend on whether the address is already registered.
-      const passwordHash = await hashPassword(ctx.body.password);
+      const passwordHash = await hashing(hashPassword(ctx.body.password));
       const result = await withTransaction(async (tx) => {
         const user = await tx.maybeOne<UserRow>(
           `INSERT INTO users (email, name, password_hash)
@@ -59,7 +78,7 @@ export function register(app: FastifyInstance): void {
       if (blockedFor !== null) throw rateLimited(blockedFor);
 
       const user = await db.maybeOne<UserRow>('SELECT * FROM users WHERE email = $1', [email]);
-      const matches = await verifyPassword(ctx.body.password, user ? user.password_hash : null);
+      const matches = await hashing(verifyPassword(ctx.body.password, user ? user.password_hash : null));
       if (!user || !matches) {
         const wait = await recordFailure(email);
         if (wait !== null) throw rateLimited(wait);
