@@ -77,8 +77,9 @@ const REFUSED_BODY_DRAIN_BYTES = 16 * 1024 * 1024;
 const REFUSED_BODY_DRAIN_MS = 10_000;
 
 /**
- * A body over the route's limit is refused with 413 before it has all
- * arrived. Fastify then marks the answer `Connection: close`, and Node closes
+ * An answer can be sent before the body has all arrived: a body over the
+ * route's limit is refused with 413, and the gate answers 401, 403 or 404
+ * before it reads the body. For a 413 Fastify marks the answer `Connection: close`, and Node closes
  * the socket as soon as the answer is written, while the client may still be
  * sending: the client's next write meets a reset and it never reads the 413.
  * Instead the connection stays open and the rest of the body is read and
@@ -89,9 +90,20 @@ const REFUSED_BODY_DRAIN_MS = 10_000;
  * once the body has all arrived. When the drain ends, its listeners go, so a
  * kept-alive socket holds nothing of the refused request.
  */
+const draining = new WeakSet<FastifyRequest>();
+
+/** True when the request announced a body and not all of it has arrived. */
+function bodyStillArriving(req: FastifyRequest): boolean {
+  const incoming = req.raw;
+  if (incoming.complete || draining.has(req)) return false;
+  const length = req.headers['content-length'];
+  return req.headers['transfer-encoding'] !== undefined || (length !== undefined && length !== '0');
+}
+
 function drainRefusedBody(req: FastifyRequest, reply: FastifyReply): void {
   const incoming = req.raw;
   if (incoming.complete) return;
+  draining.add(req);
   const socket = incoming.socket;
   const clientAskedClose = !reply.raw.shouldKeepAlive;
   reply.removeHeader('connection');
@@ -207,6 +219,15 @@ export function buildApp(): FastifyInstance {
     return undefined;
   });
 
+  // An answer sent while the body is still arriving (a 401, 403 or 404 from
+  // the gate, a 413 over the size limit, any other early answer): the rest of
+  // the body is read and discarded within a bound, so the client can read the
+  // answer and no connection reads without limit.
+  app.addHook('onSend', async (req, reply, payload) => {
+    if (bodyStillArriving(req)) drainRefusedBody(req, reply);
+    return payload;
+  });
+
   app.addHook('onResponse', async (req, reply) => {
     req.log.info(
       {
@@ -230,7 +251,6 @@ export function buildApp(): FastifyInstance {
     if (response.status >= 500) {
       req.log.error({ method: req.method, route: routeLabel(req), error: describeError(err) }, 'unhandled error');
     }
-    if (err.code === 'FST_ERR_CTP_BODY_TOO_LARGE') drainRefusedBody(req, reply);
     void sendError(reply, response);
   });
 
