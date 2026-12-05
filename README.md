@@ -2,7 +2,7 @@
 
 **Start here**, in this order: this file, [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`DECISIONS.md`](DECISIONS.md), [`HARNESS.md`](HARNESS.md), [`docs/TEST-PLAN.md`](docs/TEST-PLAN.md).
 
-Gatehouse is a multi-tenant event-ticketing API built to [`SPEC.md`](SPEC.md), including Addendum A (teams), with Addendum B (promo codes, fees and tax, reserved seats, transfers) in progress: organizations create events and sell tickets, buyers order and pay, staff check people in, and webhooks report what happened. It is one Node 24 process (TypeScript, Fastify 5, the `pg` driver) in front of PostgreSQL 17, run by Docker Compose. This file is the index: it holds how to run the service and its tests, and points to where everything else lives.
+Gatehouse is a multi-tenant event-ticketing API built to [`SPEC.md`](SPEC.md), including Addendum A (teams) and, from Addendum B, fees and tax and ticket transfers (promo codes and reserved seats are not on `main` yet): organizations create events and sell tickets, buyers order and pay, staff check people in, and webhooks report what happened. It is one Node 24 process (TypeScript, Fastify 5, the `pg` driver) in front of PostgreSQL 17, run by Docker Compose. This file is the index: it holds how to run the service and its tests, and points to where everything else lives.
 
 ## Run it
 
@@ -71,15 +71,15 @@ The static scanners (Semgrep CE, Gitleaks, Trivy 0.77.0 pinned by digest, `npm a
 | Kind | What it checks | Path | Files | Results |
 |---|---|---|---|---|
 | Functional, by area | The spec, area by area: `door` 12, `events` 15, `identity` 7, `ledger` 5, `orders` 12, `platform` 4, `refunds` 7, `waitlist` 6, `webhooks` 10 | `tests/<area>/` | 78 | gate output |
-| Regression | One file per bug found in review, failing without its fix | `tests/regression/` | 60 | gate output |
+| Regression | One file per bug found in review, failing without its fix | `tests/regression/` | 68 | gate output |
 | Teams | Addendum A: the team routes | `tests/teams/` | 8 | gate output |
 | Team access | Addendum A: team rules on events, door, money and webhooks | `tests/team-access/` | 23 | gate output |
-| Addendum B | Promo codes `promo` 8, fees and tax `pricing` 5, reserved seats `seats` 9, transfers `transfers` 11; written from the spec before the code; the gate shows which pass | `tests/promo/`, `tests/pricing/`, `tests/seats/`, `tests/transfers/` | 33 | gate output |
+| Addendum B | On `main`: fees and tax `pricing` 5, transfers `transfers` 11. Not on `main` yet: promo codes `promo` 8, reserved seats `seats` 9. Written from the spec before the code; the gate shows which pass | `tests/promo/`, `tests/pricing/`, `tests/seats/`, `tests/transfers/` | 33 | gate output |
 | Trace | Each spec sentence mapped to the test that checks it; index in [`docs/README.md`](docs/README.md) | `docs/trace/` | 11 | |
 | Load and stress | P1 to P14 (performance), C1 to C20 (correctness under load) | `load/`, plan in `docs/TEST-PLAN.md` | | `reports/load/` |
 | Security | S1 to S18: two-tenant matrix, fuzzing, attack scripts, static scans | `security/`, plan in `docs/TEST-PLAN.md` | | `reports/security/` |
 
-Shared test helpers are in `tests/helpers/`. 202 test files in all.
+Shared test helpers are in `tests/helpers/`. 210 test files in all.
 
 Latest results, from the report files themselves:
 
@@ -88,7 +88,10 @@ Latest results, from the report files themselves:
 - C1 to C7, C9 to C11 and C13 pass with no bad round (10 rounds each; C11 20, C13 3) across `reports/load/1216-e7e1b2f.md` to `reports/load/1250-10bd96c.md`. C12 (restart during mixed traffic) keeps every paid order and a balanced ledger in 10 of 10 rounds, but is marked fail for 500 answers during the outage: `reports/load/1304-c135190.md`.
 - `reports/security/1300-a721e52.md`: 650 of 650 two-tenant checks pass; Schemathesis 4.35.0 on all 43 operations finds no 5xx and no cross-tenant read; S5 to S10 and S12 pass; no open finding on the API.
 
-The addendum's scenarios (P11 to P14, C14 to C20, S13 to S18 in `docs/TEST-PLAN.md`) exist; their results are added to `reports/` as they run.
+- Addendum A under load, on the team code (`reports/load/1402-2ec47d9.md` to `reports/load/1434-2ec47d9.md`): C14 to C20 pass with 0 bad rounds; P11 to P13 pass; P1 to P8 pass again; P14 fails its target (p95 984 ms in `reports/load/1421-2ec47d9.md`, with no 5xx).
+- `reports/security/1420-0a6c509.md`: S13 to S18 (teams) find no security finding.
+- `reports/security/ft-fees-tax.md`: fees and tax, 331 checks, no finding. `reports/contract/1420-1fdac72-fees-tax-codex.md`: an outside contract run on fees and tax, 1,568 checks, no difference from the spec.
+- `reports/security/transfers-1406.md`: transfers, one medium finding (a passed-on ticket's code shown to staff outside its team), fixed with a regression test; two low ones kept, with reasons in `docs/decisions/transfers.md`.
 
 **Who ran what.** See `HARNESS.md`. Tests are written from the spec by a different model from the one that builds the module. Every landing is reviewed by another model, and each finding is reproduced before it is fixed.
 
@@ -126,6 +129,9 @@ Nine more diagrams (start-up, the API process, the pipeline, buying a ticket, or
 | Refunds, ledger, waitlist, event cancellation | [Refunds module](docs/ARCHITECTURE.md#refunds-module) | `src/modules/refunds/` |
 | Check-in, attendees, CSV, covers | [Door module](docs/ARCHITECTURE.md#door-module) | `src/modules/door/` |
 | Webhook routes and the delivery worker | [Webhooks module](docs/ARCHITECTURE.md#webhooks-module) | `src/modules/webhooks/` |
+| Teams and team members | [Teams module](docs/ARCHITECTURE.md#teams-module) | `src/modules/teams/` |
+| Fees and tax: amounts fixed per ticket at order time | [Fees and tax](docs/ARCHITECTURE.md#fees-and-tax) | `src/modules/orders/pricing.ts`, `src/modules/refunds/amounts.ts` |
+| Reading and passing on a ticket | [Transfers module](docs/ARCHITECTURE.md#transfers-module) | `src/modules/transfers/` |
 | Stock: counters, CHECK constraint, release to the waitlist | [Stock](docs/ARCHITECTURE.md#stock-srcsharedstockts) | `src/shared/stock.ts` |
 | Money: integer cents, row locks in a fixed order, the append-only ledger | [Lock order](docs/ARCHITECTURE.md#lock-order), [Paying a ticket back exactly once](docs/ARCHITECTURE.md#paying-a-ticket-back-exactly-once) | `src/modules/orders/locks.ts`, `migrations/` |
 | Webhook outbox (events written in the action's transaction) | [Webhook outbox](docs/ARCHITECTURE.md#webhook-outbox-srcsharedwebhook-eventsts) | `src/shared/webhook-events.ts` |
@@ -134,7 +140,7 @@ Nine more diagrams (start-up, the API process, the pipeline, buying a ticket, or
 
 ## Decisions
 
-[`DECISIONS.md`](DECISIONS.md) holds the judgment calls where the spec is silent: A, behaviour the spec leaves open (ids such as D12, which tests carry in their titles); B, engineering choices; C, the addenda, with Addendum A's open points A1 to A20 and Addendum B's B1 to B14; D, answers from the organizer. Each module's builder recorded finer calls in `docs/decisions/<module>.md` (`foundation`, `events`, `orders`, `refunds`, `door`, `webhooks`, `teams`).
+[`DECISIONS.md`](DECISIONS.md) holds the judgment calls where the spec is silent: A, behaviour the spec leaves open (ids such as D12, which tests carry in their titles); B, engineering choices; C, the addenda, with Addendum A's open points A1 to A20 and Addendum B's B1 to B14; D, answers from the organizer. Each module's builder recorded finer calls in `docs/decisions/<module>.md` (`foundation`, `events`, `orders`, `refunds`, `door`, `webhooks`, `teams`, `pricing`, `transfers`).
 
 ## How it was built
 
@@ -142,7 +148,9 @@ Nine more diagrams (start-up, the API process, the pipeline, buying a ticket, or
 
 ## Known limitations
 
-- The routes of Addendum B (promo codes, reserved seats, transfers) are not on `main` yet; their tests are, and the ones for missing routes fail until each part lands. `TIMELINE.md`
+- Promo codes and reserved seats (Addendum B parts 1 and 3) are not on `main` yet; their tests are, and fail until each part lands. `TIMELINE.md`
+- Team writes and team lists under load (P14: create, move and delete in a 40-team tree) miss the 500 ms p95 target, at 984 ms with no 5xx. `reports/load/1421-2ec47d9.md`
+- After a transfer, `holder_name` stays the buyer's: the spec's transfer changes only the email and the code. `docs/decisions/transfers.md`
 - A client paging the ledger while payments are written can miss an entry that commits after a later one was read; paging again finds it, and the summary is not affected. `docs/decisions/refunds.md` (R15)
 - Email addresses are printable ASCII only. `docs/decisions/foundation.md` (F7)
 - Requests in flight while the database restarts answer 500; the API process stays up. `docs/decisions/foundation.md` (F50), `reports/load/1304-c135190.md`

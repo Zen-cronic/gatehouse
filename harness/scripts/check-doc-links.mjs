@@ -34,6 +34,8 @@ const ALLOW = new Set([
   'f9cf3e1f0066',
   // A file-name pattern
   'migrations/NNNN_lower_case_name.sql',
+  // A file the API serves, not a file in the repo
+  'attendees.csv',
 ]);
 const ALLOW_PREFIX = ['/', 'http:', 'https:', 'mailto:', 'node:', '~', '$', '.env'];
 

@@ -24,6 +24,8 @@ The judgment calls each module's builder made below the level of `DECISIONS.md`.
 | [`decisions/door.md`](decisions/door.md) | G | `src/modules/door/` |
 | [`decisions/webhooks.md`](decisions/webhooks.md) | W | `src/modules/webhooks/` |
 | [`decisions/teams.md`](decisions/teams.md) | T | `src/modules/teams/` |
+| [`decisions/pricing.md`](decisions/pricing.md) | M | fees and tax: `src/modules/orders/pricing.ts`, `src/modules/refunds/amounts.ts`, `migrations/0700_fees_and_tax.sql` |
+| [`decisions/transfers.md`](decisions/transfers.md) | T (the same letter as teams; see the ids in each file) | `src/modules/transfers/` |
 | [`decisions/pricing.md`](decisions/pricing.md) | M | Addendum B fees and tax: `src/modules/orders/pricing.ts`, the amounts on orders and tickets, `src/modules/refunds/amounts.ts`, the ledger summary |
 
 ## Trace: each spec sentence to the test that checks it
@@ -40,19 +42,20 @@ The Status column in each trace file records the state when the test was written
 | [`trace/teams.md`](trace/teams.md) | Addendum A: the team routes | `tests/teams/`, `tests/team-access/` |
 | [`trace/team-access-events-door.md`](trace/team-access-events-door.md) | Addendum A: team rules on events and the door | `tests/team-access/` |
 | [`trace/team-access-money-webhooks.md`](trace/team-access-money-webhooks.md) | Addendum A: team rules on orders, refunds, ledger, webhooks | `tests/team-access/` |
-| [`trace/pricing-promo.md`](trace/pricing-promo.md) | Addendum B parts 1 and 2: promo codes, fees and tax | `tests/promo/`, `tests/pricing/`, `tests/door/` |
-| [`trace/seats.md`](trace/seats.md) | Addendum B part 3: reserved seats | `tests/seats/` |
-| [`trace/transfers.md`](trace/transfers.md) | Addendum B part 4: ticket transfers | `tests/transfers/` |
+| [`trace/pricing-promo.md`](trace/pricing-promo.md) | Addendum B parts 1 and 2: promo codes (not on `main` yet), fees and tax (on `main`) | `tests/promo/`, `tests/pricing/`, `tests/door/` |
+| [`trace/seats.md`](trace/seats.md) | Addendum B part 3: reserved seats (not on `main` yet) | `tests/seats/` |
+| [`trace/transfers.md`](trace/transfers.md) | Addendum B part 4: ticket transfers (on `main`) | `tests/transfers/` |
 
 Regression tests (`tests/regression/`, one file per bug found in review) are not traced here; each file's first line says what it pins.
 
 ## Results
 
-Load, stress and security results live outside `docs/`, one file per run, named `<HHMM>-<commit>.md`; the scenarios they run are in `TEST-PLAN.md`.
+Load, stress, contract and security results live outside `docs/`, one file per run, most named `<HHMM>-<commit>.md`; the scenarios they run are in `TEST-PLAN.md`.
 
 | Folder | What is in it |
 |---|---|
-| [`../reports/load/`](../reports/load/) | 9 load runs, `1216-e7e1b2f.md` to `1321-6efa193.md` (P and C scenarios) |
-| [`../reports/security/`](../reports/security/) | 2 security passes (`1240-40b1549.md`: S1 to S4 and S11; `1300-a721e52.md`: pass 2), with the raw scanner output beside them (`*.sarif`, `npm-audit.json`, the `schemathesis` folder) |
+| [`../reports/load/`](../reports/load/) | 13 load runs: `1216-e7e1b2f.md` to `1321-6efa193.md` (P1 to P10, C1 to C13), `1402-2ec47d9.md` to `1434-2ec47d9.md` (Addendum A: P11 to P14, C14 to C20, P1 to P8 again) |
+| [`../reports/security/`](../reports/security/) | 5 security passes (`1240-40b1549.md`: S1 to S4 and S11; `1300-a721e52.md`: pass 2; `1420-0a6c509.md`: teams, S13 to S18; `ft-fees-tax.md`: fees and tax, scripts `security/ft-*.mjs`; `transfers-1406.md`: transfers, scripts `security/transfers-*.mjs`), with the raw scanner output beside them (`*.sarif`, `npm-audit.json`, the `schemathesis` folder) |
+| [`../reports/contract/`](../reports/contract/) | Outside contract and concurrency runs, written by another model from the spec alone: `1420-1fdac72-fees-tax-codex.md` (fees and tax), its scripts in the `codex-fees-tax` folder beside it |
 
 Pointers in every document are checked by `node harness/scripts/check-doc-links.mjs`.
