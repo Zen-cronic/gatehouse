@@ -5,7 +5,8 @@
 // paid orders, their 10,000 tickets and 5,000 payment entries are bulk-inserted
 // with psql on the probe stack's own database, keeping every invariant the API
 // keeps: ticket type `sold` counters equal live tickets, one payment entry per
-// paid order for the order total, order total equals its items.
+// paid order for the order total, order total equals its items (no fee, no
+// tax, no discount: `subtotal_cents` equals `total_cents`).
 //
 // Writes the ids and tokens the scenarios need to load/.seed.json (git-ignored).
 //
@@ -90,7 +91,8 @@ async function main() {
     const buyer = buyers[k % BUYERS];
     const id = randomUUID();
     const total = tt.price_cents * TICKETS_PER_ORDER;
-    orders.push(`(${q(id)},${q(buyer.user.id)},${q(ev.id)},${q(org.id)},'paid',${total},now() + interval '10 minutes','4242',now(),now() - interval '${ORDERS - k} seconds')`);
+    // No fee, no tax and no discount in this fixture, so the subtotal is the total (migration 0700).
+    orders.push(`(${q(id)},${q(buyer.user.id)},${q(ev.id)},${q(org.id)},'paid',${total},${total},now() + interval '10 minutes','4242',now(),now() - interval '${ORDERS - k} seconds')`);
     items.push(`(${q(id)},${q(tt.id)},${TICKETS_PER_ORDER},${tt.price_cents})`);
     for (let t = 0; t < TICKETS_PER_ORDER; t++) {
       tickets.push(`(${q(randomUUID())},${q(id)},${q(ev.id)},${q(tt.id)},${q(buyer.email.toLowerCase())},${q(buyer.name)},${q(randomBytes(24).toString('base64url'))},'valid',${tt.price_cents},now() - interval '${ORDERS - k} seconds')`);
@@ -101,7 +103,7 @@ async function main() {
   }
   const chunks = (rows, n = 1000) => Array.from({ length: Math.ceil(rows.length / n) }, (_, i) => rows.slice(i * n, i * n + n));
   let sql = 'BEGIN;\n';
-  for (const c of chunks(orders.map((o) => o.sql))) sql += `INSERT INTO orders (id,user_id,event_id,org_id,status,total_cents,expires_at,card_last4,paid_at,created_at) VALUES ${c.join(',')};\n`;
+  for (const c of chunks(orders.map((o) => o.sql))) sql += `INSERT INTO orders (id,user_id,event_id,org_id,status,subtotal_cents,total_cents,expires_at,card_last4,paid_at,created_at) VALUES ${c.join(',')};\n`;
   for (const c of chunks(items)) sql += `INSERT INTO order_items (order_id,ticket_type_id,quantity,unit_price_cents) VALUES ${c.join(',')};\n`;
   for (const c of chunks(tickets)) sql += `INSERT INTO tickets (id,order_id,event_id,ticket_type_id,holder_email,holder_name,code,status,price_cents,created_at) VALUES ${c.join(',')};\n`;
   for (const c of chunks(ledger)) sql += `INSERT INTO ledger_entries (org_id,order_id,type,amount_cents,created_at) VALUES ${c.join(',')};\n`;
