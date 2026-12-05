@@ -24,3 +24,14 @@ Judgment calls made while building ticket transfers (`src/modules/transfers/`, A
 - `src/http/errors.ts` (`transfer_closed`, `transfer_limit_reached`)
 - `src/modules/orders/read.ts` (selects `transfer_count`), `src/modules/orders/index.ts` (code hidden on the buyer's order read)
 - The door module needed no change: attendee lists read `t.*` and the export reads `holder_email`, which is always the current holder.
+
+## Verification findings and rulings
+
+| Source | Finding | Ruling |
+|---|---|---|
+| Test T16 (test writer) | The transfer's answer carried the new code to the previous holder | Fixed: the answer has no `code` (now B13) |
+| Test T17 (test writer) | `GET /api/me/orders` items had no tickets | Fixed: items carry `tickets` under the code rule |
+| Security pass T1 (medium) | Staff whose teams do not cover the event, who bought and passed on a ticket, still saw the new code on their order reads | Reproduced, fixed with `tests/regression/transfers-team-staff-code.test.mjs`: the org's code view follows Addendum A (owners, and staff who may see the event) |
+| Security pass T2 (low) | `holder_name` stays the buyer's after a transfer | Kept: the spec's transfer changes `holder_email` and the code only, and its body has no name |
+| Security pass T3 (low) | `to_email` accepts odd but ASCII-valid forms (`<`, `>`, brackets) | Kept: it is the shared email rule (D4) used at registration too; responses are JSON and the CSV quotes cells |
+| Codex contract run | 90 of 91 checks and 40 of 40 race rounds pass; the one failure is that the stack refuses a loopback webhook receiver | Not a defect: the spec allows the refusal; the payload is covered by `tests/transfers/*.delivery.test.mjs` |
