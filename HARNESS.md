@@ -135,14 +135,14 @@ A helper that is not listed goes in your own `tests/helpers/<area>.mjs`.
 - **Migration ranges:** foundation 0001 to 0099, events 0100 to 0199, orders 0200 to 0299, refunds 0300 to 0399, door 0400 to 0499, webhooks 0500 to 0599.
 - **Tests:** never edit an existing test. Report a test you think misreads the spec. A regression test for a confirmed finding may be added as a new file under `tests/regression/`.
 - **Worktrees:** after the foundation, each builder works in its own git worktree on branch `build/<module>`, with its own Docker stack on its own port. The worktree's git-ignored `.env` sets the compose project name and the port.
-- **Landing:** the only way onto `main` is `harness/scripts/land.sh`, run from the worktree. It rebases on `main`, rebuilds the stack, runs every test file, refuses if a file that was green on `main` is now red, fast-forwards `main` and pushes.
+- **Landing:** the only way onto `main` is `harness/scripts/land.sh`, run from the worktree. It rebases on `main`, rebuilds the stack, runs every test file, refuses if a file that was green on `main` is now red, fast-forwards `main` and pushes. A landing may wait in the queue for many minutes, so run it in the background and read its output, never under a short timeout.
 
 ## Commands
 
 | What | Command |
 |---|---|
 | All tests | `node --test --test-force-exit --test-timeout=60000 "tests/**/*.test.mjs"` |
-| Land a branch | `harness/scripts/land.sh` |
+| Land a branch (landings queue on one lock; app code committed straight to `main` runs under the same lock with `--hold`) | `harness/scripts/land.sh`, or `harness/scripts/land.sh --hold <command...>` from the main checkout |
 | Fresh-clone start | `harness/scripts/compose-check.sh --no-env` |
 | Secret and private-word scan | `harness/scripts/check-clean.sh --history` |
 | Create a builder worktree | `harness/scripts/new-worktree.sh <name> <port>` |
