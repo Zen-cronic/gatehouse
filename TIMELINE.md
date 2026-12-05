@@ -4,12 +4,11 @@ How the build was steered: the current status, then one line per steering moment
 
 ## Status
 
-- **Phase:** module builds. On main: auth, orgs, members, events and ticket types (finished), the first slices of door and webhooks. Still building: orders (then refunds), the rest of door and webhooks.
-- **Tests:** 40 of 86 test files green on main at 12:12. The rest wait on orders, refunds and the rest of door and webhooks.
-- **Fixed:** all 9 accepted findings from the foundation review, each with a regression test that failed first.
-- **Open findings:** two P0s being reproduced by a verifier (a race between two owners removing each other; a webhook registration that completes after its caller's removal); the rest of the events, webhooks, door and auth reviews are with their builders.
-- **Running checks:** second reviewer on auth and the pipeline, load and stress agent on port 8186, an independent contract tester on port 8186, research on open-source security scanners.
-- **Next:** orders lands, then refunds starts; first security pass once orders is in.
+- **Phase:** every module is on main (12:42). Now: review fixes, the second review of the money and stock code, acceptance, load and security runs.
+- **Tests:** 101 of 102 test files green on main. The one red file holds a test that misread the spec (cancelling a free order, which the spec creates as paid); its writer is correcting it.
+- **Open:** review fixes still to land for orders, events, door and the foundation; the landing script is being changed so landings queue (one builder was refused twice while main kept moving).
+- **Running checks:** Fable 5.2 high-effort review of orders, refunds and the ledger; acceptance judge (spec and running API only); load and stress agent; security pass with Semgrep, Gitleaks, Trivy and Schemathesis; an independent contract tester.
+- **Next:** land the review fixes, read the acceptance and security reports, then wait for the addendum.
 
 ## Log
 
@@ -43,4 +42,9 @@ How the build was steered: the current status, then one line per steering moment
 | 12:20 | Reviewer (Fable 5.2, high effort) | Found what five Codex reviews had only seen module by module: the pipeline authorizes a request when its headers arrive, and the caller chooses when to send the body, so a request could complete after logout or removal. Shown live with a raw socket. One general fix in the pipeline replaces three per-module patches as the main defence; the per-module write-time checks stay. |
 | 12:21 | Verifier | Reproduced both P0s before any fix: the webhook one in 30 of 30 rounds; the owners one refuted as first stated (two owners) and confirmed in its real form (three owners). The fix brief carries the verifier's ordering constraint so the two-owner rule already pinned by tests does not change. |
 | 12:22 | Lead session | Chose the security tools from the research: Semgrep, Gitleaks and Trivy (pinned to the image already on the machine, after this year's compromised Trivy releases), Schemathesis with two tenants on a generated OpenAPI file, and our own two-tenant script for writes, which no open-source tool covers. All free and local. The paid LLM scanner is left for the operator to decide. |
+| 12:26 | Webhooks builder | Webhooks finished with all 8 review fixes. Reported honestly that 4 of the 8 have no regression test that fails (they need a stopped process or a special resolver), and that three test files were red only because this network resolves a public example name to the local machine. The address rule was left strict; the tests were changed to use a name that never resolves. |
+| 12:35 | Load agent | First load results on a seeded org (100 events, 10,000 tickets, 5,000 ledger entries): double payment, same-key orders, payment racing cancel and expiry, double check-in, lapsing holds and webhook delivery across restarts all pass 10 rounds. |
+| 12:38 | Lead session | The gate starved a builder: with five builders landing and others committing docs and tests, main moved during every 4-minute test run, and one landing was refused twice. Decided: landings queue one at a time, and a move on main outside the app code no longer forces a retest. Handed the script change to a separate agent with tests in a scratch copy, because the gate is in use. |
+| 12:42 | Refunds builder | Refunds, the ledger, the waitlist routes and event cancellation landed in one landing: 101 of 102 test files green. It disputed one test with the spec clause quoted and left it red; the lead agreed and sent the test back to its writer. It also reported a limit it did not fix (a client paging the ledger during concurrent payments can miss an entry until it pages again); kept as a documented limit, since the fix would serialise payments per organization. |
+| 12:44 | Lead session | Started the second review of the money and stock code (Fable 5.2, high effort, live requests) and the acceptance judge, which reads only the spec and talks only to the running API. |
 
