@@ -18,8 +18,9 @@ import type { PromoCodeRow } from './codes';
 // Where the code's row lock sits in the lock order (src/modules/orders/locks.ts):
 // after the event and the ticket type rows, before any order row. A
 // transaction locks at most one code row, and only two things lock one at
-// all: an order that uses the code, and a PATCH of the code (which holds no
-// ticket type or order lock). Releasing a redemption (an order expiring or
+// all: an order that uses the code, and a PATCH of the code (which takes
+// the event and, when it sets a maximum, the ticket types first, in the
+// same order as an order, and never an order row after the code). Releasing a redemption (an order expiring or
 // being cancelled, the sweeper, an event cancellation) changes only the
 // redemption row of an order whose row lock it already holds and never
 // touches the code row, so nothing that holds an order or a ticket type
@@ -44,6 +45,14 @@ export function invalidPromoCode(): AppError {
 /** The form of a code that requests are compared in: codes match without regard to case (B10). */
 export function normalisePromoCode(raw: string): string {
   return PROMO_CODE_PATTERN.test(raw) ? raw.toUpperCase() : raw;
+}
+
+/** True from `starts_at` (inclusive) to `ends_at` (exclusive). */
+function inWindow(code: Pick<PromoCodeRow, 'starts_at' | 'ends_at'>, now: Date): boolean {
+  const at = now.getTime();
+  if (code.starts_at && at < code.starts_at.getTime()) return false;
+  if (code.ends_at && at >= code.ends_at.getTime()) return false;
+  return true;
 }
 
 /** A code whose row this transaction has locked. */
@@ -75,10 +84,7 @@ export async function lockPromoCode(tx: Tx, eventId: string, raw: string): Promi
  * exclusive, like a sales window), or covering no ticket type of the order.
  */
 export function usablePromoCode(code: LockedPromoCode | null, ticketTypeIds: readonly string[]): LockedPromoCode {
-  if (!code || !code.active) throw invalidPromoCode();
-  const at = code.now.getTime();
-  if (code.starts_at && at < code.starts_at.getTime()) throw invalidPromoCode();
-  if (code.ends_at && at >= code.ends_at.getTime()) throw invalidPromoCode();
+  if (!code || !code.active || !inWindow(code, code.now)) throw invalidPromoCode();
   const covered = code.ticket_type_ids;
   if (covered.length > 0 && !ticketTypeIds.some((id) => covered.includes(id))) throw invalidPromoCode();
   return code;
@@ -126,7 +132,7 @@ export async function checkRedeemable(
   // orders by hold end, so lapsed orders of other events are never read),
   // whether this user has a live redemption, and the live count.
   const read = () =>
-    tx.one<{ lapsed: string[]; used: boolean; live: number }>(
+    tx.one<{ lapsed: string[]; used: boolean; live: number; now: Date }>(
       `WITH lapsed AS MATERIALIZED (
          SELECT id, seq
            FROM orders
@@ -145,7 +151,8 @@ export async function checkRedeemable(
               ) AS used,
               CASE WHEN $3
                    THEN (SELECT count(*)::int FROM promo_redemptions WHERE promo_code_id = $1 AND released_at IS NULL)
-                   ELSE 0 END AS live`,
+                   ELSE 0 END AS live,
+              statement_timestamp() AS now`,
       [code.id, userId, limited, code.event_id],
     );
   let state = await read();
@@ -159,6 +166,12 @@ export async function checkRedeemable(
     }
     state = await read();
   }
+  // The window is checked again at the moment the places are counted: a
+  // place freed by a hold that lapsed after the window closed must not be
+  // taken on the strength of a window that was open a moment earlier. So
+  // the code is in its window and has a free place at one and the same
+  // instant.
+  if (!inWindow(code, state.now)) throw invalidPromoCode();
   if (state.used) throw conflict('promo_code_already_used', 'You have already used this promo code');
   if (code.max_redemptions !== null && state.live >= code.max_redemptions) throw exhausted();
 }

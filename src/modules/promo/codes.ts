@@ -71,8 +71,11 @@ export function serializePromoCode(row: PromoCodeWithCount) {
 const maxRedemptions = v.nullable(v.int({ min: 1, max: Number.MAX_SAFE_INTEGER }));
 const windowTime = v.nullable(v.timestamp());
 
-/** The most ticket types one code can name. Far above any real event. */
-const MAX_TICKET_TYPES = 1_000;
+/**
+ * No real limit on the list: the request body limit (1 MiB) allows fewer
+ * ids than this. Repeats are dropped before anything is counted or stored.
+ */
+const MAX_TICKET_TYPES = 30_000;
 
 export const createPromoBody = v.object({
   code: v.string({ min: 4, max: 32, pattern: PROMO_CODE_PATTERN, patternHint: 'must be 4 to 32 letters, digits and hyphens' }),
