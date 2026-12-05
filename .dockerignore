@@ -1,0 +1,14 @@
+.git
+.claude
+.env
+.env.*
+node_modules
+dist
+tests
+docs
+harness
+load
+reports
+*.md
+*.log
+.DS_Store

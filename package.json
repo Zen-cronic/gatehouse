@@ -1,0 +1,25 @@
+{
+  "name": "gatehouse",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Gatehouse: a multi-tenant event ticketing API",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/server.js",
+    "test": "node --test --test-force-exit --test-timeout=60000 \"tests/**/*.test.mjs\""
+  },
+  "dependencies": {
+    "fastify": "^5.12.8",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "@types/pg": "^8.23.1",
+    "typescript": "^5.9.3"
+  }
+}

@@ -1,0 +1,81 @@
+# Gatehouse: `docker compose up` starts the database and the API on port 8080.
+# No credential is written in this repo. The one-shot `init` service creates a
+# random database password and a random application key in the `secrets`
+# volume the first time the stack starts; `db` and `api` read them from files.
+# `docker compose down -v` removes the data and the secrets together.
+
+services:
+  init:
+    image: postgres:17-alpine
+    restart: "no"
+    network_mode: none
+    user: "0:0"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        umask 022
+        cd /run/gatehouse-secrets
+        for name in db_password app_key; do
+          if [ ! -s "$$name" ]; then
+            head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$$name.tmp"
+            mv "$$name.tmp" "$$name"
+          fi
+          chmod 444 "$$name"
+        done
+    volumes:
+      - secrets:/run/gatehouse-secrets
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_USER: gatehouse
+      POSTGRES_DB: gatehouse
+      POSTGRES_PASSWORD_FILE: /run/gatehouse-secrets/db_password
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - secrets:/run/gatehouse-secrets:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "gatehouse", "-d", "gatehouse"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+    ports:
+      - "${GATEHOUSE_PORT:-8080}:8080"
+    environment:
+      - ORDER_HOLD_SECONDS=${ORDER_HOLD_SECONDS:-600}
+      - WEBHOOK_RETRY_BASE_SECONDS=${WEBHOOK_RETRY_BASE_SECONDS:-2}
+      - WEBHOOK_ALLOWED_HOSTS=${WEBHOOK_ALLOWED_HOSTS:-}
+      - PORT=8080
+      - DB_HOST=db
+      - DB_PORT=5432
+      - DB_USER=gatehouse
+      - DB_NAME=gatehouse
+      - DB_PASSWORD_FILE=/run/gatehouse-secrets/db_password
+      - APP_KEY_FILE=/run/gatehouse-secrets/app_key
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - secrets:/run/gatehouse-secrets:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/health"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  db-data:
+  secrets:
