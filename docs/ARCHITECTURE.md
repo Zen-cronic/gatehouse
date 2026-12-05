@@ -364,7 +364,7 @@ Things to know:
 
 | File | Routes | How |
 |---|---|---|
-| `index.ts` | `POST`, `GET .../webhooks`, `DELETE .../webhooks/:webhookId`, `GET .../webhooks/:webhookId/deliveries` | `loadWebhook` scopes the webhook to the path's org at stage 2. Create checks the URL, then in one transaction re-checks that the caller is still an owner (`FOR SHARE`) and inserts; the secret is stored sealed and returned once. Delete marks the row (`deleted_at`, migration 0500) and drops its pending deliveries. Starts the worker |
+| `index.ts` | `POST`, `GET .../webhooks`, `DELETE .../webhooks/:webhookId`, `GET .../webhooks/:webhookId/deliveries` | Owners and leads of at least one team (`isLeadAnywhere`); a lead sees only their own `lead` webhooks. `loadWebhook` scopes the webhook to the path's org, and for a lead to their own, at stage 2. Create checks the URL, then in one transaction reads the caller's access again with `lockAccess` and inserts with scope `org` (owner) or `lead`; the secret is stored sealed and returned once. Delete marks the row (`deleted_at`, migration 0500) and drops its pending deliveries. Starts the worker |
 | `inputs.ts` | | Body schemas, `resolveEventTimes` (local times to UTC, `invalid_local_time`, end after start) and `checkSalesWindow` |
 | `timezone.ts` | | `isValidTimeZone` (IANA names only, in their own casing) and `localToUtc`: candidate offsets from `Intl` a day either side, kept when they agree; none is a gap, two is an overlap resolved to the earlier instant |
 | `cancellation.ts` | | The event-cancellation seam, below |
