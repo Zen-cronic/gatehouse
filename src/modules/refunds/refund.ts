@@ -1,9 +1,9 @@
-import type { Tx } from '../../db/pool';
 import { withTransaction } from '../../db/tx';
 import { conflict, forbidden, notFound, validationError } from '../../http/errors';
 import { v } from '../../http/validate';
 import { isUuid, newId } from '../../shared/ids';
-import type { OrderWithItemsRow, Role, TicketStatus } from '../../shared/rows';
+import { canSee, lockAccess, mayHandleMoney } from '../../shared/access';
+import type { OrderWithItemsRow, TicketStatus } from '../../shared/rows';
 import { ORDER_SELECT, serializeOrder, serializeRefund } from '../../shared/serializers';
 import { releaseStock } from '../../shared/stock';
 import { enqueueWebhookEvent } from '../../shared/webhook-events';
@@ -64,29 +64,20 @@ interface LockedTicket {
 }
 
 /**
- * The caller must be an owner of the org at the moment the refund is
- * written, not only when the request arrived. The shared lock on the
- * membership row orders this refund against a removal or a role change: one
- * that committed first is seen here, one that comes later waits.
- */
-async function requireOwnerNow(tx: Tx, orgId: string, userId: string): Promise<void> {
-  const member = await tx.maybeOne<{ role: Role }>(
-    'SELECT role FROM memberships WHERE org_id = $1 AND user_id = $2 FOR SHARE',
-    [orgId, userId],
-  );
-  if (!member) throw notFound();
-  if (member.role !== 'owner') throw forbidden();
-}
-
-/**
  * Refunds tickets of one order in one transaction. The body's shape,
  * an empty list and a repeated id included, was refused with a 400 before
  * this is called (`refundBody`). Then, in order (D1, D31):
  *
- *   1. the caller is still an owner of the org
- *   2. the idempotency key is claimed; the same request seen before is
- *      answered with its stored response, whatever has happened since
- *   3. locks, in the orders module's order: the event (shared), the order's
+ *   1. the caller's access is read again and locked (`lockAccess`): no
+ *      longer a member of the org is 404, and the role and teams it returns
+ *      cannot change until this transaction ends
+ *   2. the idempotency key is claimed
+ *   3. the event is locked (shared) and its team read under that lock, so
+ *      the event cannot be moved to another team meanwhile. The caller must
+ *      still see the event (404) and still be an owner or lead it (403)
+ *   3a. the same request seen before is answered with its stored response,
+ *      whatever has happened to the order since
+ *   3b. the rest of the locks, in the orders module's order: the order's
  *      ticket types in ascending id, the order row. Everything below is read
  *      after these locks are held.
  *   4. the order must be `paid` or `partially_refunded`: 409 `invalid_order_state`
@@ -110,16 +101,27 @@ export async function refundTickets(request: RefundRequest): Promise<RefundResul
   });
 
   return withTransaction(async (tx): Promise<RefundResult> => {
-    await requireOwnerNow(tx, request.orgId, request.userId);
+    const access = await lockAccess(tx, request.orgId, request.userId);
 
     const claim = await claimIdempotencyKey(tx, { ...scope, fingerprint });
+
+    // The right to refund is decided on the event's team as it is now. The
+    // route decided it once before the body was read; a caller who was
+    // removed from the org or from a team, or whose event was moved, since
+    // then is refused here, a replay included.
+    await lockEvent(tx, request.eventId);
+    const event = await tx.maybeOne<{ team_id: string | null }>(
+      'SELECT team_id FROM events WHERE id = $1 AND org_id = $2',
+      [request.eventId, request.orgId],
+    );
+    if (!event || !canSee(access, event.team_id)) throw notFound();
+    if (!mayHandleMoney(access, event.team_id)) throw forbidden();
     if (claim.kind === 'replay') return { status: claim.status, body: claim.body };
 
-    await lockEvent(tx, request.eventId);
     const lines = await readOrderLines(tx, request.orderId);
     await lockTicketTypes(tx, lines.map((line) => line.ticket_type_id));
     const order = await lockOrder(tx, request.orderId);
-    if (!order || order.org_id !== request.orgId) throw notFound();
+    if (!order || order.org_id !== request.orgId || order.event_id !== request.eventId) throw notFound();
 
     if (order.status !== 'paid' && order.status !== 'partially_refunded') {
       throw conflict('invalid_order_state', 'Only a paid or partially refunded order can be refunded');
