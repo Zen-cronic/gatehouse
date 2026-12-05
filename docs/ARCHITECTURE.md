@@ -1148,7 +1148,6 @@ Files are `migrations/NNNN_lower_case_name.sql`. The `migrate` service applies t
 | 0600 to 0699 | teams (foundation) |
 | 0700 to 0709 | fees and tax (Addendum B) |
 | 0710 to 0719 | promo codes |
-
 | 0720 to 0729 | reserved seats (Addendum B) |
 
 ## Running it

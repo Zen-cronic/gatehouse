@@ -242,6 +242,5 @@ Each runs 10 rounds; one bad round fails it. In every round: no seat is in two l
 - S1 to S12 pass, with no confirmed critical or high finding open, and every medium fixed or listed.
 - P11 to P14 pass; C14 to C20 pass 10 rounds in a row; S13 to S18 pass.
 - FT-P1 and FT-P2 pass; FT-C1 and FT-C2 pass 10 rounds in a row; FT-S1 to FT-S5 pass.
-
 - Reserved seats: B3-C1 to B3-C7 pass 10 rounds in a row; B3-P1 to B3-P4 and B3-S1 to B3-S6 pass.
 - Both black-box runs (Claude and Codex) and both code reviewers have run on the final commit's code.
