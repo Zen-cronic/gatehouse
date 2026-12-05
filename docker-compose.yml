@@ -1,7 +1,12 @@
 # Gatehouse: `docker compose up` starts the database and the API on port 8080.
-# No credential is written in this repo. The one-shot `init` service creates a
-# random database password and a random application key in the `secrets`
-# volume the first time the stack starts; `db` and `api` read them from files.
+# No credential is written in this repo. The one-shot `init` service creates
+# random secrets the first time the stack starts, each in its own volume so
+# that a service sees only the ones it needs:
+#   secrets            the password of the database owner      db, migrate
+#   runtime-db-secret  the password of the API's database role  migrate, api
+#   app-secret         the application key                      api
+# The one-shot `migrate` service applies the migrations as the owner and
+# creates the API's role, which is not a superuser and owns no tables.
 # `docker compose down -v` removes the data and the secrets together.
 
 services:
@@ -15,16 +20,25 @@ services:
       - |
         set -eu
         umask 022
-        cd /run/gatehouse-secrets
-        for name in db_password app_key; do
-          if [ ! -s "$$name" ]; then
-            head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$$name.tmp"
-            mv "$$name.tmp" "$$name"
+        make_secret() {
+          if [ ! -s "$$1" ]; then
+            head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$$1.tmp"
+            mv "$$1.tmp" "$$1"
           fi
-          chmod 444 "$$name"
-        done
+          chmod 444 "$$1"
+        }
+        # An application key from the earlier single-volume layout moves to its own volume.
+        if [ -s /run/gatehouse-secrets/app_key ] && [ ! -s /run/gatehouse-app/app_key ]; then
+          cp /run/gatehouse-secrets/app_key /run/gatehouse-app/app_key
+        fi
+        rm -f /run/gatehouse-secrets/app_key
+        make_secret /run/gatehouse-secrets/db_password
+        make_secret /run/gatehouse-runtime-db/runtime_db_password
+        make_secret /run/gatehouse-app/app_key
     volumes:
       - secrets:/run/gatehouse-secrets
+      - runtime-db-secret:/run/gatehouse-runtime-db
+      - app-secret:/run/gatehouse-app
 
   db:
     image: postgres:17-alpine
@@ -45,14 +59,33 @@ services:
       timeout: 3s
       retries: 30
 
-  api:
+  migrate:
     build: .
-    restart: unless-stopped
+    restart: "no"
+    command: ["node", "dist/setup-database.js"]
     depends_on:
       init:
         condition: service_completed_successfully
       db:
         condition: service_healthy
+    environment:
+      - DB_HOST=db
+      - DB_PORT=5432
+      - DB_NAME=gatehouse
+      - DB_OWNER_USER=gatehouse
+      - DB_OWNER_PASSWORD_FILE=/run/gatehouse-secrets/db_password
+      - DB_USER=gatehouse_app
+      - DB_PASSWORD_FILE=/run/gatehouse-runtime-db/runtime_db_password
+    volumes:
+      - secrets:/run/gatehouse-secrets:ro
+      - runtime-db-secret:/run/gatehouse-runtime-db:ro
+
+  api:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     ports:
       - "${GATEHOUSE_PORT:-8080}:8080"
     environment:
@@ -62,14 +95,15 @@ services:
       - PORT=8080
       - DB_HOST=db
       - DB_PORT=5432
-      - DB_USER=gatehouse
+      - DB_USER=gatehouse_app
       - DB_NAME=gatehouse
-      - DB_PASSWORD_FILE=/run/gatehouse-secrets/db_password
-      - APP_KEY_FILE=/run/gatehouse-secrets/app_key
+      - DB_PASSWORD_FILE=/run/gatehouse-runtime-db/runtime_db_password
+      - APP_KEY_FILE=/run/gatehouse-app/app_key
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
-      - secrets:/run/gatehouse-secrets:ro
+      - runtime-db-secret:/run/gatehouse-runtime-db:ro
+      - app-secret:/run/gatehouse-app:ro
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/health"]
       interval: 2s
@@ -79,3 +113,5 @@ services:
 volumes:
   db-data:
   secrets:
+  runtime-db-secret:
+  app-secret:

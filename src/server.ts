@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { getConfig } from './config';
-import { runMigrations, waitForDatabase } from './db/migrate';
+import { assertRuntimeRole, waitForDatabase, waitForMigrations } from './db/migrate';
 import { closePool } from './db/pool';
 import { buildApp } from './http/app';
 import { registerHealth } from './http/health';
@@ -14,8 +14,10 @@ import { register as registerWebhooks } from './modules/webhooks';
 import { startLoops, stopLoops } from './shared/loops';
 import { describeError } from './shared/safe-error';
 
-// Start order: read config, wait for the database, run migrations, add the
-// routes, listen, then start the background loops. /api/health answers only
+// Start order: read config, wait for the database and for the migrations
+// (the one-shot `migrate` service applies them), check that this process
+// runs with the limited database role, add the routes, listen, then start
+// the background loops. /api/health answers only
 // once all of that is done.
 
 function registerModules(app: FastifyInstance): void {
@@ -59,7 +61,8 @@ async function main(): Promise<void> {
   });
 
   await waitForDatabase();
-  await runMigrations(app.log);
+  await assertRuntimeRole();
+  await waitForMigrations();
   registerModules(app);
   await app.listen({ port: config.port, host: config.host });
   startLoops(app.log);

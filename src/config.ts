@@ -36,7 +36,8 @@ function readNumber(name: string, fallback: number, check: (n: number) => boolea
   return value;
 }
 
-function readSecret(name: string): string {
+/** Reads a secret from the file named by `<name>_FILE`, or from `<name>` itself. */
+export function readSecret(name: string): string {
   const file = process.env[`${name}_FILE`];
   if (file) {
     const value = readFileSync(file, 'utf8').trim();
@@ -63,7 +64,7 @@ function load(): Config {
     db: {
       host: process.env.DB_HOST || '127.0.0.1',
       port: readNumber('DB_PORT', 5432, (n) => Number.isInteger(n) && n > 0 && n < 65536),
-      user: process.env.DB_USER || 'gatehouse',
+      user: process.env.DB_USER || 'gatehouse_app',
       database: process.env.DB_NAME || 'gatehouse',
       password: readSecret('DB_PASSWORD'),
       poolMax: readNumber('DB_POOL_MAX', 30, (n) => Number.isInteger(n) && n >= 2 && n <= 90),
