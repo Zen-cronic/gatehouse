@@ -5,14 +5,15 @@ Gatehouse is one Node 24 process (TypeScript, Fastify 5) in front of PostgreSQL 
 ## Layout
 
 ```
-docker-compose.yml        init (writes secrets), db, api
+docker-compose.yml        init (writes secrets), db, migrate (one-shot), api
 Dockerfile                multi-stage: tsc build, runtime deps only, runs as user node
-migrations/               NNNN_name.sql, applied at startup
+migrations/               NNNN_name.sql, applied by the migrate service before the API starts
 src/server.ts             start order, module registration, shutdown
 src/config.ts             getConfig(): environment and secrets
 src/db/pool.ts            db (pool), Tx, Queryable
 src/db/tx.ts              withTransaction, isUniqueViolation, pgErrorCode
-src/db/migrate.ts         migration runner
+src/db/migrate.ts         migration runner, the API's database role, start-up waits
+src/setup-database.ts     entry point of the migrate service
 src/http/app.ts           Fastify instance, error body, 404, request log
 src/http/route.ts         publicRoute, userRoute, orgRoute: the pipeline
 src/http/errors.ts        AppError and one helper per status
@@ -45,7 +46,7 @@ Rules for a module:
 
 ## Start and stop
 
-`server.ts` reads the config, waits for the database, runs the migrations under an advisory lock, registers the modules, listens on port 8080 and then starts the background loops. `/api/health` therefore answers only when the app is ready. On SIGTERM it stops accepting requests, waits for the loops, and closes the pool.
+The one-shot `migrate` service (`node dist/setup-database.js`) connects as the owner of the schema, applies the migrations under an advisory lock, and creates the role the API runs with. `server.ts` then reads the config, waits for the database and for every migration to be applied, refuses to go on if its database role is a superuser or owns a table, prepares the password hashing, registers the modules, listens on port 8080 and then starts the background loops. `/api/health` therefore answers only when the app is ready. On SIGTERM it stops accepting requests, waits for the loops, and closes the pool.
 
 ## Configuration
 
@@ -59,7 +60,7 @@ Rules for a module:
 | `db.*` | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_NAME`, `DB_PASSWORD_FILE`, `DB_POOL_MAX` | pool of 30 |
 | `deriveKey(purpose)` | `APP_KEY_FILE` | none |
 
-No credential is written in the repo. The compose `init` service writes a random database password and a random application key into the `secrets` volume the first time the stack starts. `deriveKey('some-purpose')` gives a module its own 32-byte key from the application key.
+No credential is written in the repo. The compose `init` service writes three random secrets the first time the stack starts, each in its own volume: the database owner's password (seen by `db` and `migrate`), the API's database password (`migrate` and `api`) and the application key (`api` only). The API connects as `gatehouse_app`: rows only (SELECT, INSERT, UPDATE, DELETE; on `ledger_entries` only SELECT and INSERT), no schema changes. A statement that needs more than that belongs in a migration. `deriveKey('some-purpose')` gives a module its own 32-byte key from the application key.
 
 ## The request pipeline
 
@@ -73,7 +74,7 @@ Every route is declared with one of three helpers from `src/http/route.ts`. Each
 | 4 | 400, 413 | The JSON body or the upload, the `Idempotency-Key` header, the query string, `limit` and `cursor`. |
 | 5 | 400 (lookups), 409, 402 | Your `handler`. |
 
-Stages 1 to 3 run before the request body is read. The handler receives its input only after they pass, so the order cannot be got wrong by accident. Keep it that way: do not read `req.body`, `req.query` or headers yourself in `load` or `authorize`.
+Stages 1 to 3 run before the request body is read. The handler receives its input only after they pass, so the order cannot be got wrong by accident. Keep it that way: `load`, `authorize` and the handler get no request object, only `ctx`. When a request carries a body, stages 1 to 3 run a second time once the whole body has arrived, because the caller decides when that is: a logout, a removal or a demotion in between then takes effect. So `load` and `authorize` can run twice for one request and must only read. A path with `:orgId` must be declared with `orgRoute`; the app refuses to start otherwise. Header values returned through `raw()` are percent-encoded outside printable ASCII.
 
 | Helper | Caller | Context |
 |---|---|---|
@@ -185,7 +186,7 @@ Never put a rejected value into an error message.
 v.object({ ... })                    // strict: an unknown key is a 400 (D2)
 v.query({ ... })                     // for query strings: unknown keys are ignored
 v.string({ min?, max, pattern?, patternHint? })   // length in code points; rejects NUL and broken Unicode
-v.email()                            // lower-cased, at most 254 characters, not trimmed (D4, D11)
+v.email()                            // ASCII only, lower-cased, at most 254 characters, not trimmed (D4, D11)
 v.int({ min, max })                  // a JSON whole number; strings are rejected
 v.boolean()
 v.oneOf(['owner', 'staff'])
@@ -204,7 +205,7 @@ For a PATCH field that can be cleared, use `v.optional(v.nullable(...))`: `undef
 
 Every listable table has a `seq` column (an identity, so creation order). A list reads `WHERE seq > ctx.page.after ORDER BY seq LIMIT ctx.page.limit + 1`, and `ctx.paginate(rows, serialize)` returns `{items, next_cursor}`. The rows must have a numeric `seq` property; when the order comes from a joined table, select that table's seq `AS seq`. To add fields beside the list (the ledger summary), spread it: `ok({ ...ctx.paginate(rows, serializeLedgerEntry), summary })`.
 
-`limit` follows D8 (default 50, above 100 treated as 100, anything else a 400). The cursor is the last seq plus an HMAC that binds it to the list: `GET` (a HEAD request uses its GET's cursors), the exact path with its ids, and the validated `query` object (the filters declared with `v.query`). A cursor from another list, from the same list with another filter value, or one the server did not issue, is a 400. A different `limit` is fine. Declare every filter of a list in `query`, and return a filter in one form (for example lower-cased) so equal filters bind equally.
+`limit` follows D8 (default 50, above 100 treated as 100, anything else a 400). The cursor is opaque: an HMAC tag plus the last seq encrypted under that tag, so it does not show a row number. It is bound to the list and to the caller: `GET` (a HEAD request uses its GET's cursors), the exact path with its ids, the validated `query` object (the filters declared with `v.query`), the caller's user id and, on an org route, the org id. A cursor from another list, from the same list with another filter value, issued to another caller, or one the server did not issue, is a 400. A different `limit` is fine. Declare every filter of a list in `query`, and return a filter in one form (for example lower-cased) so equal filters bind equally.
 
 ### Database access
 
@@ -291,7 +292,7 @@ findMembership(orgId, userId): Promise<{ org: OrgRow; role: Role } | null>
 
 Built in step 2; other modules use it only through the pipeline (`ctx.user`, `ctx.org`, `ctx.role`).
 
-- `src/modules/auth/passwords.ts`: argon2id from `node:crypto` (19 MiB, 2 passes, 1 lane), stored as a PHC string. At most 4 hashes run at once and the rest wait in line, so a burst of logins cannot take the worker threads or the memory other routes need. `verifyPassword(password, null)` does a full dummy hash, so an unknown email costs the same time as a wrong password.
+- `src/modules/auth/passwords.ts`: argon2id from `node:crypto` (19 MiB, 2 passes, 1 lane), stored as a PHC string. At most 4 hashes run at once and up to 500 wait in line, so a burst of logins cannot take the worker threads or the memory other routes need; a full line is a 429 with `Retry-After` (overload protection, not a rate limit). `verifyPassword(password, null)` does a full hash against a throwaway value made at startup, so an unknown email costs the same time as a wrong password from the first request on.
 - `src/modules/auth/sessions.ts`: a session token is 256 random bits; `sessions.token_hash` holds only its SHA-256; it lasts 24 hours; logout deletes the row.
 - `src/modules/auth/login-limit.ts`: the D12 limit. Failures are rows in `login_attempts`; recording one takes a per-email advisory lock, so exactly 11 concurrent wrong attempts get 401 and the rest 429.
 - `src/modules/orgs/index.ts`: org and member routes. Changing or removing an owner locks the org's owner rows first and counts the other owners inside the lock (D43).
@@ -454,7 +455,7 @@ Released stock always goes through `releaseStock`, which calls `promoteWaitlist`
 
 ## Migrations
 
-Files are `migrations/NNNN_lower_case_name.sql`. Each runs once, in its own transaction, in number order, and is recorded in `schema_migrations`. A file whose number is lower than one already applied still runs, so the ranges below can land in any order. Never edit a migration that is on `main`; add a new one.
+Files are `migrations/NNNN_lower_case_name.sql`. The `migrate` service applies them as the owner of the schema before the API starts. Each runs once, in its own transaction, in number order, and is recorded in `schema_migrations`. A file whose number is lower than one already applied still runs, so the ranges below can land in any order. Never edit a migration that is on `main`; add a new one.
 
 | Range | Owner |
 |---|---|
