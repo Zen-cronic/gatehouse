@@ -105,3 +105,9 @@ Two script bugs were fixed during the pass, not product bugs: the first refund c
 - security/promo-mass-assign.mjs (S-P4)
 - security/promo-count-races.mjs (S-P6)
 - security/promo-input.mjs (S-P5, S-P7)
+
+## Updated 2026-12-05 14:23: S-P5 with fees and tax deployed
+
+Rerun by the promo builder after the rebase on fees and tax and the discount wiring (`5214824`): `node security/promo-input.mjs` reports S-P5 PASS 22, FAIL 0, NOT OBSERVABLE 0 and S-P7 PASS 56. The three checks that waited now pass: percent 100 on a mixed order gives total 0 and a paid order, an amount above the price stops at the price, and a code limited to one ticket type discounts only that one. Total for the pass: 229 of 229.
+
+Rulings on the observations: no limit on wrong codes per buyer is kept (PR23 in `docs/decisions/promo.md`); `promo_code: null` is 400 (PR10); no upper bound on an amount code (PR4); `PATCH {}` is 200 (PR7).

@@ -89,3 +89,16 @@ Run any of them with `BASE_URL=http://localhost:8192 ROUNDS=10 node load/scenari
 - Team staff scoping on the promo routes: not a load concern, not run.
 - Server-side signals (connection pool, lock waits, slow queries, event-loop lag): not watched. The brief allows HTTP only and no Docker commands, so the cause of the L-P5 latency is not isolated.
 - L-P5 on the spec's seeded data size and on an idle host: not done (shared host, no reseeding allowed).
+
+## Updated 2026-12-05 14:24: the builder's rerun and ruling
+
+Rerun by the promo builder on the same stack with no other tester on it (the machine still ran other stacks, load average 15 to 19), after the redemption checks were cut from five statements to three and the discount was wired in (`5214824`):
+
+| Run | Variant | Orders/s | p50 ms | p95 ms | p99 ms |
+|---|---|---|---|---|---|
+| before the change | with code | 40 | 454 | 1,655 | 2,515 |
+| before the change | without code | 48 | 319 | 1,813 | 2,594 |
+| after the change | with code | 56 | 296 | 1,340 | 2,405 |
+| after the change | without code | 65 | 261 | 1,000 | 1,812 |
+
+Ruling: L-P5 is reproduced and stays open as a property of this scenario, not of promo codes. All 50 clients order and cancel on one ticket type, so every request waits for that ticket type's row lock, with or without a code; a code adds about 35 ms at the median. The base order scenario (P7 in the earlier reports) spreads clients over the seeded events and passes. No promo invariant broke in any run.
