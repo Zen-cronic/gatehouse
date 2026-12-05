@@ -62,8 +62,14 @@ if [ "${SEED_TEAMS:-0}" = 1 ]; then
   node "$REPO/load/seed-teams.mjs" | tee -a "$OUT/seed.log" || { echo "team seed failed"; exit 1; }
 fi
 
+lapsed() {
+  docker compose -p "$COMPOSE_PROJECT" exec -T db psql -U gatehouse -d gatehouse -tAc \
+    "select count(*) from orders where status = 'pending' and expires_at < now()" 2>/dev/null | tr -d '[:space:]'
+}
+
 for id in "${IDS[@]}"; do
   echo "running $id"
+  lapsed > "$OUT/$id.lapsed"
   if [[ $id == P* ]]; then
     file="$(echo "$id" | tr 'P' 'p').js"
     before="$(api_started)"

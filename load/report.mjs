@@ -47,7 +47,7 @@ function perf(id) {
     id,
     status,
     line: `p50 ${ms(head?.med)} / p95 ${ms(head?.['p(95)'])} / p99 ${ms(head?.['p(99)'])} ms; ${reqs} requests, ${fivexx} 5xx, ${failed} non-2xx${restart ? '; API RESTARTED' : ''}`,
-    details: [...rows.map((r) => `- ${r}`), ...(m.orders_created ? [`- successful order creations: ${m.orders_created.count}, ${Math.round(m.orders_created.rate)} per second over the run`] : []), ...slower.map((x) => `- more than 25% slower than the owner: ${x}`), `- k6 exit code ${exit} (99 means a threshold failed)`, ...(restart ? [`- ${restart}`] : []), `- docker stats at 40 s: ${read(`${id}.stats`) || 'not captured'}`],
+    details: [...rows.map((r) => `- ${r}`), ...(m.orders_created ? [`- successful order creations: ${m.orders_created.count}, ${Math.round(m.orders_created.rate)} per second over the run`] : []), ...slower.map((x) => `- more than 25% slower than the owner: ${x}`), `- k6 exit code ${exit} (99 means a threshold failed)`, ...(restart ? [`- ${restart}`] : []), `- docker stats at 40 s: ${read(`${id}.stats`) || 'not captured'}`, `- lapsed pending orders on the stack before the run: ${read(`${id}.lapsed`) || 'not counted'}`],
   };
 }
 
@@ -59,7 +59,7 @@ function correctness(id) {
   if (r.status === 'skip') return { id, status: 'skipped', line: r.note, details: [] };
   const lat = r.numbers?.latency_ms;
   const { latency_ms, ...rest } = r.numbers || {};
-  const details = [`- numbers: \`${JSON.stringify(rest)}\``, `- docker stats after: ${read(`${id}.stats`) || 'not captured'}`];
+  const details = [`- numbers: \`${JSON.stringify(rest)}\``, `- docker stats after: ${read(`${id}.stats`) || 'not captured'}`, `- lapsed pending orders on the stack before the run: ${read(`${id}.lapsed`) || 'not counted'}`];
   if (r.note) details.push(`- note: ${r.note}`);
   if (r.repro?.length) details.push('- smallest reproduction (first bad round):', '```', ...r.repro, '```');
   return {
