@@ -23,6 +23,9 @@ async function connectAsOwner(timeoutMs = 120_000): Promise<Client> {
       password: readSecret('DB_OWNER_PASSWORD'),
       application_name: 'gatehouse-migrate',
     });
+    // A lost connection rejects the statement in progress; it must not also
+    // end the process through an 'error' event with no listener.
+    client.on('error', () => undefined);
     try {
       await client.connect();
       return client;

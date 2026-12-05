@@ -26,8 +26,22 @@ export function getPool(): Pool {
       idle_in_transaction_session_timeout: 30_000,
       application_name: 'gatehouse-api',
     });
-    // An idle client that loses its connection must not crash the process.
+    // A connection can be lost at any time: the database closes it after a
+    // timeout, an administrator ends it, the network drops, the database
+    // restarts. The driver reports that as an 'error' event, and an 'error'
+    // event with no listener ends the Node process. So every connection has
+    // a listener for as long as it exists, whether it is idle in the pool or
+    // checked out by a request:
+    //   - the pool's own event covers idle connections;
+    //   - the listener added to each new connection covers checked-out ones.
+    // Nothing more is needed here. The statement that was running rejects, so
+    // the request answers 500 or the loop logs and tries again; and the pool
+    // never reuses a connection that is no longer usable, whether it is
+    // released with or without an error.
     pool.on('error', () => undefined);
+    pool.on('connect', (client) => {
+      client.on('error', () => undefined);
+    });
   }
   return pool;
 }
