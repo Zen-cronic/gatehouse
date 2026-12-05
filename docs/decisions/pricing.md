@@ -24,3 +24,15 @@ Judgment calls made while building fees and tax (Addendum B, part 2): `src/modul
 | M11 | `summary.fees_cents` and `summary.tax_cents` | Each ledger entry keeps the fee part and the tax part of its amount (not shown on the entry). The summary is fees charged by `payment` entries minus fees paid back by `refund` entries, and the same for tax, in the same statement and snapshot as the entries, with the same filter for a lead. | "Charged and not refunded"; a lead's summary covers exactly the entries they may list |
 | M12 | Existing rows | A database from before the migration upgrades in place: orders get `subtotal_cents = total_cents`, every fee, tax and discount is 0, and void tickets get `refunded_cents` (their price if a refund paid them back, 0 otherwise). Ledger entries from before carry 0 fees and 0 tax. | `DECISIONS.md`, "Stored data" |
 | M13 | Free orders | Free only when `total_cents` is 0 (B5). A free order still writes no ledger entry (D24); it has no fee and no tax by definition. | B5, D24 |
+| M14 | Ledger sums past what a number holds exactly | Unchanged from R28: a sum past 2^53 - 1 cents makes the ledger read fail instead of returning a rounded figure. With fees and tax the largest order is 2.5e12 cents, so it would take more than 3,600 orders of 10,000 tickets each at the highest price, fee and rate in one org. | A wrong figure is worse than a refused one; raised again by the review of this landing and kept |
+
+## Review of the landing (`3a28711..1fdac72`, Codex `gpt-6.2-astra`)
+
+| Finding | Ruling |
+|---|---|
+| The load seed's bulk order insert had no `subtotal_cents` and was refused after migration 0700 | Confirmed (the same insert fails on a live stack). Fixed in `load/seed.mjs`; pinned by `tests/regression/load-seed-order-amounts.test.mjs` |
+| A comma inside a one-line `description` in `docs/openapi.yaml` split the `price_cents` schema of a ticket in two keys | Confirmed by parsing the file. Fixed; pinned by `tests/regression/openapi-flow-descriptions.test.mjs` |
+| FT-C2 in the test plan accepted only "all old" or "all new" amounts, but price, fee and tax rate are edited by separate requests | Confirmed: the wording was wrong, not the code. The scenario now accepts any combination that was in force |
+| A ledger whose sums pass 2^53 - 1 cents answers 500 | Kept as decided (M14, R28) |
+| Question: does a cancellation also return the fee an earlier refund kept? | No (M10). The ticket is already void and records what it was paid back; the ledger rule "refunded_cents equals the sum of refunded_cents over every void ticket" would not hold otherwise |
+

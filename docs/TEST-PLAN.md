@@ -139,7 +139,7 @@ Correctness under load. Each runs 10 rounds; one bad round fails it.
 | Id | Scenario | Pass |
 |---|---|---|
 | FT-C1 | Ledger balance with fees and tax: 60 s of buying, paying and refunding from 30 clients on events with fees and tax, with one event cancelled during the run | At the end, and at every ledger read during the run: `gross_cents` is the total of every order ever paid; `refunded_cents` is the sum of `refunded_cents` over every void ticket; `net_cents = gross_cents - refunded_cents`; `fees_cents` is the fees of paid orders minus the fees paid back by the cancellation; `tax_cents` is the tax of paid orders minus the tax of every void ticket. No value is negative |
-| FT-C2 | Amounts are fixed at order time: an owner changes a ticket type's price and fee and the event's tax rate while 30 clients create and pay orders | Every order's five amounts match one single set of values (the old or the new, never a mix), its tickets add up to it, and its payment entry is its total |
+| FT-C2 | Amounts are fixed at order time: an owner changes a ticket type's price and fee and the event's tax rate while 30 clients create and pay orders | Every order's amounts match a price, a fee and a tax rate that were each in force when the order was created (the three are edited by separate requests, so any committed combination is right; a value that was never set, or two values of one field inside one order, is wrong). Its tickets add up to it, and its payment entry is its total |
 
 Security:
 
