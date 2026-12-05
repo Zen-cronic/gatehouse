@@ -1,0 +1,193 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites errors="0" failures="4" skipped="0" tests="51" time="628.579490">
+  <testsuite name="schemathesis" hostname="Kaungs-MacBook-Pro.local" errors="0" failures="4" skipped="0" tests="51" time="628.579490">
+    <testcase name="POST /api/auth/login" time="28.158393" />
+    <testcase name="POST /api/auth/register" time="6.913823" />
+    <testcase name="POST /api/orgs" time="3.597159" />
+    <testcase name="GET /api/events" time="2.673529" />
+    <testcase name="GET /api/health" time="0.073896" />
+    <testcase name="GET /api/me" time="1.526876" />
+    <testcase name="GET /api/me/orders" time="2.263129" />
+    <testcase name="GET /api/me/tickets" time="2.455606" />
+    <testcase name="GET /api/orgs" time="1.749546" />
+    <testcase name="GET /api/orgs/{orgId}" time="1.127151" />
+    <testcase name="POST /api/orgs/{orgId}/webhooks" time="8.713493" />
+    <testcase name="GET /api/orgs/{orgId}/events" time="4.708225" />
+    <testcase name="GET /api/orgs/{orgId}/ledger" time="3.811251" />
+    <testcase name="GET /api/orgs/{orgId}/members" time="4.394065" />
+    <testcase name="GET /api/orgs/{orgId}/orders" time="3.666563" />
+    <testcase name="POST /api/orgs/{orgId}/members" time="6.595499" />
+    <testcase name="GET /api/orgs/{orgId}/webhooks" time="2.294257" />
+    <testcase name="GET /api/orgs/{orgId}/teams" time="4.242781" />
+    <testcase name="DELETE /api/orgs/{orgId}/webhooks/{webhookId}" time="5.205355" />
+    <testcase name="PATCH /api/orgs/{orgId}/members/{userId}" time="6.299018" />
+    <testcase name="GET /api/orgs/{orgId}/webhooks/{webhookId}/deliveries" time="3.914344" />
+    <testcase name="DELETE /api/orgs/{orgId}/members/{userId}" time="7.586280" />
+    <testcase name="POST /api/events/{eventId}/ticket-types/{ttId}/waitlist" time="19.164333" />
+    <testcase name="POST /api/orders/{orderId}/cancel" time="18.268129" />
+    <testcase name="POST /api/events/{eventId}/orders" time="22.459020" />
+    <testcase name="POST /api/orgs/{orgId}/events/{eventId}/attendees/import" time="27.303500" />
+    <testcase name="POST /api/orgs/{orgId}/events/{eventId}/cancel" time="24.466259" />
+    <testcase name="POST /api/orgs/{orgId}/events/{eventId}/check-in" time="28.091717" />
+    <testcase name="POST /api/orgs/{orgId}/events/{eventId}/publish" time="8.168863" />
+    <testcase name="POST /api/orgs/{orgId}/events/{eventId}/ticket-types" time="7.838896" />
+    <testcase name="POST /api/orgs/{orgId}/orders/{orderId}/refunds" time="23.473388" />
+    <testcase name="POST /api/orgs/{orgId}/teams" time="6.030419" />
+    <testcase name="POST /api/orgs/{orgId}/teams/{teamId}/members" time="10.560423">
+      <failure type="failure" message="ST108">1. Test Case ID: fcoRMi
+
+- ST108 Response violates schema
+
+    Additional properties are not allowed ('created_at' was unexpected)
+
+    Validated against the response schema for status code 201.
+
+    Schema at /components/schemas/TeamUser:
+
+        {
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+                "id",
+                "email",
+                "name"
+            ],
+            "properties": {
+                "id": {
+                    "$ref": "#/components/schemas/Id"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        }
+
+    Value:
+
+        {
+            "id": "775b6297-daad-465b-b5f9-837db556a841",
+            "email": "generated-address-redacted",
+            "name": "Amara Okafor",
+            "created_at": "2026-12-05T19:06:25Z"
+        }
+
+[201] Created:
+
+    `{"team_id":"526a18f3-a89e-4927-b40e-7a6159659fa9","user":{"id":"775b6297-daad-465b-b5f9-837db556a841","email":"generated-address-redacted","name":"Amara Okafor","created_at":"2026-12-05T19:06:25Z"},"role":"member"}`
+
+Identity: tenantA (reproduce with --auth-wfc-user tenantA)
+
+Reproduce with:
+
+    curl -X POST -H 'Authorization: [Filtered]' -H 'Content-Type: application/json' -d '{"role": "member", "user_id": "775b6297-daad-465b-b5f9-837db556a841"}' http://localhost:8187/api/orgs/149f8b8f-8f4f-4a88-8d3a-ce44f978a1ea/teams/526a18f3-a89e-4927-b40e-7a6159659fa9/members</failure>
+    </testcase>
+    <testcase name="PUT /api/orgs/{orgId}/events/{eventId}/cover" time="23.046784" />
+    <testcase name="GET /api/events/{eventId}" time="4.151654" />
+    <testcase name="GET /api/events/{eventId}/cover" time="20.262544" />
+    <testcase name="GET /api/events/{eventId}/ticket-types/{ttId}/waitlist/me" time="19.501304" />
+    <testcase name="GET /api/orgs/{orgId}/events/{eventId}" time="5.402993" />
+    <testcase name="GET /api/orgs/{orgId}/events/{eventId}/attendees" time="5.691317" />
+    <testcase name="GET /api/orgs/{orgId}/events/{eventId}/attendees.csv" time="5.372232" />
+    <testcase name="GET /api/orgs/{orgId}/teams/{teamId}/members" time="6.963752">
+      <failure type="failure" message="ST108">1. Test Case ID: ykJo99
+
+- ST108 Response violates schema
+
+    Additional properties are not allowed ('created_at' was unexpected)
+
+    Validated against the response schema for status code 200.
+
+    Schema at /components/schemas/TeamUser:
+
+        {
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+                "id",
+                "email",
+                "name"
+            ],
+            "properties": {
+                "id": {
+                    "$ref": "#/components/schemas/Id"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        }
+
+    Value:
+
+        {
+            "id": "775b6297-daad-465b-b5f9-837db556a841",
+            "email": "generated-address-redacted",
+            "name": "Amara Okafor",
+            "created_at": "2026-12-05T19:06:25Z"
+        }
+
+[200] OK:
+
+    `{"items":[{"user":{"id":"775b6297-daad-465b-b5f9-837db556a841","email":"generated-address-redacted","name":"Amara Okafor","created_at":"2026-12-05T19:06:25Z"},"role":"member"}],"next_cursor":null}`
+
+Identity: tenantA (reproduce with --auth-wfc-user tenantA)
+
+Reproduce with:
+
+    curl -X GET -H 'Authorization: [Filtered]' http://localhost:8187/api/orgs/149f8b8f-8f4f-4a88-8d3a-ce44f978a1ea/teams/842ac9ba-6edf-4f23-bda3-6a4fa5f90e75/members</failure>
+    </testcase>
+    <testcase name="GET /api/orders/{orderId}" time="18.326890" />
+    <testcase name="PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId}" time="8.709337" />
+    <testcase name="PATCH /api/orgs/{orgId}/teams/{teamId}" time="9.688669" />
+    <testcase name="DELETE /api/events/{eventId}/ticket-types/{ttId}/waitlist" time="13.452944" />
+    <testcase name="DELETE /api/orgs/{orgId}/teams/{teamId}" time="6.632066" />
+    <testcase name="DELETE /api/orgs/{orgId}/teams/{teamId}/members/{userId}" time="5.151488" />
+    <testcase name="POST /api/orders/{orderId}/pay" time="19.272009" />
+    <testcase name="PATCH /api/orgs/{orgId}/events/{eventId}" time="10.102130">
+      <failure type="failure" message="ST103">1. Test Case ID: VtGwD9
+
+- ST103 Undocumented status code
+
+    Received: 403
+    Documented: 200, 400, 401, 404, 409, 413
+
+[403] Forbidden:
+
+    `{"error":{"code":"forbidden","message":"You are not allowed to do this"}}`
+
+Identity: tenantA (reproduce with --auth-wfc-user tenantA)
+
+Reproduce with:
+
+    curl -X PATCH -H 'Authorization: [Filtered]' -H 'Content-Type: application/json' -d '{"team_id": "5d7c2ac4-455a-4f9f-aadc-4693b90ff2ef"}' http://localhost:8187/api/orgs/68b8b58d-642b-46d7-85f5-a909d9a88ee8/events/4e11a1b8-df66-4af2-ac8e-4b33c81ed922</failure>
+    </testcase>
+    <testcase name="POST /api/orgs/{orgId}/events" time="7.110920" />
+    <testcase name="Stateful tests" time="131.945268">
+      <failure type="failure" message="ST302">1. Test Case ID: SReJVB
+
+- ST302 Created resource not found
+
+    The API returned `404 Not Found` for a resource that was just created.
+
+    Created with      : `POST /api/orgs/{orgId}/members`
+    Not available with: `DELETE /api/orgs/{orgId}/members/{userId}`
+
+[404] Not Found:
+
+    `{"error":{"code":"not_found","message":"Not found"}}`
+
+Identity: tenantB (reproduce with --auth-wfc-user tenantB)
+
+Reproduce with:
+
+    curl -X POST -H 'Authorization: [Filtered]' -H 'Content-Type: application/json' -d '{"email": "generated-address-redacted", "role": "staff"}' http://localhost:8187/api/orgs/536639a7-2ace-4651-9514-84f25343c278/members
+    curl -X DELETE -H 'Authorization: [Filtered]' http://localhost:8187/api/orgs/536639a7-2ace-4651-9514-84f25343c278/members/af16a84d-5453-4a56-8f53-a6d0166524f5</failure>
+    </testcase>
+  </testsuite>
+</testsuites>

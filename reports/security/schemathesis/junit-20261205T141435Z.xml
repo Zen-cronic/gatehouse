@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites errors="0" failures="2" skipped="0" tests="51" time="337.465806">
+  <testsuite name="schemathesis" hostname="Kaungs-MacBook-Pro.local" errors="0" failures="2" skipped="0" tests="51" time="337.465806">
+    <testcase name="POST /api/auth/login" time="10.035579" />
+    <testcase name="POST /api/auth/register" time="5.023100" />
+    <testcase name="POST /api/orgs" time="2.567838" />
+    <testcase name="GET /api/events" time="2.389488" />
+    <testcase name="GET /api/me" time="1.217315" />
+    <testcase name="GET /api/health" time="0.090729" />
+    <testcase name="GET /api/me/tickets" time="1.356126" />
+    <testcase name="GET /api/me/orders" time="1.622210" />
+    <testcase name="GET /api/orgs" time="1.405681" />
+    <testcase name="GET /api/orgs/{orgId}" time="0.714952" />
+    <testcase name="POST /api/orgs/{orgId}/webhooks" time="11.479079" />
+    <testcase name="GET /api/orgs/{orgId}/ledger" time="3.542101" />
+    <testcase name="GET /api/orgs/{orgId}/members" time="2.558516" />
+    <testcase name="GET /api/orgs/{orgId}/orders" time="2.250835" />
+    <testcase name="GET /api/orgs/{orgId}/teams" time="4.152789" />
+    <testcase name="GET /api/orgs/{orgId}/webhooks" time="3.032509" />
+    <testcase name="POST /api/orgs/{orgId}/members" time="5.044219" />
+    <testcase name="GET /api/orgs/{orgId}/events" time="4.175459" />
+    <testcase name="PATCH /api/orgs/{orgId}/members/{userId}" time="5.158032" />
+    <testcase name="DELETE /api/orgs/{orgId}/webhooks/{webhookId}" time="5.078282" />
+    <testcase name="GET /api/orgs/{orgId}/webhooks/{webhookId}/deliveries" time="3.308489" />
+    <testcase name="DELETE /api/orgs/{orgId}/members/{userId}" time="1.880141" />
+    <testcase name="POST /api/events/{eventId}/orders" time="9.595212" />
+    <testcase name="POST /api/orders/{orderId}/cancel" time="7.631277" />
+    <testcase name="POST /api/orgs/{orgId}/events/{eventId}/attendees/import" time="10.570987" />
+    <testcase name="POST /api/events/{eventId}/ticket-types/{ttId}/waitlist" time="8.064827" />
+    <testcase name="POST /api/orgs/{orgId}/events/{eventId}/check-in" time="10.955318" />
+    <testcase name="POST /api/orgs/{orgId}/events/{eventId}/publish" time="5.044082" />
+    <testcase name="POST /api/orgs/{orgId}/events/{eventId}/ticket-types" time="7.446335" />
+    <testcase name="POST /api/orgs/{orgId}/orders/{orderId}/refunds" time="10.534026" />
+    <testcase name="POST /api/orgs/{orgId}/teams" time="6.415467" />
+    <testcase name="POST /api/orgs/{orgId}/teams/{teamId}/members" time="6.486795" />
+    <testcase name="PUT /api/orgs/{orgId}/events/{eventId}/cover" time="10.066890" />
+    <testcase name="GET /api/events/{eventId}" time="3.461279" />
+    <testcase name="GET /api/events/{eventId}/cover" time="8.023853" />
+    <testcase name="GET /api/events/{eventId}/ticket-types/{ttId}/waitlist/me" time="7.589405" />
+    <testcase name="GET /api/orders/{orderId}" time="7.679348" />
+    <testcase name="GET /api/orgs/{orgId}/events/{eventId}" time="5.146501" />
+    <testcase name="GET /api/orgs/{orgId}/events/{eventId}/attendees" time="5.636433" />
+    <testcase name="GET /api/orgs/{orgId}/events/{eventId}/attendees.csv" time="5.597124" />
+    <testcase name="GET /api/orgs/{orgId}/teams/{teamId}/members" time="5.016741">
+      <failure type="failure" message="ST108">1. Test Case ID: Ws1jcv
+
+- ST108 Response violates schema
+
+    Additional properties are not allowed ('created_at' was unexpected)
+
+    Validated against the response schema for status code 200.
+
+    Schema at /components/schemas/TeamUser:
+
+        {
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+                "id",
+                "email",
+                "name"
+            ],
+            "properties": {
+                "id": {
+                    "$ref": "#/components/schemas/Id"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        }
+
+    Value:
+
+        {
+            "id": "997cbfa0-92c5-4b26-9999-0bb85d66c410",
+            "email": "generated-address-redacted",
+            "name": "Elio Moretti",
+            "created_at": "2026-12-05T19:06:26Z"
+        }
+
+[200] OK:
+
+    `{"items":[{"user":{"id":"997cbfa0-92c5-4b26-9999-0bb85d66c410","email":"generated-address-redacted","name":"Elio Moretti","created_at":"2026-12-05T19:06:26Z"},"role":"member"}],"next_cursor":null}`
+
+Identity: teamMember (reproduce with --auth-wfc-user teamMember)
+
+Reproduce with:
+
+    curl -X GET -H 'Authorization: [Filtered]' http://localhost:8187/api/orgs/a3135905-12ac-49b0-bc42-3e681ed78cc1/teams/db1d79c5-1869-40ef-9cd6-6675f15d1fa4/members</failure>
+    </testcase>
+    <testcase name="POST /api/orgs/{orgId}/events/{eventId}/cancel" time="9.287178" />
+    <testcase name="PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId}" time="6.799411" />
+    <testcase name="PATCH /api/orgs/{orgId}/teams/{teamId}" time="6.424517" />
+    <testcase name="DELETE /api/events/{eventId}/ticket-types/{ttId}/waitlist" time="5.581350" />
+    <testcase name="DELETE /api/orgs/{orgId}/teams/{teamId}" time="4.719186" />
+    <testcase name="DELETE /api/orgs/{orgId}/teams/{teamId}/members/{userId}" time="3.265744" />
+    <testcase name="POST /api/orgs/{orgId}/events" time="6.111256" />
+    <testcase name="PATCH /api/orgs/{orgId}/events/{eventId}" time="5.166252" />
+    <testcase name="POST /api/orders/{orderId}/pay" time="8.571418" />
+    <testcase name="Stateful tests" time="62.494127">
+      <failure type="failure" message="ST108">1. Test Case ID: fzhRKr
+
+- ST108 Response violates schema
+
+    Additional properties are not allowed ('created_at' was unexpected)
+
+    Validated against the response schema for status code 201.
+
+    Schema at /components/schemas/TeamUser:
+
+        {
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+                "id",
+                "email",
+                "name"
+            ],
+            "properties": {
+                "id": {
+                    "$ref": "#/components/schemas/Id"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        }
+
+    Value:
+
+        {
+            "id": "997cbfa0-92c5-4b26-9999-0bb85d66c410",
+            "email": "generated-address-redacted",
+            "name": "Elio Moretti",
+            "created_at": "2026-12-05T19:06:26Z"
+        }
+
+[201] Created:
+
+    `{"team_id":"e5ae19f9-66c3-486f-9515-86d13456e463","user":{"id":"997cbfa0-92c5-4b26-9999-0bb85d66c410","email":"generated-address-redacted","name":"Elio Moretti","created_at":"2026-12-05T19:06:26Z"},"role":"lead"}`
+
+Identity: teamMember (reproduce with --auth-wfc-user teamMember)
+
+Reproduce with:
+
+    curl -X GET -H 'Authorization: [Filtered]' http://localhost:8187/api/me
+    curl -X POST -H 'Authorization: [Filtered]' -H 'Content-Type: application/json' -d '{"role": "lead", "user_id": "997cbfa0-92c5-4b26-9999-0bb85d66c410"}' http://localhost:8187/api/orgs/a3135905-12ac-49b0-bc42-3e681ed78cc1/teams/e5ae19f9-66c3-486f-9515-86d13456e463/members</failure>
+    </testcase>
+  </testsuite>
+</testsuites>

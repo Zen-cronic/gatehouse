@@ -6,7 +6,11 @@
 # by hand; a read of the other team's event, order or attendee is a finding.
 #
 #   node security/setup-tenants.mjs      # creates the team peers once the team routes exist
-#   uvx schemathesis --config-file security/schemathesis-teams.toml run docs/openapi.yaml --url http://localhost:8187
+#   uvx schemathesis --config-file security/schemathesis-teams.toml run docs/openapi.yaml --url http://localhost:8187 --auth-wfc-user teamLead
+#   uvx schemathesis --config-file security/schemathesis-teams.toml run docs/openapi.yaml --url http://localhost:8187 --auth-wfc-user teamMember
+#
+# Without --auth-wfc-user the first entry of auth.json (tenantA, an owner)
+# generates the requests; the two runs above send them as each team peer.
 
 [auth.wfc]
 path = "security/.tokens/auth.json"
