@@ -37,7 +37,7 @@ A five-minute `curl` tour (register, org, event, order, pay, tickets) is in [`do
 | Addendum A: teams | `src/modules/teams/`, `src/shared/access.ts` | `tests/teams/`, `tests/team-access/` | Landed, tests pass |
 | Addendum B part 1: promo codes | `src/modules/promo/` | `tests/promo/` | Landed, tests pass |
 | Addendum B part 2: fees and tax | `src/modules/orders/pricing.ts`, `src/modules/refunds/amounts.ts` | `tests/pricing/` | Landed, tests pass |
-| Addendum B part 3: reserved seats | not on `main` yet | `tests/seats/` | On a branch, not yet on `main`; its tests fail until it lands |
+| Addendum B part 3: reserved seats | `src/modules/seats/` | `tests/seats/` | Landed, tests pass |
 | Addendum B part 4: ticket transfers | `src/modules/transfers/` | `tests/transfers/` | Landed, tests pass |
 
 The status is the landing gate's result (`harness/scripts/land.sh`): it runs every test file on its own against a rebuilt stack before a change reaches `main`. The count at the last landing is at the top of [`TIMELINE.md`](TIMELINE.md). `tests/regression/` holds one file per bug found in review.
@@ -101,7 +101,6 @@ The tests are black-box `node:test` files. The hold-expiry and webhook-delivery 
 
 ## Known limitations
 
-- Reserved seats (Addendum B part 3) are on a branch, not yet on `main`; their tests are on `main` and fail until the part lands. `TIMELINE.md`
 - Team create, move and delete miss the 500 ms p95 target under load: 548 to 761 ms at 50 clients, no 5xx; team reads meet it. `docs/decisions/teams.md` (T19), `reports/load/1501-7882441.md`
 - The attendee list of an 80,000-ticket event has a p95 of 981 ms at 50 clients. `reports/load/transfers-1428.md`
 - A request with no valid token and an oversized body has its body read to the end after the 401, with no byte limit. `reports/security/1526-7882441-round3.md` (N2)

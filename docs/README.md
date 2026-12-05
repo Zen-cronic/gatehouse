@@ -46,7 +46,7 @@ The Status column in each trace file records the state when the test was written
 | [`trace/team-access-events-door.md`](trace/team-access-events-door.md) | Addendum A: team rules on events and the door | `tests/team-access/` |
 | [`trace/team-access-money-webhooks.md`](trace/team-access-money-webhooks.md) | Addendum A: team rules on orders, refunds, ledger, webhooks | `tests/team-access/` |
 | [`trace/pricing-promo.md`](trace/pricing-promo.md) | Addendum B parts 1 and 2: promo codes and fees and tax (both on `main`) | `tests/promo/`, `tests/pricing/`, `tests/door/` |
-| [`trace/seats.md`](trace/seats.md) | Addendum B part 3: reserved seats (not on `main` yet) | `tests/seats/` |
+| [`trace/seats.md`](trace/seats.md) | Addendum B part 3: reserved seats (on `main`) | `tests/seats/` |
 | [`trace/transfers.md`](trace/transfers.md) | Addendum B part 4: ticket transfers (on `main`) | `tests/transfers/` |
 
 Regression tests (`tests/regression/`, one file per bug found in review) are not traced here; each file's first line says what it pins.
@@ -57,8 +57,9 @@ Load, stress, contract and security results live outside `docs/`, one file per r
 
 | Folder | What is in it |
 |---|---|
-| [`../reports/load/`](../reports/load/) | 30 load runs: `1216-e7e1b2f.md` to `1321-6efa193.md` (P1 to P10, C1 to C13), `1402-2ec47d9.md` to `1434-2ec47d9.md` (Addendum A: P11 to P14, C14 to C20, P1 to P8 again), `1443-40b1549.md` to `1525-4993a74.md` (lock fixes, the combined workload, lapsed holds), `promo-codes.md` and `transfers-1428.md` (Addendum B parts) |
-| [`../reports/security/`](../reports/security/) | 7 security passes (`1240-40b1549.md`: S1 to S4 and S11; `1300-a721e52.md`: pass 2; `1420-0a6c509.md`: teams, S13 to S18; `ft-fees-tax.md`: fees and tax, scripts `security/ft-*.mjs`; `transfers-1406.md`: transfers, scripts `security/transfers-*.mjs`; `promo-codes.md`: promo codes, scripts `security/promo-*.mjs`; `1526-7882441-round3.md`: round 3 over everything on `main`, scripts `security/combined-*.mjs`), with the raw scanner output beside them (`*.sarif`, `npm-audit.json`, the `schemathesis` folder) |
+| [`../reports/load/`](../reports/load/) | 38 load runs: `1216-e7e1b2f.md` to `1321-6efa193.md` (P1 to P10, C1 to C13), `1402-2ec47d9.md` to `1434-2ec47d9.md` (Addendum A: P11 to P14, C14 to C20, P1 to P8 again), `1443-40b1549.md` to `1539-4993a74.md` (lock fixes, the combined workload, lapsed holds, the order-commit change), `promo-codes.md`, `seats-1421.md` and `transfers-1428.md` (Addendum B parts) |
+| [`../reports/security/`](../reports/security/) | 8 security passes (`1240-40b1549.md`: S1 to S4 and S11; `1300-a721e52.md`: pass 2; `1420-0a6c509.md`: teams, S13 to S18; `ft-fees-tax.md`: fees and tax, scripts `security/ft-*.mjs`; `transfers-1406.md`: transfers, scripts `security/transfers-*.mjs`; `promo-codes.md`: promo codes, scripts `security/promo-*.mjs`; `1526-7882441-round3.md`: round 3 over everything on `main`, scripts `security/combined-*.mjs`; `seats-1410.md`: reserved seats), with the raw scanner output beside them (`*.sarif`, `npm-audit.json`, the `schemathesis` folder) |
+| [`../reports/e2e/`](../reports/e2e/) | End-to-end journeys across features (`tests/combined/`): `1517-4cf8482.md` |
 | [`../reports/conformance/`](../reports/conformance/) | 4 conformance rounds (`1410-b087d2a.md` to `1511-9aa95d2.md`): the running API checked sentence by sentence against the spec, by the scripts in `conformance/` (how to run them: the top of `conformance/lib.mjs`) |
 | [`../reports/contract/`](../reports/contract/) | Outside contract and concurrency runs, written by another model from the spec alone: `1420-1fdac72-fees-tax-codex.md` (fees and tax), its scripts in the `codex-fees-tax` folder beside it |
 
@@ -78,12 +79,12 @@ From the report files themselves, for the runs up to 14:34. Later runs (`reports
 
 ## Known limitations
 
-Every limit below is recorded in the decision row or report it points to. The front page keeps the six a reviewer most needs.
+Every limit below is recorded in the decision row or report it points to. The front page keeps the few a reviewer most needs.
 
-- Reserved seats (Addendum B part 3) are on a branch, not yet on `main`; their tests are on `main` and fail until the part lands. `TIMELINE.md`
 - Team create, move and delete miss the 500 ms p95 target with 50 clients in one org: 548 to 761 ms, no 5xx; team reads meet it. `decisions/teams.md` (T19), `../reports/load/1455-7882441.md`, `../reports/load/1501-7882441.md`
 - The line in which an org's tree writes wait has no length limit and no timeout; it is bounded by the open connections. `decisions/teams.md` (T21)
 - Order creation with all 50 clients on one ticket type is close to the target: p95 424 and 402 ms in two runs since order creation frees the stock lock at commit. `../DECISIONS.md` (E11)
+- 50 clients ordering and then paying or cancelling on one or two ticket types wait for each other under the stock lock: p95 959 ms for seats and 878 ms unseated, measured at 14:25, before the order-commit change (E11). `decisions/seats.md` (SE17), `TEST-PLAN.md` "Known limit: many buyers on one ticket type"
 - The attendee list of an 80,000-ticket event has a p95 of 981 ms at 50 clients. `../reports/load/transfers-1428.md`
 - A request with no valid token and an oversized body has its body read to the end after the 401, with no byte limit. `../reports/security/1526-7882441-round3.md` (N2)
 - Requests in flight while the database restarts answer 500; the API stays up and no paid order is lost. `decisions/foundation.md` (F50), `../reports/load/1304-c135190.md`
@@ -144,20 +145,21 @@ The static scanners (Semgrep CE, Gitleaks, Trivy 0.77.0 pinned by digest, `npm a
 
 ## Tests by folder
 
-Counted at commit `dadad10`. The current state of every test is the gate's result (`harness/scripts/land.sh`).
+Counted at commit `7d614bd`; the seats landing (`b441b33`) ran 231 of 231 test files green, before the `tests/combined/` journeys were added. The current state of every test is the gate's result (`harness/scripts/land.sh`).
 
 | Kind | What it checks | Path | Files | Results |
 |---|---|---|---|---|
 | Functional, by area | The spec, area by area: `door` 12, `events` 15, `identity` 7, `ledger` 5, `orders` 12, `platform` 4, `refunds` 7, `waitlist` 6, `webhooks` 10 | `tests/<area>/` | 78 | gate output |
-| Regression | One file per bug found in review, failing without its fix | `tests/regression/` | 81 | gate output |
+| Regression | One file per bug found in review, failing without its fix | `tests/regression/` | 89 | gate output |
+| Combined journeys | End-to-end journeys across the base spec and both addenda, written from the spec alone | `tests/combined/` | 12 | gate output; report in `../reports/e2e/1517-4cf8482.md` |
 | Teams | Addendum A: the team routes | `tests/teams/` | 8 | gate output |
 | Team access | Addendum A: team rules on events, door, money and webhooks | `tests/team-access/` | 23 | gate output |
-| Addendum B | On `main`: promo codes `promo` 8, fees and tax `pricing` 5, transfers `transfers` 11. Not on `main` yet: reserved seats `seats` 9. Written from the spec before the code; the gate shows which pass | `tests/promo/`, `tests/pricing/`, `tests/seats/`, `tests/transfers/` | 33 | gate output |
+| Addendum B | All four parts on `main`: promo codes `promo` 8, fees and tax `pricing` 5, reserved seats `seats` 9, transfers `transfers` 11. Written from the spec before the code | `tests/promo/`, `tests/pricing/`, `tests/seats/`, `tests/transfers/` | 33 | gate output |
 | Trace | Each spec sentence mapped to the test that checks it; index above | `docs/trace/` | 11 | |
 | Load and stress | P1 to P14 (performance), C1 to C20 (correctness under load) | `load/`, plan in `TEST-PLAN.md` | | `reports/load/` |
 | Security | S1 to S18: two-tenant matrix, fuzzing, attack scripts, static scans | `security/`, plan in `TEST-PLAN.md` | | `reports/security/` |
 
-Shared test helpers are in `tests/helpers/`. 223 test files in all.
+Shared test helpers are in `tests/helpers/`. 243 test files in all.
 
 ## Architecture by topic
 
@@ -176,6 +178,7 @@ Nine diagrams beyond the one in [`README.md`](../README.md) (start-up, the API p
 | Fees and tax: amounts fixed per ticket at order time | [Fees and tax](ARCHITECTURE.md#fees-and-tax) | `src/modules/orders/pricing.ts`, `src/modules/refunds/amounts.ts` |
 | Reading and passing on a ticket | [Transfers module](ARCHITECTURE.md#transfers-module) | `src/modules/transfers/` |
 | Promo codes | [Promo module](ARCHITECTURE.md#promo-module) | `src/modules/promo/` |
+| Reserved seats: seat maps and buying seats | [Seats module](ARCHITECTURE.md#seats-module) | `src/modules/seats/` |
 | Stock: counters, CHECK constraint, release to the waitlist | [Stock](ARCHITECTURE.md#stock-srcsharedstockts) | `src/shared/stock.ts` |
 | Money: integer cents, row locks in a fixed order, the append-only ledger | [Lock order](ARCHITECTURE.md#lock-order), [Paying a ticket back exactly once](ARCHITECTURE.md#paying-a-ticket-back-exactly-once) | `src/modules/orders/locks.ts`, `migrations/` |
 | Webhook outbox (events written in the action's transaction) | [Webhook outbox](ARCHITECTURE.md#webhook-outbox-srcsharedwebhook-eventsts) | `src/shared/webhook-events.ts` |
