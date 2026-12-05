@@ -893,7 +893,7 @@ setEventCancelHandler(async (tx: Tx, event: EventRow) => { ... });
 | `tickets.ts`, `ledger.ts` | `issueTickets`, `recordPayment` |
 | `read.ts` | `loadVisibleOrder` (scoped to the caller in SQL: the buyer, or a member who may see the event), `readOrderWithTickets` (one statement, one snapshot, the same check again) and the three list queries; the org list is filtered by `coveredEventsSql` from `src/shared/access.ts` |
 
-Other modules import these from `src/modules/orders` (the folder's `index.ts` re-exports everything below), so they exist once: refunds (`refund.ts`, `event-cancel.ts`, `waitlist.ts`), events (`index.ts`), door (`check-in.ts`, `import.ts`) and transfers (`index.ts`, `lockEvent`). The other imports between modules: refunds takes `setEventCancelHandler` from `src/modules/events`; orders (`checkout.ts`) calls `src/modules/promo/redeem.ts`, which in turn imports `holds.ts`, `locks.ts` and `pricing.ts` from orders directly.
+Other modules import these from `src/modules/orders` (the folder's `index.ts` re-exports everything below), so they exist once: refunds (`refund.ts`, `event-cancel.ts`, `waitlist.ts`), events (`index.ts`), door (`check-in.ts`, `import.ts`) and transfers (`index.ts`, `lockEvent`). The other imports between modules: refunds takes `setEventCancelHandler` from `src/modules/events`; orders and promo import each other. Checkout (`checkout.ts`) redeems a code through `src/modules/promo/redeem.ts`. Releasing a hold must release its redemption in the same transaction, so `redeem.ts` calls the hold release (`expireLockedOrder` in `holds.ts`) and reads the order lines (`readOrderLines` in `locks.ts`), with the discount type from `pricing.ts`.
 
 ### One place each
 

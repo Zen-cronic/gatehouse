@@ -36,8 +36,11 @@ const ALLOW = new Set([
   'migrations/NNNN_lower_case_name.sql',
   // A file the API serves, not a file in the repo
   'attendees.csv',
+  // A folder that was moved out of the repository (named in the review log as history)
+  'HARNESS.md:web/',
 ]);
-const ALLOW_PREFIX = ['/', 'http:', 'https:', 'mailto:', 'node:', '~', '$', '.env'];
+// build/<name> is a builder's branch, not a folder
+const ALLOW_PREFIX = ['/', 'http:', 'https:', 'mailto:', 'node:', '~', '$', '.env', 'build/'];
 
 const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
 process.chdir(root);

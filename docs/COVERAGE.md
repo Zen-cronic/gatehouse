@@ -18,12 +18,12 @@ The category, points and "how it's measured" columns are quoted from the table "
 | Category | Points | How it's measured (spec) | Harness stages that answer it | Where the evidence is | Parts with evidence | GAP cells |
 |---|---|---|---|---|---|---|
 | Hidden test suite | 40 | Percentage of functional tests passed, including the addenda | `.claude/skills/spec-to-tests/SKILL.md`, `.claude/agents/test-writer.md`, `.claude/agents/acceptance-judge.md`, `harness/scripts/land.sh`, `harness/workflows/timed-spec-build.md`; the conformance loop is not installed | `docs/trace/`, `tests/`, `DECISIONS.md`, `docs/decisions/`, `.git/gate/landings.tsv`, `tests/regression/`, rows 13:15 (`HARNESS.md`) and 14:16 (`TIMELINE.md`) | 36 of 36 rows | 51 |
-| Security | 25 | Starts at 25. Each distinct vulnerability found by automated attacks and agent-driven review deducts points by severity: critical 8, high 4, medium 2, low 1. The score can't go below 0. | `.claude/skills/security-pass/SKILL.md`, `.claude/agents/reviewer.md`, `harness/scripts/review.sh`, `harness/workflows/review-after-change.md`, `harness/scripts/check-clean.sh`, `harness/scripts/compose-check.sh`, `.claude/skills/log-scrub/SKILL.md` | `reports/security/`, `security/`, `.git/gate/reviews/`, review log in `HARNESS.md` | 34 of 35 rows | 24 |
+| Security | 25 | Starts at 25. Each distinct vulnerability found by automated attacks and agent-driven review deducts points by severity: critical 8, high 4, medium 2, low 1. The score can't go below 0. | `.claude/skills/security-pass/SKILL.md`, `.claude/agents/reviewer.md`, `harness/scripts/review.sh`, `harness/workflows/review-after-change.md`, `harness/scripts/check-clean.sh`, `harness/scripts/compose-check.sh`, `.claude/skills/log-scrub/SKILL.md` | `reports/security/`, `security/`, `.git/gate/reviews/`, review log in `HARNESS.md` | 34 of 35 rows | 23 |
 | Correctness under load | 15 | Concurrency tests: overselling, double payment, double check-in, ledger balance | `.claude/skills/load-pass/SKILL.md`, `docs/TEST-PLAN.md`, `load/run.sh`, `load/scenarios/` | `reports/load/`, `reports/contract/` | 27 of 29 rows | 32 |
 | Architecture and documentation | 10 | "[...] review structure, readability, your own tests, README, HARNESS.md and DECISIONS.md" (the first word, the people who score, is left out of this file) | `.claude/skills/docs-pass/SKILL.md`, `harness/scripts/check-doc-links.mjs` | `README.md`, `HARNESS.md`, `DECISIONS.md`, `docs/ARCHITECTURE.md`, `docs/openapi.yaml`, `docs/WALKTHROUGH.md`, `docs/OBSERVABILITY.md` | 23 of 23 rows (some rows group parts) | 23 |
 | Speed | 10 | Earlier final commits score higher. Only awarded if you pass at least 80% of the hidden tests. | `harness/workflows/timed-spec-build.md` | `TIMELINE.md` | — | 0 |
 
-The parts (rows) are the sections of `SPEC.md`: 21 for the base spec (its API sections, the runtime contract and the non-functional requirements), 2 for Addendum A, 4 for Addendum B, and 9 changes made across modules today from `TIMELINE.md` and `git log`. Counts in the last two columns cover the per-part tables of each section, whose rows differ where a stage does not apply; a row counts as "with evidence" when at least one of its cells holds evidence. In all, the per-part tables hold 426 cells with evidence and 130 GAP cells.
+The parts (rows) are the sections of `SPEC.md`: 21 for the base spec (its API sections, the runtime contract and the non-functional requirements), 2 for Addendum A, 4 for Addendum B, and 9 changes made across modules today from `TIMELINE.md` and `git log`. Counts in the last two columns cover the per-part tables of each section, whose rows differ where a stage does not apply; a row counts as "with evidence" when at least one of its cells holds evidence. In all, the per-part tables hold 427 cells with evidence and 129 GAP cells.
 
 ## 1. Hidden test suite (40 points)
 
@@ -124,7 +124,7 @@ Columns: the second review by the Claude `reviewer` agent, which `HARNESS.md` ("
 | Team rules on every existing route | `TIMELINE.md` Status (no record file) | `.git/gate/reviews/f1f4359-4c7a0fc.md`, `.git/gate/reviews/0a73ea3-c11b037.md`, `.git/gate/reviews/b46d695-e616f4f.md`, `.git/gate/reviews/4676cbc-12ccb07.md`, `.git/gate/reviews/c825e19-2d8f530.md` | `reports/security/1420-0a6c509.md` `S13`, `S18` (1,732 checks with the base matrix) |
 | Fees and tax | GAP | `.git/gate/reviews/3a28711-1fdac72.md`, `.git/gate/reviews/042186f-2d1aa28.md` | `reports/security/ft-fees-tax.md` `FT-S1` to `FT-S5` (331 checks) |
 | Ticket transfers | GAP | `.git/gate/reviews/1b68b2e-042186f.md`, `.git/gate/reviews/1b4f7b1-e903cd7.md` | `reports/security/transfers-1406.md` (6 scenarios, plan ids `TS1` to `TS6` not used) |
-| Promo codes | GAP | GAP (`.git/gate/reviews/0b83aa1-4135b0b.md` is empty) | `reports/security/promo-codes.md` (plan ids `S19` to `S24` not used) |
+| Promo codes | GAP | `.git/gate/reviews/0b83aa1-4135b0b.md` (1 P0, 2 P1, 6 lower), ruled in `HARNESS.md` review log rows 14:59 and 15:00; the P0 and both P1 open, fix in progress | `reports/security/promo-codes.md` (plan ids `S19` to `S24` not used) |
 | Reserved seats (on branch) | GAP | GAP (not landed) | `build/b-seats:reports/security/seats-1410.md` (220 checks) |
 | Access seam | `TIMELINE.md` Status (no record file) | GAP (`1bb39f6` is in no review range) | `reports/security/1420-0a6c509.md` `S13` |
 | Per-event queue, cancel starvation | GAP | `.git/gate/reviews/4676cbc-12ccb07.md` | — |
@@ -134,7 +134,7 @@ Columns: the second review by the Claude `reviewer` agent, which `HARNESS.md` ("
 | Oversized upload | GAP | `.git/gate/reviews/eadac6f-9e646ff.md` | GAP (`S7` last ran at `a721e52`, before `9e646ff`) |
 | Refund answer order (D31) | GAP | `.git/gate/reviews/d1d8e52-2bc8281.md` | — |
 | Holder name after transfer | — | `.git/gate/reviews/1b4f7b1-e903cd7.md` | GAP (`reports/security/transfers-1406.md` found it as T2; no run after `e903cd7`) |
-| Observability notes | — | GAP (`.git/gate/reviews/0b83aa1-4135b0b.md` is empty) | `reports/security/1300-a721e52.md` `S9` |
+| Observability notes | — | GAP (`1b4f7b1` and `0b83aa1` are in no review range) | `reports/security/1300-a721e52.md` `S9` |
 
 ### Repository-wide checks
 
@@ -144,7 +144,7 @@ Columns: the second review by the Claude `reviewer` agent, which `HARNESS.md` ("
 | Static scanners (Semgrep, Trivy, `npm audit`) | `reports/security/1240-40b1549.md`, `reports/security/1300-a721e52.md` | Last run at `a721e52`; GAP for Addenda A and B |
 | Fresh-clone start (`harness/scripts/compose-check.sh --no-env`) | GAP | `docs/TEST-PLAN.md` puts it at the freeze; no run is recorded in any file |
 | Planted-secret log search | `reports/security/1300-a721e52.md` `S9` | Base routes only; the Addendum B passes searched responses, not logs |
-| Review log | `HARNESS.md` "Review log" | Stops at 13:35; 14 Codex reviews from 13:36 to 14:54 in `.git/gate/reviews/log.tsv` have no ruling there |
+| Review log | `HARNESS.md` "Review log" (`2fa4f12`, `10dc0f2`) | Rows up to 15:15, with a ruling or status on every Codex review to 15:06; the 15:15 triage row counts 16 open (1 P0, 15 P1), each given an owner: in progress, not closed |
 
 ### Findings and the spec's severity weights
 
@@ -158,7 +158,7 @@ The weights are the spec's: critical 8, high 4, medium 2, low 1. P0 to P2 are th
 | `reports/security/transfers-1406.md` T3, odd `to_email` forms | low | 1 | Fixed, recorded in `docs/decisions/transfers.md` |
 | `reports/security/1420-0a6c509.md` N1, `user.created_at` on team members | note | not estimable | Decision changed, `6659764` |
 | `reports/security/1300-a721e52.md` "Trivy on postgres", vulnerabilities in `postgres:17-alpine` | not rated ("Not ours") | not estimable | Open; listed in `README.md` "Known limitations" |
-| P0 findings in `.git/gate/reviews/f1f4359-4c7a0fc.md`, `.git/gate/reviews/0a73ea3-c11b037.md`, `.git/gate/reviews/b46d695-e616f4f.md`, `.git/gate/reviews/c825e19-2d8f530.md`, `.git/gate/reviews/1b68b2e-042186f.md` | P0 (Codex) | not estimable | No ruling under these ranges in `HARNESS.md` or `docs/decisions/`; status cannot be read from files |
+| P0 findings in `.git/gate/reviews/f1f4359-4c7a0fc.md`, `.git/gate/reviews/0a73ea3-c11b037.md`, `.git/gate/reviews/b46d695-e616f4f.md`, `.git/gate/reviews/c825e19-2d8f530.md`, `.git/gate/reviews/1b68b2e-042186f.md` | P0 (Codex) | not estimable | Ruled in `HARNESS.md` review log: 13:40 both fixed; 13:45 and 14:03 ruled by `E10`; 14:31 fixed in code with no test that pins the race; 13:57 open, the same cause as the 15:00 P0, fix in progress on `build/seam` |
 
 ## 3. Correctness under load (15 points)
 
@@ -217,7 +217,7 @@ The spec names structure, readability, the repository's own tests, `README.md`, 
 | Item named by the spec | Required (spec "Submission") | Evidence | Gap |
 |---|---|---|---|
 | `README.md` | covers the architecture, how to run your tests, and known limitations | `README.md` "Architecture", "Run the tests", "Known limitations" | Two stale lines in "Known limitations": promo codes said not on `main`; `holder_name` said to stay the buyer's |
-| `HARNESS.md` | describes your agent setup and where your harness files live in the repo. Include those files | `HARNESS.md` "Where the harness lives", "Agents and models"; `harness/`, `.claude/` | "Steering summary" and "Checkpoint history" still say "To be written" / "To be filled"; review log stops at 13:35 |
+| `HARNESS.md` | describes your agent setup and where your harness files live in the repo. Include those files | `HARNESS.md` "Where the harness lives", "Agents and models"; `harness/`, `.claude/` | "Steering summary" and "Checkpoint history" still say "To be written" / "To be filled" |
 | `DECISIONS.md` | lists the judgment calls you made where the spec was silent | `DECISIONS.md` sections A to D, 88 ids | Reserved seats calls are on the branch only |
 | Your own tests | (scored by the spec, no form given) | `tests/` 217 test files, `docs/trace/` 11 files, `README.md` "Where the tests are" | — |
 | Structure | (scored by the spec, no form given) | `docs/ARCHITECTURE.md` "Layout", `README.md` "Repository map" | — |
@@ -260,9 +260,9 @@ Order: security gaps first, because the spec gives a weight per finding (up to 8
 
 | # | Part | Category | Stage | What is missing | Smallest work that closes it | Most points at risk |
 |---|---|---|---|---|---|---|
-| 1 | Team rules on every existing route | Security | Codex review rulings | Four P0 findings (13:40, 13:45, 13:57, 14:03 ranges) with no ruling or fix recorded | Lead rules on each per `harness/workflows/review-after-change.md`; verifier reproduces; `HARNESS.md` review log row | 8 per critical vulnerability |
-| 2 | Ticket transfers | Security | Codex review ruling | P0 in `.git/gate/reviews/1b68b2e-042186f.md` (a removed buyer and a live code) has no recorded ruling | Same as 1; regression test under `tests/regression/` if confirmed | 8 per critical vulnerability |
-| 3 | Promo codes | Security | Codex review, Claude second review | `.git/gate/reviews/0b83aa1-4135b0b.md` is empty; no `reviewer` run on money code | `harness/scripts/review.sh 0b83aa1 4135b0b`; agent `reviewer` | 8 per critical vulnerability |
+| 1 | Team rules on every existing route | Security | Codex review rulings | Of four P0 findings, three are ruled or fixed (`HARNESS.md` review log rows 13:40, 13:45, 14:03); the 13:57 one is open, the same cause as the 15:00 P0, fix in progress on `build/seam` | Land the fix with `security/combined-h-rights-during-change.mjs` as its check; record it in the 13:57 and 15:00 rows | 8 per critical vulnerability |
+| 2 | Ticket transfers | Security | Regression test | P0 in `.git/gate/reviews/1b68b2e-042186f.md` (a removed buyer and a live code) is fixed in code (`HARNESS.md` review log row 14:31), but no test pins the race | Regression test under `tests/regression/` | 8 per critical vulnerability |
+| 3 | Promo codes | Security | Codex review, Claude second review | The Codex report in `.git/gate/reviews/0b83aa1-4135b0b.md` is ruled in `HARNESS.md` review log rows 14:59 and 15:00, but its P0 and both P1 are open (fix in progress); no `reviewer` run on money code | Land the fixes; agent `reviewer` on `0b83aa1..4135b0b` | 8 per critical vulnerability |
 | 4 | Fees and tax | Security | Claude second review | Money code reviewed by Codex only | Agent `reviewer` on `ae126c2..1fdac72` | 8 per critical vulnerability |
 | 5 | Access seam, team routes | Security | Codex review | `1bb39f6` and `19c86d6` were committed to `main` directly and are in no review range; the Claude review is a `TIMELINE.md` line with no record | `harness/scripts/review.sh` on both commits; record the agent `reviewer` result in `HARNESS.md` | 8 per critical vulnerability |
 | 6 | Login limit | Security | Security pass, Claude review | `S5` not rerun after `0ba2314` | Skill `security-pass`, `security/s5-auth.mjs` | 8 per critical vulnerability |
@@ -274,7 +274,7 @@ Order: security gaps first, because the spec gives a weight per finding (up to 8
 | 12 | Webhooks | Security | Claude second review | Outbound requests reviewed by Codex only; DNS rebinding not run | Agent `reviewer`; skill `security-pass` with a controlled resolver | 8 per critical vulnerability |
 | 13 | Whole repository | Security | Static scanners and secret scan | Gitleaks, Semgrep, Trivy last ran at `a721e52` or earlier | Skill `security-pass` (`S11`); `harness/scripts/check-clean.sh --history` | 8 per critical vulnerability |
 | 14 | Holder name after transfer | Security | Security pass | T2 not rerun after `e903cd7` | `security/transfers-access.mjs` via skill `security-pass` | 1 (the finding was low) |
-| 15 | Database connection loss, observability notes | Security | Codex review | `bd8ab8c` in no range; `0b83aa1` review empty | `harness/scripts/review.sh` | 8 per critical vulnerability |
+| 15 | Database connection loss, observability notes | Security | Codex review | `bd8ab8c`, `1b4f7b1` and `0b83aa1` in no review range | `harness/scripts/review.sh` | 8 per critical vulnerability |
 | 16 | `postgres:17-alpine` image | Security | Finding | Open, not rated | Skill `security-pass` rates it or records it as accepted | not estimable |
 | 17 | Reserved seats (on branch) | Hidden tests, Speed | Gate | Code not on `main`, so its 9 test files there have no code to run against | `harness/scripts/land.sh` from branch build/b-seats | not estimable (category 40; speed 10 if under 80 percent) |
 | 18 | All 36 parts | Hidden tests | Conformance loop | No round recorded in any file; `TIMELINE.md` names the loop only | Install upstream workflows/spec-conformance-loop.md and record each round | not estimable (category 40) |
@@ -292,7 +292,7 @@ Order: security gaps first, because the spec gives a weight per finding (up to 8
 | 30 | Every part but fees and tax | Load | Second tool | Only fees and tax has a contract and concurrency run by another tool | Codex contract run per part into `reports/contract/` | not estimable (category 15) |
 | 31 | Orders (one ticket type), promo latency | Load | Known limit | Over 500 ms at 50 clients on one ticket type; recorded in `TIMELINE.md` and `reports/load/promo-codes.md`, not in `README.md` | Skill `docs-pass` | not estimable (category 15) |
 | 32 | `README.md` | Docs | Known limitations | Stale lines on promo codes and `holder_name`; no line for the 80,000-ticket attendee list | Skill `docs-pass` | not estimable (category 10) |
-| 33 | `HARNESS.md` | Docs | Steering summary, checkpoint history, review log | Two sections unwritten; review log stops at 13:35 | Skill `docs-pass` | not estimable (category 10) |
+| 33 | `HARNESS.md` | Docs | Steering summary, checkpoint history, review log | Two sections unwritten | Skill `docs-pass` | not estimable (category 10) |
 | 34 | Ticket transfers | Docs | OpenAPI | Both transfer routes missing from `docs/openapi.yaml` | Skill `docs-pass` | not estimable (category 10) |
 | 35 | Fees, transfers, promo, seats, check-in | Docs | Diagrams | No diagram in `docs/ARCHITECTURE.md` | Skill `docs-pass` | not estimable (category 10) |
 | 36 | Promo codes | Docs | README | Not in the "Architecture" table; said not on `main` | Skill `docs-pass` | not estimable (category 10) |
