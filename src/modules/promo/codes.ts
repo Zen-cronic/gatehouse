@@ -33,16 +33,18 @@ export const PROMO_CODE_PATTERN = /^[A-Za-z0-9-]{4,32}$/;
  * A code's `redemptions`: its live redemption rows. A redemption whose
  * pending order has passed its hold is not counted, because that order is
  * expired for every request from that moment (D29), whether or not the
- * sweeper has reached it yet. `c` is the alias of the promo_codes row.
+ * sweeper has reached it yet. Those are few, and they are found from the
+ * small index on pending orders by hold end, so the count does not read an
+ * order row for every redemption. `c` is the alias of the promo_codes row.
  */
 export const LIVE_REDEMPTIONS_SQL = `(
-  SELECT count(*)::int
-    FROM promo_redemptions r
-    JOIN orders o ON o.id = r.order_id
-   WHERE r.promo_code_id = c.id
-     AND r.released_at IS NULL
-     AND NOT (o.status = 'pending' AND o.expires_at <= statement_timestamp())
-)`;
+  (SELECT count(*) FROM promo_redemptions r WHERE r.promo_code_id = c.id AND r.released_at IS NULL)
+  - (SELECT count(*)
+       FROM orders o
+       JOIN promo_redemptions r ON r.order_id = o.id
+      WHERE o.status = 'pending' AND o.expires_at <= statement_timestamp()
+        AND r.promo_code_id = c.id AND r.released_at IS NULL)
+)::int`;
 
 export const PROMO_COLUMNS = `c.id, c.seq, c.event_id, c.code, c.discount_type, c.discount_value, c.max_redemptions,
   c.ticket_type_ids, c.starts_at, c.ends_at, c.active, c.created_at`;

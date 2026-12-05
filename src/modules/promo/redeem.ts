@@ -45,16 +45,22 @@ export function normalisePromoCode(raw: string): string {
   return PROMO_CODE_PATTERN.test(raw) ? raw.toUpperCase() : raw;
 }
 
+/** A code whose row this transaction has locked. */
+export interface LockedPromoCode extends PromoCodeRow {
+  /** The database clock when the lock was asked for, which is after the ticket type locks were taken. */
+  now: Date;
+}
+
 /**
  * Finds the event's code and locks its row until the transaction ends.
  * Returns null when the event has no such code; a string that cannot be a
  * code names none. Call it after the ticket type locks and before any
  * order row is locked.
  */
-export async function lockPromoCode(tx: Tx, eventId: string, raw: string): Promise<PromoCodeRow | null> {
+export async function lockPromoCode(tx: Tx, eventId: string, raw: string): Promise<LockedPromoCode | null> {
   if (!PROMO_CODE_PATTERN.test(raw)) return null;
-  return tx.maybeOne<PromoCodeRow>(
-    `SELECT ${PROMO_COLUMNS}
+  return tx.maybeOne<LockedPromoCode>(
+    `SELECT ${PROMO_COLUMNS}, statement_timestamp() AS now
        FROM promo_codes c
       WHERE c.event_id = $1 AND c.code = $2
         FOR UPDATE`,
@@ -66,11 +72,10 @@ export async function lockPromoCode(tx: Tx, eventId: string, raw: string): Promi
  * The four cases of 400 `invalid_promo_code`: no such code for this event,
  * inactive, outside its window (from `starts_at`, inclusive, to `ends_at`,
  * exclusive, like a sales window), or covering no ticket type of the order.
- * `now` is the database clock read after the code's lock was taken.
  */
-export function usablePromoCode(code: PromoCodeRow | null, ticketTypeIds: readonly string[], now: Date): PromoCodeRow {
+export function usablePromoCode(code: LockedPromoCode | null, ticketTypeIds: readonly string[]): LockedPromoCode {
   if (!code || !code.active) throw invalidPromoCode();
-  const at = now.getTime();
+  const at = code.now.getTime();
   if (code.starts_at && at < code.starts_at.getTime()) throw invalidPromoCode();
   if (code.ends_at && at >= code.ends_at.getTime()) throw invalidPromoCode();
   const covered = code.ticket_type_ids;
@@ -103,35 +108,47 @@ export async function checkRedeemable(
   userId: string,
   lockedTicketTypeIds: readonly string[],
 ): Promise<void> {
-  const lapsed = await tx.rows<{ order_id: string }>(
-    `SELECT r.order_id
-       FROM promo_redemptions r
-       JOIN orders o ON o.id = r.order_id
-      WHERE r.promo_code_id = $1 AND r.released_at IS NULL
-        AND o.status = 'pending' AND o.expires_at <= statement_timestamp()
-      ORDER BY o.seq`,
-    [code.id],
-  );
   const held = new Set(lockedTicketTypeIds);
-  for (const { order_id } of lapsed) {
-    const lines = await readOrderLines(tx, order_id);
-    if (lines.some((line) => !held.has(line.ticket_type_id))) throw new PromoNeedsEveryLock();
-    await expireLockedOrder(tx, order_id, lines);
-  }
-
-  const used = await tx.maybeOne(
-    'SELECT 1 FROM promo_redemptions WHERE promo_code_id = $1 AND user_id = $2 AND released_at IS NULL',
-    [code.id, userId],
-  );
-  if (used) throw conflict('promo_code_already_used', 'You have already used this promo code');
-
-  if (code.max_redemptions !== null) {
-    const { live } = await tx.one<{ live: number }>(
-      'SELECT count(*)::int AS live FROM promo_redemptions WHERE promo_code_id = $1 AND released_at IS NULL',
-      [code.id],
+  const limited = code.max_redemptions !== null;
+  // One statement, run after the code's lock is held: the lapsed orders that
+  // still hold a redemption (found from the small index on pending orders by
+  // hold end), whether this user has a live redemption, and the live count.
+  const read = () =>
+    tx.one<{ lapsed: string[]; used: boolean; live: number }>(
+      `WITH lapsed AS MATERIALIZED (
+         SELECT id, seq
+           FROM orders
+          WHERE status = 'pending' AND expires_at <= statement_timestamp()
+       )
+       SELECT ARRAY(
+                SELECT l.id
+                  FROM lapsed l
+                  JOIN promo_redemptions r ON r.order_id = l.id
+                 WHERE r.promo_code_id = $1 AND r.released_at IS NULL
+                 ORDER BY l.seq
+              ) AS lapsed,
+              EXISTS (
+                SELECT 1 FROM promo_redemptions
+                 WHERE promo_code_id = $1 AND user_id = $2 AND released_at IS NULL
+              ) AS used,
+              CASE WHEN $3
+                   THEN (SELECT count(*)::int FROM promo_redemptions WHERE promo_code_id = $1 AND released_at IS NULL)
+                   ELSE 0 END AS live`,
+      [code.id, userId, limited],
     );
-    if (live >= code.max_redemptions) throw exhausted();
+  let state = await read();
+  // Nearly always nothing has lapsed. When something has, it is expired
+  // here and the three answers are read again.
+  for (let pass = 0; pass < 3 && state.lapsed.length > 0; pass += 1) {
+    for (const orderId of state.lapsed) {
+      const lines = await readOrderLines(tx, orderId);
+      if (lines.some((line) => !held.has(line.ticket_type_id))) throw new PromoNeedsEveryLock();
+      await expireLockedOrder(tx, orderId, lines);
+    }
+    state = await read();
   }
+  if (state.used) throw conflict('promo_code_already_used', 'You have already used this promo code');
+  if (code.max_redemptions !== null && state.live >= code.max_redemptions) throw exhausted();
 }
 
 function exhausted(): AppError {

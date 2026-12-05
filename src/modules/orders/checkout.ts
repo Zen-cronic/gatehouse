@@ -184,7 +184,7 @@ export async function createOrder(
         const promo =
           promoCode === undefined
             ? null
-            : usablePromoCode(await lockPromoCode(tx, eventId, promoCode), wanted, await clockAfterLocks(tx));
+            : usablePromoCode(await lockPromoCode(tx, eventId, promoCode), wanted);
         if (claim.kind === 'conflict') {
           throw conflict('idempotency_conflict', 'This Idempotency-Key was used for a different request');
         }
