@@ -44,15 +44,16 @@ export function register(app: FastifyInstance): void {
     path: '/api/events/:eventId/orders',
     load: async (ctx) => {
       // Orders are only for published events; a draft or a cancelled one is a
-      // 404 for everyone. The one exception is a buyer repeating a request
-      // that created an order here before: that replay is still answered.
+      // 404 for everyone. The one exception is a buyer who made an order
+      // here before: the request goes on, so that a repeat of the request
+      // that made it is still answered with the stored response. Anything
+      // else that buyer sends is a 404 from createOrder.
       const event = await db.maybeOne<{ id: string; status: string }>('SELECT id, status FROM events WHERE id = $1', [
         ctx.params.eventId,
       ]);
       if (!event) throw notFound();
       if (event.status !== 'published') {
-        const replayable = await hasStoredOrder(ctx.user.id, ctx.req.headers['idempotency-key'], event.id);
-        if (!replayable) throw notFound();
+        if (!(await hasStoredOrder(ctx.user.id, event.id))) throw notFound();
       }
       return { eventId: event.id };
     },

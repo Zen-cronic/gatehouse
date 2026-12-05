@@ -70,19 +70,19 @@ class NeedsEveryLock extends Error {
 }
 
 /**
- * True when the caller has a stored response for this key from an order on
- * this event. It lets a replay through for an event that has been cancelled
- * since (new orders there are a 404).
+ * True when the caller has a stored response from an order on this event.
+ * It lets a replay through for an event that has been cancelled since (new
+ * orders there are a 404).
  */
-export async function hasStoredOrder(userId: string, key: unknown, eventId: string): Promise<boolean> {
-  if (typeof key !== 'string') return false;
+export async function hasStoredOrder(userId: string, eventId: string): Promise<boolean> {
   const row = await db.maybeOne(
     `SELECT 1
        FROM idempotency_keys k
        JOIN orders o ON o.id = k.resource_id
-      WHERE k.user_id = $1 AND k.operation = 'order' AND k.key = $2
-        AND k.response_status IS NOT NULL AND o.event_id = $3`,
-    [userId, key, eventId],
+      WHERE k.user_id = $1 AND k.operation = 'order'
+        AND k.response_status IS NOT NULL AND o.event_id = $2
+      LIMIT 1`,
+    [userId, eventId],
   );
   return row !== null;
 }
