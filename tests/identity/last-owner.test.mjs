@@ -1,7 +1,7 @@
 // An org always keeps at least one owner (409 last_owner), also under concurrency.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { api, expectError } from '../helpers/api.mjs';
+import { api, brief, expectError } from '../helpers/api.mjs';
 import { registerUser, createOrg, addMember } from '../helpers/fixtures.mjs';
 import { listAll } from './_shared.mjs';
 
@@ -80,7 +80,7 @@ async function race(label, makeRequests) {
     const code = refused[0].body?.error?.code;
     assert.ok(
       (refused[0].status === 409 && code === 'last_owner') || (refused[0].status === 403 && code === 'forbidden') || (refused[0].status === 404 && code === 'not_found'),
-      `${label} round ${round}: loser got ${refused[0].status} ${refused[0].text}`,
+      `${label} round ${round}: loser got ${brief(refused[0])}`,
     );
     const survivor = ok[0] === results[0] ? a : b;
     const left = await owners(org.id, survivor.token);

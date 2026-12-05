@@ -1,7 +1,7 @@
 // Timestamps (D3), ids (D7) and secrets that must never appear in responses.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { api, uniq } from '../helpers/api.mjs';
+import { api, brief, uniq } from '../helpers/api.mjs';
 import { registerUser, createOrg, addMember } from '../helpers/fixtures.mjs';
 import { TIMESTAMP, UUID_V4 } from '../identity/_shared.mjs';
 
@@ -63,8 +63,8 @@ test('tokens: two logins give two different opaque tokens', async () => {
   assert.equal(one.status, 200);
   assert.equal(two.status, 200);
   assert.equal(typeof one.body.token, 'string');
-  assert.notEqual(one.body.token, two.body.token);
-  assert.notEqual(one.body.token, u.token);
+  assert.ok(one.body.token !== two.body.token, 'two logins gave the same token');
+  assert.ok(one.body.token !== u.token, 'login gave the register token');
 });
 
 test('secrets: no response carries the password or a hash', async () => {
@@ -80,11 +80,11 @@ test('secrets: no response carries the password or a hash', async () => {
   responses.push(await api('GET', `/api/orgs/${org.id}/members`, { token: owner.token }));
   responses.push(await api('PATCH', `/api/orgs/${org.id}/members/${staff.user.id}`, { token: owner.token, body: { role: 'owner' } }));
   for (const res of responses) {
-    assert.ok(res.status < 300, `setup call failed: ${res.status} ${res.text.slice(0, 200)}`);
+    assert.ok(res.status < 300, `setup call failed: ${brief(res)}`);
     for (const secret of [owner.password, staff.password]) {
       assert.ok(!res.text.includes(secret), 'a response contains a password');
     }
-    assert.ok(!/password|hash/i.test(res.text), `a response mentions password or hash: ${res.text.slice(0, 200)}`);
+    assert.ok(!/password|hash/i.test(res.text), `a response mentions password or hash: ${brief(res)}`);
     assert.ok(!/\$2[aby]\$|\$argon2|\$scrypt/.test(res.text), 'a response contains a password hash');
   }
 });
@@ -96,9 +96,9 @@ test('secrets: the member list does not carry any user token', async () => {
   await addMember(owner.token, org.id, staff.email, 'staff');
   const res = await api('GET', `/api/orgs/${org.id}/members`, { token: owner.token });
   assert.equal(res.status, 200);
-  assert.ok(!res.text.includes(owner.token));
-  assert.ok(!res.text.includes(staff.token));
-  assert.ok(!/token/i.test(res.text));
+  assert.ok(!res.text.includes(owner.token), 'the member list holds a token');
+  assert.ok(!res.text.includes(staff.token), 'the member list holds a token');
+  assert.ok(!/token/i.test(res.text), 'the member list mentions a token');
 });
 
 test('secrets: the register response user has no token or password field', async () => {

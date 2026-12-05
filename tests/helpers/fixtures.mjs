@@ -2,7 +2,7 @@
 // The contract is in HARNESS.md. Fixtures that create things throw when the
 // API does not answer with success, so a failure points at the setup step.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { api, uniq } from './api.mjs';
+import { api, brief, uniq } from './api.mjs';
 
 const FIRST = ['Amara', 'Tobias', 'Priya', 'Mateo', 'Ingrid', 'Kwame', 'Sofia', 'Rahim', 'Elena', 'Dmitri', 'Leila', 'Owen'];
 const LAST = ['Okafor', 'Lindqvist', 'Raman', 'Castellano', 'Halvorsen', 'Mensah', 'Duarte', 'Haddad', 'Novak', 'Petrov', 'Farouk', 'Brennan'];
@@ -12,7 +12,7 @@ function pick(list) {
 }
 
 function fail(step, res) {
-  throw new Error(`${step} failed: ${res.status} ${res.text ? res.text.slice(0, 300) : ''}`);
+  throw new Error(`${step} failed: ${brief(res)}`);
 }
 
 export async function registerUser(overrides = {}) {

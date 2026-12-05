@@ -31,7 +31,21 @@ export async function api(method, path, { token, body, headers, form } = {}) {
       parsed = null;
     }
   }
-  return { status: res.status, headers: res.headers, body: parsed, text };
+  return { status: res.status, headers: res.headers, body: parsed, text, method, path };
+}
+
+// What a failure message may say about a response: method, path, status, and the
+// error code and message. Never the rest of the body, which can hold a session
+// token, a ticket code or a webhook secret.
+export function brief(res) {
+  const where = res?.method && res?.path ? `${res.method} ${res.path.split('?')[0]} ` : '';
+  const err = res?.body?.error;
+  let out = `${where}status ${res?.status}`;
+  if (err && typeof err === 'object') {
+    if (typeof err.code === 'string') out += ` ${err.code}`;
+    if (typeof err.message === 'string') out += ` (${err.message.slice(0, 200)})`;
+  }
+  return out;
 }
 
 let counter = 0;
@@ -46,8 +60,8 @@ export function uniq(prefix = 'x') {
 
 // Asserts the status and the error code of a non-2xx response.
 export function expectError(res, status, code) {
-  const detail = `${res.status} ${res.text ? res.text.slice(0, 300) : ''}`;
-  assert.equal(res.status, status, `expected status ${status}, got ${detail}`);
+  const detail = brief(res);
+  assert.ok(res.status === status, `expected status ${status}, got ${detail}`);
   assert.ok(res.body && typeof res.body === 'object' && res.body.error, `expected an error body, got ${detail}`);
-  assert.equal(res.body.error.code, code, `expected code ${code}, got ${detail}`);
+  assert.ok(res.body.error.code === code, `expected code ${code}, got ${detail}`);
 }

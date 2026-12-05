@@ -1,6 +1,6 @@
 // Helpers used only by the identity and platform tests.
 import assert from 'node:assert/strict';
-import { api } from '../helpers/api.mjs';
+import { api, brief } from '../helpers/api.mjs';
 
 export const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 export const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -39,7 +39,7 @@ export async function listAll(path, token, limit = 100) {
     const sep = path.includes('?') ? '&' : '?';
     const url = `${path}${sep}limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
     const res = await api('GET', url, { token });
-    assert.equal(res.status, 200, `list ${url}: ${res.status} ${res.text.slice(0, 200)}`);
+    assert.ok(res.status === 200, `list failed: ${brief(res)}`);
     items.push(...res.body.items);
     if (res.body.next_cursor === null) return items;
     cursor = res.body.next_cursor;
