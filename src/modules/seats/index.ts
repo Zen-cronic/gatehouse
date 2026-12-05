@@ -14,6 +14,33 @@ interface SeatMapRow {
   seq: number;
   label: string;
   status: 'available' | 'held' | 'sold';
+  /** True for a seat held by an order whose hold has run out. Never sent. */
+  lapsed: boolean;
+}
+
+/**
+ * One page of a seat map, in one statement. The event must still be
+ * published. `lapsed` marks a seat held by an order whose hold has run out;
+ * such a seat reads `available`, unless someone is waiting for the ticket
+ * type, in which case it is about to be theirs and reads `held`.
+ */
+function readSeatPage(ticketTypeId: string, after: number, limit: number): Promise<SeatMapRow[]> {
+  return db.rows<SeatMapRow>(
+    `SELECT s.position AS seq, s.label,
+            COALESCE(o.expires_at <= statement_timestamp(), false) AS lapsed,
+            CASE WHEN o.expires_at <= statement_timestamp()
+                      AND NOT EXISTS (SELECT 1 FROM waitlist_entries w WHERE w.ticket_type_id = s.ticket_type_id)
+                 THEN 'available'
+                 ELSE s.status END AS status
+       FROM seats s
+       JOIN ticket_types t ON t.id = s.ticket_type_id
+       JOIN events e ON e.id = t.event_id AND e.status = 'published'
+       LEFT JOIN orders o ON o.id = s.order_id AND s.status = 'held' AND o.status = 'pending'
+      WHERE s.ticket_type_id = $1 AND s.position > $2
+      ORDER BY s.position
+      LIMIT $3`,
+    [ticketTypeId, after, limit + 1],
+  );
 }
 
 /** The seats module: the seat map route and the seat release behind the stock seam. */
@@ -39,29 +66,17 @@ export function register(app: FastifyInstance): void {
     },
     paginated: true,
     handler: async (ctx) => {
-      // Holds that have lapsed are released first (to the waitlist first),
-      // as for `remaining` (D29). Nearly always one indexed read.
-      await settleLapsedHoldsOfEvent(ctx.res.eventId);
-      // One statement: the event must still be published, and a hold that
-      // lapsed since the line above shows as available unless someone is
-      // waiting for the seat. Only the label and the status are read: the
-      // map says nothing about who holds a seat.
-      const rows = await db.rows<SeatMapRow & { published: boolean }>(
-        `SELECT s.position AS seq, s.label,
-                CASE WHEN s.status = 'held'
-                          AND o.expires_at <= statement_timestamp()
-                          AND NOT EXISTS (SELECT 1 FROM waitlist_entries w WHERE w.ticket_type_id = s.ticket_type_id)
-                     THEN 'available'
-                     ELSE s.status END AS status
-           FROM seats s
-           JOIN ticket_types t ON t.id = s.ticket_type_id
-           JOIN events e ON e.id = t.event_id AND e.status = 'published'
-           LEFT JOIN orders o ON o.id = s.order_id AND s.status = 'held' AND o.status = 'pending'
-          WHERE s.ticket_type_id = $1 AND s.position > $2
-          ORDER BY s.position
-          LIMIT $3`,
-        [ctx.res.ticketTypeId, ctx.page.after, ctx.page.limit + 1],
-      );
+      // Only the label and the status leave this handler: the map says
+      // nothing about who holds a seat.
+      let rows = await readSeatPage(ctx.res.ticketTypeId, ctx.page.after, ctx.page.limit);
+      if (rows.some((row) => row.lapsed)) {
+        // A seat on this page is held by an order whose hold has run out.
+        // Its event's lapsed holds are released now (to the waitlist first),
+        // as for `remaining` (D29), and the page is read again. A page with
+        // no lapsed hold costs this one statement, whatever is lapsing elsewhere.
+        await settleLapsedHoldsOfEvent(ctx.res.eventId);
+        rows = await readSeatPage(ctx.res.ticketTypeId, ctx.page.after, ctx.page.limit);
+      }
       if (rows.length === 0) {
         // Nothing to show: an unseated type, the end of the list, or an event that was just cancelled.
         const still = await db.maybeOne(`SELECT 1 FROM events WHERE id = $1 AND status = 'published'`, [ctx.res.eventId]);
