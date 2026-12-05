@@ -21,8 +21,11 @@ const notes = [];
 // review of the seats landing, which showed a code surviving the old output).
 export function show(res) {
   if (!res) return 'no response';
+  // Only a code that looks like one of the API's own error codes is printed:
+  // whatever else stands in that field could be the very thing that leaked.
   const code = res.body?.error?.code;
-  return `${res.method} ${res.path} -> ${res.status}${typeof code === 'string' ? ` ${code}` : ''}`;
+  const known = typeof code === 'string' && /^[a-z_]{1,40}$/.test(code);
+  return `${res.method} ${res.path} -> ${res.status}${known ? ` ${code}` : code === undefined ? '' : ' (an error code of an unknown form)'}`;
 }
 
 export function check(name, ok, detail = '') {

@@ -58,7 +58,10 @@ await runRounds(ID, async () => {
   // A sell-out must sell: when the buyers can take every seat, each seat is
   // sold (checkSeats has already refused a seat sold twice); in any case
   // something is sold and every payment answered 200.
-  const sellout = BUYERS * Math.min(MIN, MAX) >= SEATS || SEATS <= 100;
+  // A sell-out is expected when the buyers must take every seat even if each
+  // takes the fewest it may (C3: 200 buyers on 50 seats; C8: 50 pairs on 30
+  // seats). SELLOUT=0 or 1 overrides it.
+  const sellout = process.env.SELLOUT ? process.env.SELLOUT === '1' : BUYERS * Math.min(MIN, MAX) >= SEATS;
   if (sellout && inv.counts.sold !== SEATS) repro.push(`${inv.counts.sold} of ${SEATS} seats sold: the scenario is a sell-out`);
   if (inv.counts.sold === 0 || pays.length === 0) repro.push('nothing was sold');
   if (repro.length) repro.push(`event ${event.id}, type ${tt.id} (${SEATS} seats); orders ${JSON.stringify(tally(orders))}; pays ${JSON.stringify(tally(pays))}`);

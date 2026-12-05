@@ -40,8 +40,11 @@ async function run(step) {
   const lat = [];
   const t = {};
   let fives = 0;
-  const record = (r, keep = true) => {
+  let unexpected = 0;
+  // `want` is the status this request must have for the run to count.
+  const record = (r, keep = true, want = null) => {
     if (keep) lat.push(r.ms);
+    if (want !== null && r.status !== want) unexpected++;
     const k = tally([r]);
     for (const [kk, v] of Object.entries(k)) t[kk] = (t[kk] || 0) + v;
     if (r.status >= 500 || r.status === 0) fives++;
@@ -59,7 +62,7 @@ async function run(step) {
   const started = Date.now();
   await Promise.all(clients);
   const secs = (Date.now() - started) / 1000;
-  return { requests: lat.length, seconds: Math.round(secs), rps: Math.round(lat.length / secs), p50: percentile(lat, 50), p95: percentile(lat, 95), p99: percentile(lat, 99), max: Math.round(lat.reduce((a, b) => Math.max(a, b), 0)), server_errors: fives, responses: t, early_stop: stopped };
+  return { requests: lat.length, seconds: Math.round(secs), rps: Math.round(lat.length / secs), p50: percentile(lat, 50), p95: percentile(lat, 95), p99: percentile(lat, 99), max: Math.round(lat.reduce((a, b) => Math.max(a, b), 0)), server_errors: fives, unexpected, responses: t, early_stop: stopped };
 }
 
 const out = { id: `SEATS-${WHICH}`, clients: CLIENTS, ramp_s: RAMP_S, steady_s: STEADY_S };
@@ -70,7 +73,7 @@ if (WHICH === 'P1') {
   const base = `/api/events/${event.id}/ticket-types/${tt.id}/seats?limit=100`;
   const cursors = Array(CLIENTS).fill(null);
   out.result = await run(async (i, record) => {
-    const r = record(await api('GET', `${base}${cursors[i] ? `&cursor=${encodeURIComponent(cursors[i])}` : ''}`));
+    const r = record(await api('GET', `${base}${cursors[i] ? `&cursor=${encodeURIComponent(cursors[i])}` : ''}`), true, 200);
     cursors[i] = r.status === 200 ? r.body.next_cursor : null;
   });
 } else if (WHICH === 'P2') {
@@ -89,6 +92,28 @@ if (WHICH === 'P1') {
   for (let k = 0; k < EVENTS; k += 10) {
     await Promise.all(Array.from({ length: Math.min(10, EVENTS - k) }, () => addEvent()));
   }
+  // SEED_ORDERS paid orders of two seats are made before any timing, so the
+  // org already holds tickets and ledger entries when the run starts (the
+  // spec measures on an org with 10,000 tickets and 5,000 ledger entries:
+  // SEED_ORDERS=5000). The run stops if the seed did not all succeed.
+  const SEED = Number(process.env.SEED_ORDERS || 0);
+  if (SEED > 0) {
+    let next = 0;
+    let seeded = 0;
+    await Promise.all(Array.from({ length: 25 }, async () => {
+      while (next < SEED) {
+        const k = next++;
+        const ev = pool[k % pool.length];
+        const b = buyers[k % buyers.length];
+        const o = await seatOrder(b.token, ev.event.id, ev.tt.id, ev.free.splice(0, 2));
+        if (o.status !== 201) continue;
+        const p = await api('POST', `/api/orders/${o.body.order.id}/pay`, { token: b.token, body: { card_number: CARD_OK } });
+        if (p.status === 200) seeded++;
+      }
+    }));
+    if (seeded !== SEED) { console.log(`RESULT ${JSON.stringify({ ...out, status: 'fail', note: `only ${seeded} of ${SEED} seed orders were paid` })}`); process.exit(1); }
+    out.setup = `before timing the org held ${pool.length} events, ${seeded} paid orders, ${seeded * 2} tickets and ${seeded} ledger entries`;
+  }
   const counts = { paid: 0, cancelled: 0 };
   out.result = await run(async (i, record) => {
     const live = pool.filter((p) => p.free.length > 2);
@@ -97,10 +122,10 @@ if (WHICH === 'P1') {
     const ev = live[Math.floor(Math.random() * live.length)];
     const seats = ev.free.splice(0, 1 + Math.floor(Math.random() * 2));
     const b = buyers[i % buyers.length];
-    const r = record(await seatOrder(b.token, ev.event.id, ev.tt.id, seats));
+    const r = record(await seatOrder(b.token, ev.event.id, ev.tt.id, seats), true, 201);
     if (r.status !== 201) return;
-    if (Math.random() < 0.5) { record(await api('POST', `/api/orders/${r.body.order.id}/pay`, { token: b.token, body: { card_number: CARD_OK } }), false); counts.paid++; }
-    else { record(await api('POST', `/api/orders/${r.body.order.id}/cancel`, { token: b.token }), false); counts.cancelled++; }
+    if (Math.random() < 0.5) { record(await api('POST', `/api/orders/${r.body.order.id}/pay`, { token: b.token, body: { card_number: CARD_OK } }), false, 200); counts.paid++; }
+    else { record(await api('POST', `/api/orders/${r.body.order.id}/cancel`, { token: b.token }), false, 200); counts.cancelled++; }
   });
   out.note = `latency is order creation only; ${counts.paid} orders paid and ${counts.cancelled} cancelled alongside (their statuses are in responses); ${pool.length} events of ${SEATS} seats used`;
 } else if (WHICH === 'P3') {
@@ -120,7 +145,9 @@ if (WHICH === 'P1') {
   }));
   const before = await api('GET', `/api/events/${event.id}`);
   out.setup = `remaining before the run: ${before.body?.ticket_types?.[0]?.remaining} of 5000 (about 1,000 sold and 1,000 held)`;
-  out.result = await run(async (i, record) => { record(await api('GET', `/api/events/${event.id}`)); });
+  // The run is about an event with 1,000 seats sold and 1,000 held: without that it measures something else.
+  if (before.body?.ticket_types?.[0]?.remaining !== 3000) { console.log(`RESULT ${JSON.stringify({ ...out, status: 'fail', note: 'the setup did not leave 3,000 of 5,000 seats remaining' })}`); process.exit(1); }
+  out.result = await run(async (i, record) => { record(await api('GET', `/api/events/${event.id}`), true, 200); });
 } else if (WHICH === 'P4') {
   const [owner] = await registerUsers(1);
   const buyers = await registerUsers(50, 16);
@@ -135,7 +162,7 @@ if (WHICH === 'P1') {
   out.result = await run(async (i, record) => {
     const ev = events[Math.floor(Math.random() * events.length)];
     const b = buyers[Math.floor(Math.random() * buyers.length)];
-    record(await api('POST', `/api/events/${ev.id}/orders`, { token: b.token, body: { items: [{ ticket_type_id: ev.tt, quantity: 1 }] }, headers: { 'idempotency-key': randomUUID() } }));
+    record(await api('POST', `/api/events/${ev.id}/orders`, { token: b.token, body: { items: [{ ticket_type_id: ev.tt, quantity: 1 }] }, headers: { 'idempotency-key': randomUUID() } }), true, 201);
   });
 } else {
   console.log('usage: node load/seats-perf.mjs P1|P2|P3|P4');
@@ -143,12 +170,11 @@ if (WHICH === 'P1') {
 }
 
 const r = out.result;
-// A run only counts when the measured requests did what the scenario is
-// about: every measured order answered 201 (P2, P4), every read 200. A run of
-// fast 4xx answers is not a pass.
-const wanted = WHICH === 'P2' || WHICH === 'P4' ? '201' : '200';
-const allAsExpected = r.requests > 0 && (r.responses[wanted] ?? 0) >= r.requests;
-out.status = r.server_errors === 0 && allAsExpected && (WHICH === 'P4' || r.p95 < LIMIT_MS) ? 'pass' : 'fail';
-if (!allAsExpected) out.note = `${out.note ? `${out.note}; ` : ''}not every measured request answered ${wanted}`;
+// A run only counts when every request did what the scenario is about: each
+// order answered 201, each payment, cancellation and read 200 (`unexpected`
+// counts the others, each judged against its own status). Fast 4xx answers
+// are not a pass.
+out.status = r.server_errors === 0 && r.unexpected === 0 && r.requests > 0 && (WHICH === 'P4' || r.p95 < LIMIT_MS) ? 'pass' : 'fail';
+if (r.unexpected > 0) out.note = `${out.note ? `${out.note}; ` : ''}${r.unexpected} requests did not get their expected status`;
 console.log(`RESULT ${JSON.stringify(out)}`);
 process.exit(out.status === 'pass' ? 0 : 1);
