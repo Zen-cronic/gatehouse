@@ -264,8 +264,10 @@ function define(app: FastifyInstance, kind: Kind, spec: CommonSpec<never, unknow
       const rawQuery = (req.query ?? {}) as Record<string, unknown>;
       const query = spec.query ? spec.query.parse(rawQuery, 'query') : undefined;
       // A cursor belongs to one list: the same path, ids and declared filters (D7).
+      // A HEAD request answers like its GET (F4), so it takes the GET's cursors.
+      const listMethod = req.method === 'HEAD' ? 'GET' : req.method;
       const page = spec.paginated
-        ? parsePageRequest(rawQuery, `${req.method} ${req.url.split('?', 1)[0]}\n${JSON.stringify(query ?? {})}`)
+        ? parsePageRequest(rawQuery, `${listMethod} ${req.url.split('?', 1)[0]}\n${JSON.stringify(query ?? {})}`)
         : undefined;
       const ctx = {
         req,
