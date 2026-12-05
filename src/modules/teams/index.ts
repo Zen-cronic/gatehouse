@@ -5,7 +5,7 @@ import { pgErrorCode, withTransaction } from '../../db/tx';
 import { badRequest, conflict, forbidden, notFound, validationError } from '../../http/errors';
 import { ANY_MEMBER, created, noContent, ok, orgRoute, OWNER_ONLY } from '../../http/route';
 import { isStorableText, v } from '../../http/validate';
-import { isLeadAnywhere, leads, lockAccess, lockTeamTree } from '../../shared/access';
+import { isLeadAnywhere, leads, lockAccess, lockAccessForTeamUser, lockTeamTree } from '../../shared/access';
 import { isUuid } from '../../shared/ids';
 import type { Access } from '../../shared/access';
 import type { TeamRole, TeamRow, UserRow } from '../../shared/rows';
@@ -57,18 +57,16 @@ async function loadTeam(orgId: string, teamId: string): Promise<TeamRow> {
 }
 
 /**
- * Locks a user's org membership row for a change to their teams (A19).
- * Every add and remove of that user takes this lock, so they run one after
- * the other and each counts the user's teams as the one before left them.
- * A user who is not a member of the org is 404 (rule 1).
+ * The user whose teams are being changed, read after `lockAccessForTeamUser`
+ * has locked their org membership row (A19). A user who is not a member of
+ * the org is 404 (rule 1).
  */
-async function lockTeamUser(tx: Tx, orgId: string, userId: string): Promise<MemberUser> {
+async function readTeamUser(tx: Tx, orgId: string, userId: string): Promise<MemberUser> {
   const user = await tx.maybeOne<MemberUser>(
     `SELECT u.id, u.email, u.name, u.created_at
        FROM memberships m
        JOIN users u ON u.id = m.user_id
-      WHERE m.org_id = $1 AND m.user_id = $2
-        FOR NO KEY UPDATE OF m`,
+      WHERE m.org_id = $1 AND m.user_id = $2`,
     [orgId, userId],
   );
   if (!user) throw notFound();
@@ -264,11 +262,12 @@ export function register(app: FastifyInstance): void {
     handler: async (ctx) => {
       const teamId = ctx.res.team.id;
       const result = await withTransaction(async (tx) => {
-        // The target's row is locked before the caller's own, so a caller
-        // who is their own target takes one lock, not a weaker one first.
+        // The tree lock, then the caller's and the target's membership rows
+        // in ascending user id; a caller who is their own target takes one
+        // lock, the stronger one. Every change to the target's teams waits here.
         // Rule 1 and A1: a target who is not an org member is 404, before a lead's limits.
-        const user = await lockTeamUser(tx, ctx.org.id, ctx.body.user_id);
-        const access = await lockAccess(tx, ctx.org.id, ctx.user.id);
+        const access = await lockAccessForTeamUser(tx, ctx.org.id, ctx.user.id, ctx.body.user_id);
+        const user = await readTeamUser(tx, ctx.org.id, ctx.body.user_id);
         // The team may have been deleted while the request waited.
         if (!(await findTeam(tx, ctx.org.id, teamId))) throw notFound();
         if (!isOwner(access) && !leads(access, teamId)) throw forbidden();
@@ -313,9 +312,8 @@ export function register(app: FastifyInstance): void {
       const userId = ctx.params.userId as string;
       await withTransaction(async (tx) => {
         // Removed from the org, or from the team, while the request waited.
-        // The target's row first (see the add route).
-        await lockTeamUser(tx, ctx.org.id, userId);
-        const access = await lockAccess(tx, ctx.org.id, ctx.user.id);
+        // The same locks in the same order as the add route.
+        const access = await lockAccessForTeamUser(tx, ctx.org.id, ctx.user.id, userId);
         const member = await tx.maybeOne(
           'SELECT 1 FROM team_memberships WHERE team_id = $1 AND user_id = $2 AND org_id = $3 FOR UPDATE',
           [teamId, userId, ctx.org.id],

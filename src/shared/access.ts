@@ -71,6 +71,34 @@ export async function lockAccess(tx: Tx, orgId: string, userId: string): Promise
 }
 
 /**
+ * For the teams module only: `lockAccess` for a change to one user's teams
+ * (adding them to a team or removing them from one). The lock order is the
+ * same for every transaction that takes the tree lock and membership rows:
+ * the tree lock first, then the rows in ascending user id, each once and at
+ * the strongest mode this transaction needs. The target's row is taken FOR
+ * NO KEY UPDATE, so all changes to one user's teams run one after another;
+ * the caller's row is shared, unless the caller is the target. Throws the
+ * standard 404 when either of them is no longer a member of the org.
+ */
+export async function lockAccessForTeamUser(tx: Tx, orgId: string, callerId: string, targetId: string): Promise<Access> {
+  await tx.query('SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0))', [teamTreeKey(orgId)]);
+  const caller = callerId.toLowerCase();
+  const target = targetId.toLowerCase();
+  let role: Role | undefined;
+  for (const userId of caller === target ? [target] : [caller, target].sort()) {
+    const strength = userId === target ? 'FOR NO KEY UPDATE' : 'FOR SHARE';
+    const member = await tx.maybeOne<{ role: Role }>(
+      `SELECT role FROM memberships WHERE org_id = $1 AND user_id = $2 ${strength}`,
+      [orgId, userId],
+    );
+    if (!member) throw notFound();
+    if (userId === caller) role = member.role;
+  }
+  if (!role) throw notFound();
+  return loadAccess(tx, orgId, callerId, role);
+}
+
+/**
  * For the teams module only: taken before creating, moving or deleting a
  * team, so depth and cycle checks see a settled tree and no write is judged
  * against a tree that is changing under it. Take it before `lockAccess`.
