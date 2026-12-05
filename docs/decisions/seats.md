@@ -27,6 +27,13 @@ Judgment calls made while building reserved seats (Addendum B, part 3; `src/modu
 | SE14 | PATCH | `quantity` on a seated type is 400 even when it equals the seat count. `seats` is not a field of PATCH for any ticket type, so it is 400 as an unknown field. | "PATCH with `seats` or `quantity` on a seated ticket type returns 400" |
 | SE15 | CSV import and export | An import row whose ticket type is seated is reported in `errors`; the other rows are imported. The export has the `seat` column after `ticket_type` for every event, empty for tickets of unseated types; a label that starts with a hyphen gets the leading apostrophe of D37. | The addendum; D37 |
 
+## Speed
+
+| Id | Open point | Our call | Why |
+|---|---|---|---|
+| SE17 | Many buyers on one seated ticket type at once | Left as it is for every ticket type: orders, payments and cancellations of one ticket type run one after the other under its row lock, about 15 ms each on the build machine. Measured with 50 clients, each ordering and then paying or cancelling, on two ticket types: 67 orders a second and p95 959 ms for seats, 80 orders a second and p95 878 ms for ordinary ticket types. Spread over 100 seated ticket types, as the spec's performance rule spreads its load, p95 is 109 ms. The figures, the machine's state at each run and the commands are in `docs/TEST-PLAN.md` under "Reserved seats". | The lock is what makes overselling impossible and is kept on purpose (`DECISIONS.md`, Addendum B, "What we kept"). The spec asks for 500 ms at 50 clients on an org with 100 events, and for a normal answer with no timeout when overlapping orders arrive together; both hold. A lock scheme of their own for seated types would have to be proven against every release path again |
+| SE18 | Load figures and unpaid orders | A seat map page never asks about lapsed orders unless a seat on it has one (SE6). Order creation still reads the lapsed set first, so a stack with a backlog of lapsed unpaid orders is slow for every order until the sweeper has caught up; that is the orders module's behaviour and was reported, not changed here. | Found while measuring: 113,889 lapsed orders from unpaid-order load runs made the seat map answer at p95 546 ms; after the change it answered at p95 29 ms with 97,000 still waiting |
+
 ## Code layout
 
 | Id | Open point | Our call | Why |
