@@ -51,11 +51,7 @@ async function must(res, want, what) {
 }
 
 // Setup
-const hold = (() => {
-  const v = psql("select 1");
-  return v;
-})();
-void hold;
+psql('select 1'); // fails early when the database cannot be reached
 
 async function makeEvent(title, { team, tax = 0 } = {}) {
   const body = { title, description: 'Doors open thirty minutes before the start.', timezone: 'America/Toronto', starts_at_local: '2027-02-14T19:00', ends_at_local: '2027-02-14T22:00', tax_rate_bps: tax };
@@ -180,8 +176,8 @@ const ids = events.map((e) => `'${e.ev.id}'`).join(',');
       (select count(*) from tickets t where t.ticket_type_id = tt.id and t.status in ('valid','checked_in')),
       (select coalesce(sum(oi.quantity),0) from order_items oi join orders o on o.id = oi.order_id where oi.ticket_type_id = tt.id and o.status = 'pending' and o.expires_at > now())
     from ticket_types tt join events e on e.id = tt.event_id where e.org_id = '${org}'`).split('\n').filter(Boolean).map((l) => l.split('|').map((x, k) => (k ? Number(x) : x)));
-  const bad = rows.filter(([, q, held, sold, live, holds]) => held + sold > q || sold !== live || held < holds);
-  check('no ticket type oversold (held + sold within quantity; sold equals live tickets; held covers live holds)', rows.length, bad.length, bad.map((r) => JSON.stringify(r)));
+  const bad = rows.filter(([, q, held, sold, live, holds]) => held + sold > q || sold !== live || held !== holds);
+  check('no ticket type oversold (held + sold within quantity; sold equals live tickets; held equals live holds)', rows.length, bad.length, bad.map((r) => JSON.stringify(r)));
   const pub = await api('GET', `/api/events/${e4.id}`);
   check('remaining never negative (public read of the sold-out event)', 1, pub.body?.ticket_types?.some((t) => t.remaining < 0) ? 1 : 0);
 }
