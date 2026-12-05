@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { Readable } from 'node:stream';
 import { isUuid } from '../shared/ids';
 import type { OrgRow, Role } from '../shared/rows';
 import { authenticate, loadMembership } from './auth';
@@ -35,7 +36,7 @@ export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 export interface Reply {
   status: number;
   body?: unknown;
-  raw?: { contentType: string; data: Buffer | string };
+  raw?: { contentType: string; data: Buffer | string | Readable };
   headers?: Record<string, string>;
 }
 
@@ -54,8 +55,8 @@ export function noContent(): Reply {
   return { status: 204 };
 }
 
-/** A non-JSON body (CSV, image bytes). */
-export function raw(status: number, contentType: string, data: Buffer | string, headers?: Record<string, string>): Reply {
+/** A non-JSON body (CSV, image bytes). A Readable is streamed to the client. */
+export function raw(status: number, contentType: string, data: Buffer | string | Readable, headers?: Record<string, string>): Reply {
   return { status, raw: { contentType, data }, headers };
 }
 
