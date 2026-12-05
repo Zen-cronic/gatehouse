@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites errors="0" failures="1" skipped="0" tests="54" time="292.895592">
+  <testsuite name="schemathesis" hostname="Kaungs-MacBook-Pro.local" errors="0" failures="1" skipped="0" tests="54" time="292.895592">
+    <testcase name="POST /api/auth/login" time="23.355391" />
+    <testcase name="POST /api/auth/register" time="2.850533" />
+    <testcase name="POST /api/orgs" time="1.079167" />
+    <testcase name="GET /api/events" time="0.829750" />
+    <testcase name="GET /api/health" time="0.034275" />
+    <testcase name="GET /api/me" time="0.659619" />
+    <testcase name="GET /api/me/orders" time="1.090379" />
+    <testcase name="GET /api/me/tickets" time="0.736500" />
+    <testcase name="GET /api/orgs" time="0.849093" />
+    <testcase name="GET /api/orgs/{orgId}" time="0.723403" />
+    <testcase name="POST /api/orgs/{orgId}/members" time="2.197602" />
+    <testcase name="POST /api/orgs/{orgId}/webhooks" time="3.659249" />
+    <testcase name="GET /api/orgs/{orgId}/events" time="1.457735" />
+    <testcase name="GET /api/orgs/{orgId}/ledger" time="1.395005" />
+    <testcase name="GET /api/orgs/{orgId}/members" time="1.129043" />
+    <testcase name="GET /api/orgs/{orgId}/orders" time="1.032672" />
+    <testcase name="GET /api/orgs/{orgId}/teams" time="1.141715" />
+    <testcase name="GET /api/orgs/{orgId}/webhooks" time="1.449206" />
+    <testcase name="GET /api/orgs/{orgId}/webhooks/{webhookId}/deliveries" time="1.740553" />
+    <testcase name="PATCH /api/orgs/{orgId}/members/{userId}" time="2.218172" />
+    <testcase name="DELETE /api/orgs/{orgId}/webhooks/{webhookId}" time="1.558028" />
+    <testcase name="DELETE /api/orgs/{orgId}/members/{userId}" time="7.291950" />
+    <testcase name="POST /api/events/{eventId}/orders" time="10.556538" />
+    <testcase name="POST /api/events/{eventId}/ticket-types/{ttId}/waitlist" time="6.282432" />
+    <testcase name="POST /api/orders/{orderId}/cancel" time="4.921794" />
+    <testcase name="POST /api/orders/{orderId}/pay" time="5.100390" />
+    <testcase name="POST /api/orgs/{orgId}/events" time="2.391739" />
+    <testcase name="POST /api/orgs/{orgId}/events/{eventId}/attendees/import" time="9.444904" />
+    <testcase name="POST /api/orgs/{orgId}/events/{eventId}/cancel" time="6.928321" />
+    <testcase name="POST /api/orgs/{orgId}/events/{eventId}/check-in" time="8.747364" />
+    <testcase name="POST /api/orgs/{orgId}/events/{eventId}/promo-codes" time="4.421970" />
+    <testcase name="POST /api/orgs/{orgId}/events/{eventId}/publish" time="2.039446" />
+    <testcase name="POST /api/orgs/{orgId}/events/{eventId}/ticket-types" time="2.312255" />
+    <testcase name="POST /api/orgs/{orgId}/orders/{orderId}/refunds" time="6.964546" />
+    <testcase name="POST /api/orgs/{orgId}/teams" time="1.588870" />
+    <testcase name="POST /api/orgs/{orgId}/teams/{teamId}/members" time="1.951493" />
+    <testcase name="PUT /api/orgs/{orgId}/events/{eventId}/cover" time="9.796054" />
+    <testcase name="GET /api/events/{eventId}" time="1.252566" />
+    <testcase name="GET /api/events/{eventId}/cover" time="1.123104" />
+    <testcase name="GET /api/events/{eventId}/ticket-types/{ttId}/waitlist/me" time="6.049685" />
+    <testcase name="GET /api/orders/{orderId}" time="5.600662" />
+    <testcase name="GET /api/orgs/{orgId}/events/{eventId}" time="1.222886" />
+    <testcase name="GET /api/orgs/{orgId}/events/{eventId}/attendees" time="1.448596" />
+    <testcase name="GET /api/orgs/{orgId}/events/{eventId}/attendees.csv" time="2.315703" />
+    <testcase name="GET /api/orgs/{orgId}/events/{eventId}/promo-codes" time="2.404036" />
+    <testcase name="GET /api/orgs/{orgId}/teams/{teamId}/members" time="1.440939" />
+    <testcase name="PATCH /api/orgs/{orgId}/events/{eventId}" time="2.039797" />
+    <testcase name="PATCH /api/orgs/{orgId}/events/{eventId}/promo-codes/{promoId}" time="4.751604" />
+    <testcase name="PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId}" time="2.608450" />
+    <testcase name="PATCH /api/orgs/{orgId}/teams/{teamId}" time="2.345238" />
+    <testcase name="DELETE /api/events/{eventId}/ticket-types/{ttId}/waitlist" time="6.824193" />
+    <testcase name="DELETE /api/orgs/{orgId}/teams/{teamId}" time="1.887278" />
+    <testcase name="DELETE /api/orgs/{orgId}/teams/{teamId}/members/{userId}" time="1.788039" />
+    <testcase name="Stateful tests" time="105.865662">
+      <failure type="failure" message="ST302">1. Test Case ID: Vo78T6
+
+- ST302 Created resource not found
+
+    The API returned `404 Not Found` for a resource that was just created.
+
+    Created with      : `POST /api/orgs/{orgId}/members`
+    Not available with: `DELETE /api/orgs/{orgId}/members/{userId}`
+
+[404] Not Found:
+
+    `{"error":{"code":"not_found","message":"Not found"}}`
+
+Identity: tenantB (reproduce with --auth-wfc-user tenantB)
+
+Reproduce with:
+
+    curl -X POST -H 'Authorization: [Filtered]' -H 'Content-Type: application/json' -d '{"role": "staff", "email": "generated-address-redacted"}' http://localhost:8187/api/orgs/73417077-9f11-4c36-9577-26b7768811f2/members
+    curl -X DELETE -H 'Authorization: [Filtered]' http://localhost:8187/api/orgs/73417077-9f11-4c36-9577-26b7768811f2/members/6b5e7a06-be77-403b-b59b-1b8179bdc6cc</failure>
+    </testcase>
+  </testsuite>
+</testsuites>
