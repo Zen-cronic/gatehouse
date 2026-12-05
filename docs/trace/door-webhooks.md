@@ -92,11 +92,11 @@ No test depends on how the machine resolves a name, except the ones listed here.
 | Req | Statement | Origin | Test |
 |---|---|---|---|
 | X1 | `200 text/csv` | SPEC | csv-export: "answers 200 with content type text/csv" |
-| X2 | Columns are `ticket_id, email, name, ticket_type, status, checked_in_at` | SPEC | csv-export: "the first row is the header ticket_id,email,name,ticket_type,status,checked_in_at" |
+| X2 | Columns are `ticket_id, email, name, ticket_type, status, checked_in_at` | SPEC | csv-export: "the first row is the header ticket_id,email,name,ticket_type,status,checked_in_at, with seat after ticket_type once seats exist" (accepts the six columns, or the same with `seat` after `ticket_type`; rows are read by column name, and an ordinary ticket has an empty `seat` cell) |
 | X3 | Every ticket of the event in every status | SPEC | csv-export: "every ticket of the event is listed once, in every status", "an event with no tickets exports the header row only", "a cancelled event still exports, with every ticket void" |
 | X4 | `checked_in_at` is empty until check-in | DECISION D37 | csv-export: "D37: checked_in_at is empty until check-in, then the check-in time" |
 | X5 | No ticket codes in the export | DECISION D30 | csv-export: "D30: no ticket code appears anywhere in the file" |
-| X6 | RFC 4180 with CRLF line ends and quoting | DECISION D37 | csv-export: "D37: rows end with CRLF", "D37: commas, quotes and line breaks in a name are quoted so the row keeps six cells" |
+| X6 | RFC 4180 with CRLF line ends and quoting | DECISION D37 | csv-export: "D37: rows end with CRLF", "D37: commas, quotes and line breaks in a name are quoted so the row keeps one cell per column" |
 | X7 | Safe in Excel or Google Sheets whatever the name: a cell starting with `=`, `+`, `-`, `@` gets a leading apostrophe | SPEC, DECISION D37 | csv-export: "D37: a name that starts with =, +, - or @ is written with a leading apostrophe", "D37: a ticket type name that starts with a formula character is escaped too", "a buyer whose account name is a formula is exported safely", "a harmless name is written unchanged, also when a formula character is not first" |
 | X8 | Owner and staff may export | SPEC | csv-export: "a staff member may export"; access matrix |
 

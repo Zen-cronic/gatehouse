@@ -24,6 +24,7 @@ describe('check-in', () => {
     assert.equal(res.status, 200, brief(res));
     const ticket = res.body.ticket;
     assertKeys(ticket, TICKET_KEYS, 'ticket');
+    if ('seat' in ticket) assert.equal(ticket.seat, null, 'an ordinary ticket has no seat');
     assert.equal(ticket.id, t.id);
     assert.equal(ticket.event_id, ctx.event.id);
     assert.equal(ticket.ticket_type_id, ctx.ticketType.id);

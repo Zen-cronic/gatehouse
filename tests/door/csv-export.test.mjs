@@ -7,7 +7,20 @@ import {
   HEADER, TS, allAttendees, assertImported, brief, cancelEvent, checkIn, exportCsv, guestRow, importCsv, refundTickets, setupDoor, toCsv,
 } from '../helpers/door.mjs';
 
+// The export has these six columns, or the same with `seat` after `ticket_type`.
 const COLUMNS = ['ticket_id', 'email', 'name', 'ticket_type', 'status', 'checked_in_at'];
+const COLUMNS_WITH_SEAT = ['ticket_id', 'email', 'name', 'ticket_type', 'seat', 'status', 'checked_in_at'];
+
+// Asserts the header is exactly one of the two column lists, that every row has
+// one cell per column, and that ordinary (unseated) tickets have an empty seat.
+function assertColumns(out) {
+  const want = out.header.includes('seat') ? COLUMNS_WITH_SEAT : COLUMNS;
+  assert.deepEqual(out.header, want);
+  for (const row of out.rows) assert.equal(row.length, want.length, 'every row has one cell per column');
+  if (want === COLUMNS_WITH_SEAT) {
+    for (const record of out.records) assert.equal(record.seat, '', 'an ordinary ticket has an empty seat cell');
+  }
+}
 
 describe('CSV export', () => {
   let ctx;
@@ -35,9 +48,9 @@ describe('CSV export', () => {
     assert.match(out.res.headers.get('content-type'), /^text\/csv\b/i);
   });
 
-  test('the first row is the header ticket_id,email,name,ticket_type,status,checked_in_at', async () => {
-    assert.deepEqual(out.header, COLUMNS);
-    assert.ok(out.res.text.startsWith('ticket_id,email,name,ticket_type,status,checked_in_at'));
+  test('the first row is the header ticket_id,email,name,ticket_type,status,checked_in_at, with seat after ticket_type once seats exist', async () => {
+    assertColumns(out);
+    assert.ok(out.res.text.startsWith(`${out.header.join(',')}\r\n`), 'the header is the first line, unquoted');
   });
 
   test('every ticket of the event is listed once, in every status', async () => {
@@ -54,7 +67,7 @@ describe('CSV export', () => {
     assert.equal(comp.name, 'Ines Vandermeer');
     assert.equal(comp.status, 'valid');
     assert.equal(comp.ticket_type, 'General Admission');
-    for (const row of out.rows) assert.equal(row.length, COLUMNS.length, 'every row has six cells');
+    assertColumns(out);
   });
 
   test('D37: checked_in_at is empty until check-in, then the check-in time', async () => {
@@ -92,7 +105,7 @@ describe('CSV export', () => {
     const res = await exportCsv(empty.owner.token, empty.org.id, empty.event.id);
     assert.equal(res.res.status, 200, brief(res.res));
     assert.equal(res.rows.length, 1, 'only the header row');
-    assert.deepEqual(res.rows[0], COLUMNS);
+    assertColumns(res);
   });
 
   test('a cancelled event still exports, with every ticket void', async () => {
@@ -143,7 +156,7 @@ describe('CSV export: quoting and spreadsheet safety', () => {
     assert.equal(out.records[0].name, 'Beatrix Olawale');
   });
 
-  test('D37: commas, quotes and line breaks in a name are quoted so the row keeps six cells', async () => {
+  test('D37: commas, quotes and line breaks in a name are quoted so the row keeps one cell per column', async () => {
     const ctx = await setupDoor();
     const names = ['Abernathy, Solveig', 'Dmitri "Mitya" Okonkwo', 'Line one\nLine two', 'Plain Name'];
     const rows = names.map((n) => guestRow(n));
@@ -151,7 +164,7 @@ describe('CSV export: quoting and spreadsheet safety', () => {
     assertImported(imported, names.length);
     const out = await exportCsv(ctx.owner.token, ctx.org.id, ctx.event.id);
     assert.equal(out.rows.length, names.length + 1);
-    for (const row of out.rows) assert.equal(row.length, COLUMNS.length);
+    assertColumns(out);
     for (const [email, name] of rows) {
       assert.equal(out.records.find((r) => r.email === email).name, name);
     }

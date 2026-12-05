@@ -38,6 +38,7 @@ describe('attendee list', () => {
     assert.equal(res.body.next_cursor, null);
     for (const item of res.body.items) {
       assertKeys(item, [...TICKET_KEYS, 'ticket_type_name'], 'attendee');
+      if ('seat' in item) assert.equal(item.seat, null, 'an ordinary ticket has no seat');
       assert.equal(item.event_id, ctx.event.id);
       assert.equal(item.ticket_type_name, 'General Admission');
       assert.equal(item.status, 'valid');
