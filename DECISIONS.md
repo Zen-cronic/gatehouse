@@ -16,7 +16,7 @@ Section A is binding for every agent. Builders record further calls in `docs/dec
 | D4 | Email case | Lower-cased before storing, comparing and returning. Nothing is trimmed: surrounding spaces make an email invalid. | Case-insensitive uniqueness with one stored form |
 | D5 | Routes and methods that do not exist | 404 `not_found` in the standard error body, also for a wrong method. | 405 is not in the spec's status table |
 | D6 | Body problems | Malformed JSON, a body that is not an object, or a missing or wrong `Content-Type` on a route that takes JSON: 400 `validation_error`. A JSON body over 1 MB: 413 `payload_too_large`. A 204 has no body. | "Never a 500" |
-| D7 | Ids, ordering and cursors | Ids are random UUIDs. Lists are in creation order with a hidden sequence as tie-break. Cursors are opaque, signed by the server and bound to the route that issued them. Anything else is a 400. | Unguessable ids; "a cursor the server didn't issue returns 400" |
+| D7 | Ids, ordering and cursors | Ids are random UUIDs. Lists are in creation order with a hidden sequence as tie-break. Cursors are opaque, signed by the server and bound to the list that issued them: the same path, ids and filters (a different `limit` is fine). Anything else is a 400. | Unguessable ids; "a cursor the server didn't issue returns 400" |
 | D8 | `limit` | An integer from 1 up. Above 100 is treated as 100. Zero, negatives, decimals and non-numbers are a 400. | The spec, plus the non-numeric case |
 | D9 | Rate limits | Only the per-email login limit. There is no global limit. | A global limit would fail the 50-client load profile |
 | D10 | Object shapes | See "Shapes" below. | One set of names for tests and code |
@@ -38,12 +38,12 @@ Section A is binding for every agent. Builders record further calls in `docs/dec
 |---|---|---|---|
 | D16 | Optional fields and limits | `description` is optional and defaults to an empty string (at most 10,000 characters). `title` and a ticket type `name` are 1 to 200 characters. | The spec lists the fields without limits |
 | D17 | Events in the past | Allowed, and an event can still be edited after it starts. | The spec's `sales_closed` cases need events that have started |
-| D18 | Local times | Accepted as `YYYY-MM-DDTHH:mm` or `YYYY-MM-DDTHH:mm:ss`, with no offset. Returned as `YYYY-MM-DDTHH:mm` (seconds are shown only when they are not zero). An impossible date, or a value with an offset, is 400 `validation_error`. | The spec's example has no seconds |
+| D18 | Local times | Accepted as `YYYY-MM-DDTHH:mm` or `YYYY-MM-DDTHH:mm:ss`, with no offset. Stored and returned exactly as sent. An impossible date, or a value with an offset, is 400 `validation_error`. | The spec's example has no seconds, and a caller that sends seconds gets back what it sent |
 | D19 | Time zone names | Accepted when the runtime knows the name as an IANA zone, aliases included. Offsets such as `+05:00` are rejected. Returned as sent. | "An IANA name" |
 | D20 | Sales window | `sales_start` and `sales_end` need a `Z` or an offset. `sales_end` must be after `sales_start`. `null` clears either on PATCH. Sales are open from `sales_start` (inclusive) to the earlier of `sales_end` and the event start (exclusive). | The spec leaves the boundaries open |
 | D21 | Ticket type names | Need not be unique within an event. | The spec has no code for a duplicate name |
-| D22 | PATCH | `{}` returns 200 and changes nothing. PATCH validates the merged result, for example `ends_at` after `starts_at`. | "PATCH changes only the fields sent" |
-| D23 | Cancelled events | Uploading a cover or importing attendees also returns 409 `event_cancelled`. Read routes for members still work. | They are edits to the event |
+| D22 | PATCH | `{}` returns 200 and changes nothing, except on a cancelled event, where every PATCH is 409 `event_cancelled`. PATCH validates the merged result, for example `ends_at` after `starts_at`. | "PATCH changes only the fields sent"; "editing a cancelled event returns 409" |
+| D23 | Cancelled events | `event_cancelled` comes before every other 409 on the event, for example publishing a cancelled event that has no ticket types. Uploading a cover or importing attendees also returns 409 `event_cancelled`. Read routes for members still work. | The spec states the rule without conditions |
 
 ### Orders and payments
 
