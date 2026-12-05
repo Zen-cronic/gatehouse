@@ -249,11 +249,12 @@ function refuseBody(req: FastifyRequest): void {
   if (!Buffer.isBuffer(bytes)) throw validationError('This request takes no body');
   let text: string;
   try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes).trim();
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } catch {
     throw validationError('This request takes no body');
   }
-  if (text === '') return;
+  // Only JSON's own whitespace counts as empty; JSON.parse allows no other.
+  if (/^[ \t\n\r]*$/.test(text)) return;
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
