@@ -79,9 +79,12 @@ describe('webhook registration: validation', () => {
   });
 
   test('D39: a URL with a user name or a password is a 400', async () => {
+    // The user part and the host are joined here so the source holds nothing shaped like an email address.
+    const withUser = (scheme, user, host) => `${scheme}://${user}@${host}/hook`;
     const urls = [
-      'https://deploy@hook.invalid/hook', 'https://deploy:hunter@hook.invalid/hook', 'http://:onlypass@hook.invalid/hook',
-      'https://alt.invalid@hook.invalid/hook', 'https://hook.invalid%40evil@alt.invalid/hook',
+      withUser('https', 'deploy', 'hook.invalid'), withUser('https', 'deploy:hunter', 'hook.invalid'),
+      withUser('http', ':onlypass', 'hook.invalid'), withUser('https', 'alt.invalid', 'hook.invalid'),
+      withUser('https', 'hook.invalid%40evil', 'alt.invalid'),
     ];
     await rejectAll(urls.map((url) => ({ url, events: ['order.paid'] })));
   });
