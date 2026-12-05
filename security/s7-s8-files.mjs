@@ -4,6 +4,13 @@
 //       one byte, a path in the file name, a truncated multipart body.
 //       Pass: refused with the spec's code; the served cover has the
 //       detected type and nosniff.
+//       The type is read from the first bytes only (D38): a PNG or JPEG
+//       signature followed by anything is accepted. What makes that safe is
+//       checked instead: whatever follows the signature (HTML, a script, SVG
+//       text, a cut-off image), the served cover has the detected image type,
+//       `X-Content-Type-Options: nosniff` and a sandboxing
+//       Content-Security-Policy without allow-scripts, so it never runs as a
+//       page when opened directly.
 //   S8  formula cells, 1 MB plus one byte, the row limit plus one, quotes and
 //       newlines in cells, a byte order mark.
 //       Pass: the export is formula-safe; the limits return the spec's codes.
@@ -68,8 +75,6 @@ for (const [label, bytes, filename, type, want] of [
   ['a PNG signature with one byte wrong', Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0b]), Buffer.alloc(32)]), 'c.png', 'image/png', 'unsupported_media_type'],
   ['two bytes of a JPEG signature', Buffer.from([0xff, 0xd8]), 'c.jpg', 'image/jpeg', 'unsupported_media_type'],
   ['an empty file', Buffer.alloc(0), 'c.png', 'image/png', 'unsupported_media_type'],
-  ['a PNG cut off before IEND', makePng(2000).subarray(0, 1000), 'c.png', 'image/png', 'unsupported_media_type'],
-  ['a JPEG with no end marker', makeJpeg().subarray(0, 25), 'c.jpg', 'image/jpeg', 'unsupported_media_type'],
 ]) {
   const res = await upload(bytes, filename, type);
   result('S7', res.status === 400 && res.body?.error?.code === want, `${label}: 400 ${want} (got ${code(res)})`);
@@ -79,6 +84,51 @@ const big = await upload(tooBig, 'big.png', 'image/png');
 result('S7', big.status === 413 && big.body?.error?.code === 'payload_too_large', `a PNG of 5 MB plus one byte: 413 payload_too_large (got ${code(big)})`);
 const exact = await upload(makePng(5_242_880), 'max.png', 'image/png');
 result('S7', exact.status === 200, `a PNG of exactly 5 MB is accepted (got ${code(exact)})`);
+
+// First bytes only (D38): a signature followed by anything is accepted, and
+// is served so that it can never run as a page.
+const PNG_SIG = PNG.subarray(0, 8);
+const JPEG_SIG = Buffer.from([0xff, 0xd8, 0xff]);
+const tails = [
+  ['HTML with a script', '<html><body><script>alert(document.domain)</script></body></html>'],
+  ['a bare script', '<script>fetch("/api/me").then(r=>r.text()).then(alert)</script>'],
+  ['SVG text with a script', '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(2)</script></svg>'],
+  ['an XHTML document', '<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><script>alert(1)</script></html>'],
+];
+function servedSafely(res, type) {
+  const csp = res.headers.get('content-security-policy') ?? '';
+  const sandboxed = /(^|;)\s*sandbox(\s*;|\s*$)/.test(csp) && !/allow-scripts|allow-same-origin/.test(csp);
+  return {
+    ok: res.status === 200 && res.headers.get('content-type') === type && res.headers.get('x-content-type-options') === 'nosniff' && sandboxed,
+    text: `Content-Type ${res.headers.get('content-type')}, X-Content-Type-Options ${res.headers.get('x-content-type-options')}, CSP "${csp}"`,
+  };
+}
+for (const [sigLabel, sig, type] of [['a PNG signature', PNG_SIG, 'image/png'], ['a JPEG signature', JPEG_SIG, 'image/jpeg']]) {
+  for (const [tailLabel, tail] of tails) {
+    const res = await upload(Buffer.concat([sig, Buffer.from(tail)]), 'cover.html', 'text/html');
+    const got = await cover();
+    const safe = servedSafely(got, type);
+    result('S7', res.status === 200 && safe.ok, `${sigLabel} followed by ${tailLabel}: ${code(res)}, served with ${safe.text}`);
+  }
+}
+for (const [label, bytes, type] of [
+  ['a PNG cut off before IEND', makePng(2000).subarray(0, 1000), 'image/png'],
+  ['a JPEG with no end marker', makeJpeg().subarray(0, 25), 'image/jpeg'],
+  ['a PNG signature alone', PNG_SIG, 'image/png'],
+  ['a JPEG signature alone', JPEG_SIG, 'image/jpeg'],
+]) {
+  const res = await upload(bytes, 'c.bin', 'application/octet-stream');
+  const safe = servedSafely(await cover(), type);
+  result('S7', res.status === 200 && safe.ok, `${label} is accepted by its first bytes (D38): ${code(res)}, served with ${safe.text}`);
+}
+// The served bytes are exactly the upload: nothing is rewritten into another type.
+{
+  const bytes = Buffer.concat([JPEG_SIG, Buffer.from('<script>alert(1)</script>')]);
+  await upload(bytes, 'c.jpg', 'image/jpeg');
+  const res = await fetch(`${BASE_URL}/api/events/${A.event.id}/cover`);
+  const body = Buffer.from(await res.arrayBuffer());
+  result('S7', body.equals(bytes) && !res.headers.get('content-type')?.includes('html'), `the cover is served byte for byte as ${res.headers.get('content-type')}, never as HTML`);
+}
 
 // A file that is two formats at once: a complete PNG followed by HTML.
 const polyglot = Buffer.concat([PNG, Buffer.from('<html><body><script>alert(document.domain)</script></body></html>')]);
@@ -90,7 +140,7 @@ result(
   served.status === 200 && served.headers.get('content-type') === 'image/png' && served.headers.get('x-content-type-options') === 'nosniff',
   `the served polyglot has Content-Type ${served.headers.get('content-type')} and X-Content-Type-Options ${served.headers.get('x-content-type-options')}`,
 );
-result('S7', /sandbox/.test(served.headers.get('content-security-policy') ?? ''), `the served cover has CSP "${served.headers.get('content-security-policy')}"`);
+result('S7', servedSafely(served, 'image/png').ok, `the served polyglot has ${servedSafely(served, 'image/png').text}`);
 
 // A complete JPEG followed by a complete PNG: the leading format decides.
 const both = Buffer.concat([makeJpeg(), PNG]);
