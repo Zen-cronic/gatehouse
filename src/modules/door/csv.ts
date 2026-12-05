@@ -1,11 +1,17 @@
 // CSV reading (attendee import) and writing (attendee export), RFC 4180.
 // Pure functions: no database, no request objects.
 
-/** One record of a CSV file. */
+/** One record of a CSV file. Blank lines are never records. */
 export interface CsvRecord {
   cells: string[];
-  /** True for a line with nothing on it: no characters and no quotes. */
-  blank: boolean;
+  /** True when text follows a closing quote inside a cell: the record is not valid CSV. */
+  malformed: boolean;
+}
+
+export interface CsvParseResult {
+  records: CsvRecord[];
+  /** True when the text holds more than `maxRecords` records; reading stopped there. */
+  truncated: boolean;
 }
 
 export class CsvSyntaxError extends Error {}
@@ -13,31 +19,69 @@ export class CsvSyntaxError extends Error {}
 /**
  * Splits CSV text into records. Cells may be quoted with double quotes, a
  * doubled quote inside a quoted cell is one quote, and quoted cells may hold
- * commas and line breaks. Records end with CRLF, LF or a lone CR. A quote in
- * the middle of an unquoted cell is kept as a character. A quoted cell that
- * never closes is a syntax error.
+ * commas and line breaks. Records end with CRLF, LF or a lone CR.
+ *
+ * - A line with nothing on it is skipped and never becomes a record.
+ * - A quote in the middle of an unquoted cell is kept as a character.
+ * - Text between a closing quote and the next comma or line end marks the
+ *   record `malformed`; its cells are not to be used.
+ * - A quoted cell that never closes is a syntax error for the whole text.
+ * - Reading stops once `maxRecords` records are held and another one starts,
+ *   so the result never holds more than `maxRecords` records.
  */
-export function parseCsv(text: string): CsvRecord[] {
+export function parseCsv(text: string, options: { maxRecords: number }): CsvParseResult {
   const records: CsvRecord[] = [];
   let cells: string[] = [];
   let cell = '';
   let touched = false; // the current record has a character, a comma or a quote
+  let afterQuote = false; // the current cell's closing quote has been read
+  let malformed = false;
   let i = 0;
   const n = text.length;
 
-  const endRecord = (): void => {
+  const endCell = (): void => {
     cells.push(cell);
-    records.push({ cells, blank: !touched });
+    cell = '';
+    afterQuote = false;
+  };
+  const endRecord = (): void => {
+    if (touched) {
+      endCell();
+      records.push({ cells, malformed });
+    }
     cells = [];
     cell = '';
+    afterQuote = false;
     touched = false;
+    malformed = false;
   };
 
   while (i < n) {
     const c = text.charCodeAt(i);
+    if (!touched && records.length >= options.maxRecords && c !== 0x0d && c !== 0x0a) {
+      return { records, truncated: true };
+    }
+    if (c === 0x2c /* , */) {
+      touched = true;
+      endCell();
+      i += 1;
+      continue;
+    }
+    if (c === 0x0d /* CR */ || c === 0x0a /* LF */) {
+      endRecord();
+      i += c === 0x0d && text.charCodeAt(i + 1) === 0x0a ? 2 : 1;
+      continue;
+    }
+    touched = true;
+    if (afterQuote) {
+      // Text after a closing quote: the record is not valid CSV.
+      malformed = true;
+      cell += text[i];
+      i += 1;
+      continue;
+    }
     if (c === 0x22 /* " */ && cell === '') {
       // A quoted cell: read up to the closing quote.
-      touched = true;
       i += 1;
       let closed = false;
       while (i < n) {
@@ -54,27 +98,15 @@ export function parseCsv(text: string): CsvRecord[] {
         }
       }
       if (!closed) throw new CsvSyntaxError('A quoted cell is not closed');
+      afterQuote = true;
       continue;
     }
-    if (c === 0x2c /* , */) {
-      touched = true;
-      cells.push(cell);
-      cell = '';
-      i += 1;
-      continue;
-    }
-    if (c === 0x0d /* CR */ || c === 0x0a /* LF */) {
-      endRecord();
-      i += c === 0x0d && text.charCodeAt(i + 1) === 0x0a ? 2 : 1;
-      continue;
-    }
-    touched = true;
     cell += text[i];
     i += 1;
   }
-  // The last record, when the file does not end with a line break.
-  if (touched || cell !== '' || cells.length > 0) endRecord();
-  return records;
+  // The last record, when the text does not end with a line break.
+  endRecord();
+  return { records, truncated: false };
 }
 
 /** Characters that make a spreadsheet read a cell as a formula (D37). */

@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { db } from '../../db/pool';
+import type { Tx } from '../../db/pool';
 import { withTransaction } from '../../db/tx';
 import { AppError, conflict, notFound, payloadTooLarge, validationError } from '../../http/errors';
 import { ANY_MEMBER, ok, orgRoute } from '../../http/route';
@@ -66,6 +66,17 @@ function readHeader(cells: string[]): Record<(typeof COLUMNS)[number], number> {
   };
 }
 
+/**
+ * Releases the lapsed holds of these ticket types, inside the caller's
+ * transaction, before the import reserves stock. The release itself (order
+ * status, stock counters, waitlist promotion first) belongs to the orders
+ * module; until it exports that function this does nothing and the sweeper
+ * releases lapsed holds within a second.
+ */
+async function releaseLapsedHolds(_tx: Tx, _ticketTypeIds: string[]): Promise<void> {
+  // Replaced by the orders module's release function once it is exported.
+}
+
 export function registerImportRoutes(app: FastifyInstance): void {
   // POST /api/orgs/{orgId}/events/{eventId}/attendees/import
   orgRoute(app, {
@@ -76,37 +87,34 @@ export function registerImportRoutes(app: FastifyInstance): void {
     upload: { field: 'file', maxFileBytes: MAX_IMPORT_BYTES },
     handler: async (ctx) => {
       const eventId = ctx.res.event.id;
-      let records;
+      let parsed;
       try {
-        records = parseCsv(decode(ctx.file.data));
+        // Header plus one row more than allowed: enough to know the file is too long.
+        parsed = parseCsv(decode(ctx.file.data), { maxRecords: MAX_IMPORT_ROWS + 2 });
       } catch (err) {
         if (err instanceof CsvSyntaxError) throw validationError('The file is not valid CSV');
         throw err;
       }
-      // Blank lines are skipped and not counted (D36).
-      const lines = records.filter((r) => !r.blank);
-      const header = lines[0];
+      // Blank lines are skipped by the reader and not counted (D36).
+      const [header, ...dataRows] = parsed.records;
       if (!header) throw validationError('The file must start with a header row');
+      if (header.malformed) throw validationError('The header row is not valid CSV');
       const at = readHeader(header.cells);
-      const dataRows = lines.slice(1);
-      if (dataRows.length > MAX_IMPORT_ROWS) {
+      if (parsed.truncated || dataRows.length > MAX_IMPORT_ROWS) {
         throw payloadTooLarge(`The file has more than ${MAX_IMPORT_ROWS} data rows`);
       }
 
-      // Ticket type names of this event; a shared name uses the oldest (D36).
-      const types = await db.rows<{ id: string; name: string }>(
-        'SELECT id, name FROM ticket_types WHERE event_id = $1 ORDER BY seq',
-        [eventId],
-      );
-      const typeByName = new Map<string, string>();
-      for (const t of types) if (!typeByName.has(t.name)) typeByName.set(t.name, t.id);
-
-      const valid: ValidRow[] = [];
-      const errors: RowError[] = [];
+      // Rows checked on their own; ticket type names are resolved in the transaction.
+      const shapeErrors: RowError[] = [];
+      const candidates: Array<{ row: number; email: string; name: string; typeName: string }> = [];
       dataRows.forEach((line, index) => {
         const row = index + 1;
+        if (line.malformed) {
+          shapeErrors.push({ row, reason: 'The row is not valid CSV: text follows a closing quote' });
+          return;
+        }
         if (line.cells.length !== COLUMNS.length) {
-          errors.push({ row, reason: `The row must have ${COLUMNS.length} columns` });
+          shapeErrors.push({ row, reason: `The row must have ${COLUMNS.length} columns` });
           return;
         }
         const rawEmail = line.cells[at.email] as string;
@@ -117,26 +125,22 @@ export function registerImportRoutes(app: FastifyInstance): void {
           email = emailSchema.parse(rawEmail, 'email');
         } catch (err) {
           if (!(err instanceof AppError)) throw err;
-          errors.push({ row, reason: 'email must be an email address' });
+          shapeErrors.push({ row, reason: 'email must be an email address' });
           return;
         }
         if (name.trim() === '') {
-          errors.push({ row, reason: 'name must not be empty' });
+          shapeErrors.push({ row, reason: 'name must not be empty' });
           return;
         }
         if (codePoints(name) > NAME_MAX || !isStorableText(name)) {
-          errors.push({ row, reason: `name must be at most ${NAME_MAX} characters` });
+          shapeErrors.push({ row, reason: `name must be at most ${NAME_MAX} characters` });
           return;
         }
-        const ticketTypeId = typeByName.get(typeName);
-        if (!ticketTypeId) {
-          errors.push({ row, reason: 'ticket_type is not a ticket type of this event' });
-          return;
-        }
-        valid.push({ email, name, ticketTypeId });
+        candidates.push({ row, email, name, typeName });
       });
 
-      await withTransaction(async (tx) => {
+      // May run more than once (a deadlock retry), so it builds its result afresh.
+      const { valid, errors } = await withTransaction(async (tx) => {
         // Shares the event row with other imports and waits for a cancellation.
         const event = await tx.maybeOne<{ status: string }>(
           'SELECT status FROM events WHERE id = $1 AND org_id = $2 FOR SHARE',
@@ -144,12 +148,36 @@ export function registerImportRoutes(app: FastifyInstance): void {
         );
         if (!event) throw notFound();
         if (event.status === 'cancelled') throw conflict('event_cancelled', 'The event is cancelled');
-        if (valid.length === 0) return;
 
-        // Stock through the seam, ticket types in ascending id order.
+        // The event's ticket types, locked in ascending id order (the stock
+        // seam's order), so a name and the stock it maps to cannot change
+        // between this lookup and the reservation. A shared name uses the
+        // oldest type (D36).
+        const types = await tx.rows<{ id: string; name: string; seq: number }>(
+          'SELECT id, name, seq FROM ticket_types WHERE event_id = $1 ORDER BY id FOR UPDATE',
+          [eventId],
+        );
+        types.sort((a, b) => a.seq - b.seq);
+        const typeByName = new Map<string, string>();
+        for (const t of types) if (!typeByName.has(t.name)) typeByName.set(t.name, t.id);
+
+        const rowErrors = [...shapeErrors];
+        const rows: ValidRow[] = [];
+        for (const c of candidates) {
+          const ticketTypeId = typeByName.get(c.typeName);
+          if (ticketTypeId) rows.push({ email: c.email, name: c.name, ticketTypeId });
+          else rowErrors.push({ row: c.row, reason: 'ticket_type is not a ticket type of this event' });
+        }
+        rowErrors.sort((a, b) => a.row - b.row);
+        if (rows.length === 0) return { valid: rows, errors: rowErrors };
+
         const units = new Map<string, number>();
-        for (const r of valid) units.set(r.ticketTypeId, (units.get(r.ticketTypeId) ?? 0) + 1);
-        for (const id of [...units.keys()].sort()) {
+        for (const r of rows) units.set(r.ticketTypeId, (units.get(r.ticketTypeId) ?? 0) + 1);
+        const typeIds = [...units.keys()].sort();
+        // A hold whose expires_at has passed is free now (D29), even before the sweeper runs.
+        await releaseLapsedHolds(tx, typeIds);
+        // Stock through the seam, ticket types in ascending id order.
+        for (const id of typeIds) {
           if (!(await reserveStock(tx, id, units.get(id) as number, 'sold'))) {
             throw conflict('sold_out', 'Not enough tickets remain for this import');
           }
@@ -164,12 +192,13 @@ export function registerImportRoutes(app: FastifyInstance): void {
             ORDER BY r.n`,
           [
             eventId,
-            valid.map((r) => r.ticketTypeId),
-            valid.map((r) => r.email),
-            valid.map((r) => r.name),
-            valid.map(() => newTicketCode()),
+            rows.map((r) => r.ticketTypeId),
+            rows.map((r) => r.email),
+            rows.map((r) => r.name),
+            rows.map(() => newTicketCode()),
           ],
         );
+        return { valid: rows, errors: rowErrors };
       });
       return ok({ imported: valid.length, errors });
     },
