@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { api, BASE_URL } from '../helpers/api.mjs';
+import { api, BASE_URL, brief } from '../helpers/api.mjs';
 import { allAttendees, eventPath, guestRow, HEADER, importCsv, setupDoor, toCsv } from '../helpers/door.mjs';
 
 function slowPost(url, token, body, beforeBody) {
@@ -18,7 +18,11 @@ function slowPost(url, token, body, beforeBody) {
     }, (res) => {
       let text = '';
       res.on('data', (c) => { text += c; });
-      res.on('end', () => resolve({ status: res.statusCode, text }));
+      res.on('end', () => {
+        let body = null;
+        try { body = JSON.parse(text); } catch { body = null; }
+        resolve({ status: res.statusCode, body });
+      });
     });
     req.on('error', reject);
     req.flushHeaders();
@@ -29,15 +33,15 @@ function slowPost(url, token, body, beforeBody) {
 test('a staff member removed before the body arrives cannot check a ticket in', async () => {
   const ctx = await setupDoor();
   const imported = await importCsv(ctx.owner.token, ctx.org.id, ctx.event.id, toCsv([HEADER, guestRow('Wilhelmina Asante')]));
-  assert.equal(imported.status, 200, imported.text);
+  assert.equal(imported.status, 200, brief(imported));
   const [ticket] = await allAttendees(ctx.owner.token, ctx.org.id, ctx.event.id);
 
   const res = await slowPost(`${BASE_URL}${eventPath(ctx.org.id, ctx.event.id)}/check-in`, ctx.staff.token, { code: ticket.code }, async () => {
     await sleep(300);
     const removed = await api('DELETE', `/api/orgs/${ctx.org.id}/members/${ctx.staff.user.id}`, { token: ctx.owner.token });
-    assert.equal(removed.status, 204, removed.text);
+    assert.equal(removed.status, 204, brief(removed));
   });
-  assert.equal(res.status, 404, res.text);
+  assert.equal(res.status, 404, brief(res));
   const [after] = await allAttendees(ctx.owner.token, ctx.org.id, ctx.event.id);
   assert.equal(after.status, 'valid');
   assert.equal(after.checked_in_at, null);
