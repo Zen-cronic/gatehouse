@@ -178,7 +178,7 @@ export async function refundTickets(request: RefundRequest): Promise<RefundResul
 
     const updated = await tx.one<OrderWithItemsRow>(`${ORDER_SELECT} WHERE o.id = $1`, [order.id]);
     const body = { refund: serializeRefund(refund), order: serializeOrder(updated) };
-    await enqueueWebhookEvent(tx, { orgId: order.org_id, type: 'order.refunded', data: body });
+    await enqueueWebhookEvent(tx, { orgId: order.org_id, eventId: order.event_id, type: 'order.refunded', data: body });
     await storeIdempotentResponse(tx, scope, 201, body, refund.id);
     return { status: 201, body };
   });

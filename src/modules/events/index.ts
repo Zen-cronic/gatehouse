@@ -279,6 +279,7 @@ export function register(app: FastifyInstance): void {
         // event.cancelled is created last.
         await enqueueWebhookEvent(tx, {
           orgId: updated.org_id,
+          eventId: updated.id,
           type: 'event.cancelled',
           data: { event: serializeEvent(updated) },
         });

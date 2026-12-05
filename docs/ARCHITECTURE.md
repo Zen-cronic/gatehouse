@@ -30,6 +30,7 @@ src/shared/serializers.ts row to JSON for every object in DECISIONS "Shapes"
 src/shared/stock.ts       seam: reserve, commit and release stock; waitlist promoter
 src/shared/webhook-events.ts  seam: enqueueWebhookEvent (the outbox)
 src/shared/loops.ts       seam: background loop registry
+src/shared/access.ts      seam: team access (the only place team rules live)
 src/shared/safe-error.ts  describeError: what may be logged about an error
 src/modules/<name>/index.ts   exports register(app); one folder per module
 ```
@@ -80,7 +81,7 @@ Stages 1 to 3 run before the request body is read. The handler receives its inpu
 |---|---|---|
 | `publicRoute(app, spec)` | anyone; the Authorization header is ignored | `ctx.user` is `null` |
 | `userRoute(app, spec)` | any signed-in user | `ctx.user` |
-| `orgRoute(app, spec)` | a member of the org named by `:orgId`, with a role in `spec.roles` | `ctx.user`, `ctx.org`, `ctx.role` |
+| `orgRoute(app, spec)` | a member of the org named by `:orgId`, with a role in `spec.roles` | `ctx.user`, `ctx.org`, `ctx.role`, `ctx.access` |
 
 Spec fields:
 
@@ -263,13 +264,36 @@ setWaitlistPromoter(fn: (tx: Tx, ticketTypeId: string) => Promise<void>): void
 ```ts
 enqueueWebhookEvent(
   tx: Tx,
-  event: { orgId: string; type: WebhookEventType; data: Record<string, unknown> },
+  event: { orgId: string; eventId: string; type: WebhookEventType; data: Record<string, unknown> },
 ): Promise<{ eventId: string; deliveries: number }>
 ```
 
 Call it inside the transaction of the triggering action. It writes one `webhook_events` row and one `webhook_deliveries` row per webhook of that org subscribed to the type, so the event commits or rolls back with the action. `data` is built with the serializers (D41). Every key named `code` is removed from it, at any depth. When at least one delivery was queued it also sends `pg_notify('gatehouse_webhook_deliveries', eventId)` (constant `WEBHOOK_NOTIFY_CHANNEL`), which listeners receive at commit.
 
 The webhooks module owns the rest: the worker claims due `webhook_deliveries` rows with `FOR UPDATE SKIP LOCKED` (`status = 'pending' AND next_attempt_at <= now()`, with `locked_until` as the claim), sends, writes one `webhook_delivery_attempts` row per try, and sets `attempts`, `next_attempt_at`, `status` and `completed_at`. The delivery body is `{id: event.id, type, created_at, data: payload}`.
+
+### Team access (`src/shared/access.ts`)
+
+Addendum A. Every team rule is here; a module never queries `teams` or `team_memberships` for access itself. The pipeline puts the caller's `Access` in `ctx.access` on every `orgRoute` (in `load`, `authorize` and the handler). Routes keep `roles`; team rules go in `load` (an event the caller cannot see is `notFound()`) and `authorize` (seen but not allowed is `forbidden()`).
+
+```ts
+interface Access { orgId; userId; role; unrestricted: boolean; covered: ReadonlySet<string>; led: ReadonlySet<string> }
+
+loadAccess(q, orgId, userId, role): Promise<Access>   // the pipeline calls this; no query for an owner
+canSee(access, teamId | null): boolean                // unrestricted, or no team, or a covered team
+leads(access, teamId | null): boolean                 // a led team; false for no team and for an owner
+mayHandleMoney(access, teamId | null): boolean        // an owner, or leads(): refunds, ledger entries
+isLeadAnywhere(access): boolean                       // may use the ledger and webhook routes at all (with the owner role)
+coveredEventsSql(access, 'e.team_id', firstParam)     // {sql, params}: list filter, "the caller may see this event"
+ledEventsSql(access, 'e.team_id', firstParam)         // {sql, params}: list filter, "the caller may handle this event's money"
+lockAccess(tx, orgId, userId): Promise<Access>        // first statement of a write: lock the caller, read again, 404 if gone
+lockTeamTree(tx, orgId): Promise<void>                // teams module only: before creating, moving or deleting a team
+```
+
+- Single rows: `if (!canSee(ctx.access, event.team_id)) throw notFound()` in `load`.
+- Lists: `const seen = coveredEventsSql(ctx.access, 'e.team_id', 3)` then `... AND ${seen.sql}` with `[...yourParams, ...seen.params]`. Both list helpers always use exactly two parameters and read the caller's role and teams inside your statement, so the rows and the teams are one snapshot. The covered form is always true for an owner and for staff in no team. The led form is always true only for an owner (the statement checks the role itself, so do not branch) and never holds for an event with no team.
+- Writes: `const access = await lockAccess(tx, orgId, ctx.user.id)` first in the transaction, then check `access.role`, `canSee` or `leads` again and answer 404 or 403 as the pipeline would. It replaces the per-module caller locks.
+- An event's team is `EventRow.team_id` (null for none) and `team_id` on every serialized event.
 
 ### Background loops (`src/shared/loops.ts`)
 
@@ -549,6 +573,7 @@ Files are `migrations/NNNN_lower_case_name.sql`. The `migrate` service applies t
 | 0300 to 0399 | refunds |
 | 0400 to 0499 | door |
 | 0500 to 0599 | webhooks |
+| 0600 to 0699 | teams (foundation) |
 
 ## Running it
 

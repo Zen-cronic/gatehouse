@@ -65,6 +65,8 @@ export function serializeEvent(row: EventRow) {
     ends_at: toIsoRequired(row.ends_at),
     status: row.status,
     cover_url: row.has_cover ? coverUrl(row.id) : null,
+    // The team the event belongs to, or null (Addendum A). On every event object.
+    team_id: row.team_id ?? null,
     created_at: toIsoRequired(row.created_at),
   };
 }

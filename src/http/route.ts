@@ -1,5 +1,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Readable } from 'node:stream';
+import { db } from '../db/pool';
+import { loadAccess } from '../shared/access';
+import type { Access } from '../shared/access';
 import { isUuid } from '../shared/ids';
 import type { OrgRow, Role } from '../shared/rows';
 import { authenticate, loadMembership } from './auth';
@@ -85,6 +88,12 @@ export interface OrgGateContext extends GateContext<AuthUser> {
   org: OrgRow;
   /** The caller's role in that org. */
   role: Role;
+  /**
+   * What the caller's teams let them see and lead (src/shared/access.ts).
+   * Use it in `load` (an event the caller cannot see is a 404) and in
+   * `authorize` (seen but not allowed is a 403).
+   */
+  access: Access;
 }
 
 /** Added for the handler, once stages 1 to 4 have passed. */
@@ -167,6 +176,7 @@ interface Gate {
   user: AuthUser | null;
   org?: OrgRow;
   role?: Role;
+  access?: Access;
   res: unknown;
 }
 
@@ -327,9 +337,10 @@ function define(app: FastifyInstance, kind: Kind, spec: CommonSpec<never, unknow
       const membership = await loadMembership(params.orgId as string, user.id);
       gate.org = membership.org;
       gate.role = membership.role;
+      gate.access = await loadAccess(db, membership.org.id, user.id, membership.role);
     }
     // Handlers and gate functions get what they need by name, never the raw request.
-    const gateCtx = { params, user, org: gate.org, role: gate.role };
+    const gateCtx = { params, user, org: gate.org, role: gate.role, access: gate.access };
     if (load) gate.res = await load(gateCtx);
     if (roles && (!gate.role || !roles.includes(gate.role))) throw forbidden();
     if (authorize) await authorize({ ...gateCtx, res: gate.res });
@@ -381,6 +392,7 @@ function define(app: FastifyInstance, kind: Kind, spec: CommonSpec<never, unknow
         user: gate.user,
         org: gate.org,
         role: gate.role,
+        access: gate.access,
         res: gate.res,
         get body() {
           return spec.body ? body : notDeclared('body', 'body');

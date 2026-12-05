@@ -103,7 +103,7 @@ export async function payOrder(known: OrderWithItemsRow, buyer: AuthUser, card: 
     const order: OrderWithItemsRow = { ...row, items: known.items };
     const tickets = await issueTickets(tx, order, { email: buyer.email, name: buyer.name });
     await recordPayment(tx, order);
-    await enqueueWebhookEvent(tx, { orgId: order.org_id, type: 'order.paid', data: { order: serializeOrder(order) } });
+    await enqueueWebhookEvent(tx, { orgId: order.org_id, eventId: order.event_id, type: 'order.paid', data: { order: serializeOrder(order) } });
     return { order, tickets };
   });
   if (!paid) invalidState();

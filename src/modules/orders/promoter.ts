@@ -78,6 +78,7 @@ export async function promoteWaitlist(tx: Tx, ticketTypeId: string): Promise<voi
       await tx.query('DELETE FROM waitlist_entries WHERE id = $1', [person.entry_id]);
       await enqueueWebhookEvent(tx, {
         orgId: event.org_id,
+        eventId: event.id,
         type: 'waitlist.promoted',
         data: { order: serializeOrder(order) },
       });

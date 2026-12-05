@@ -49,6 +49,7 @@ export function registerCheckInRoutes(app: FastifyInstance): void {
         if (admitted) {
           await enqueueWebhookEvent(tx, {
             orgId: ctx.org.id,
+            eventId: admitted.event_id,
             type: 'ticket.checked_in',
             data: { ticket: serializeTicketWithoutCode(admitted) },
           });

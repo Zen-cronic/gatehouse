@@ -160,6 +160,7 @@ async function queueRefundEvents(tx: Tx, event: EventRow, refundIds: readonly st
     if (!order) throw new Error('A refund of an event cancellation has no order');
     await enqueueWebhookEvent(tx, {
       orgId: event.org_id,
+      eventId: event.id,
       type: 'order.refunded',
       data: { order: serializeOrder(order), refund: serializeRefund(refund) },
     });

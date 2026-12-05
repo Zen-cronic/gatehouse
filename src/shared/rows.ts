@@ -2,6 +2,8 @@
 // `seq` is the hidden creation-order column that lists and cursors use.
 
 export type Role = 'owner' | 'staff';
+export type TeamRole = 'lead' | 'member';
+export type WebhookScope = 'org' | 'lead';
 export type EventStatus = 'draft' | 'published' | 'cancelled';
 export type OrderStatus = 'pending' | 'paid' | 'cancelled' | 'expired' | 'partially_refunded' | 'refunded';
 export type TicketStatus = 'valid' | 'void' | 'checked_in';
@@ -55,6 +57,8 @@ export interface EventRow {
   ends_at: Date;
   status: EventStatus;
   has_cover: boolean;
+  /** The team the event belongs to, or null for none (Addendum A). */
+  team_id: string | null;
   published_at: Date | null;
   cancelled_at: Date | null;
   created_at: Date;
@@ -156,6 +160,10 @@ export interface WebhookRow {
   url: string;
   events: WebhookEventType[];
   secret: string;
+  /** Who created it. Null only for webhooks made before teams existed. */
+  created_by: string | null;
+  /** 'org': receives everything. 'lead': only events its creator leads when they fire. */
+  scope: WebhookScope;
   created_at: Date;
 }
 
@@ -191,5 +199,23 @@ export interface DeliveryAttemptRow {
   attempt: number;
   status_code: number | null;
   error: string | null;
+  created_at: Date;
+}
+
+export interface TeamRow {
+  id: string;
+  seq: number;
+  org_id: string;
+  name: string;
+  parent_team_id: string | null;
+  created_at: Date;
+}
+
+export interface TeamMembershipRow {
+  team_id: string;
+  user_id: string;
+  org_id: string;
+  role: TeamRole;
+  seq: number;
   created_at: Date;
 }

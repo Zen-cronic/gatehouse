@@ -1,0 +1,80 @@
+import type { Queryable, Tx } from '../db/pool';
+import { notFound } from '../http/errors';
+import { buildAccess } from './access-rules';
+import type { Access } from './access-rules';
+import type { Role } from './rows';
+
+// Team access (Addendum A). This file is the only place where the team rules
+// live: what a caller may see and what a caller leads. Modules ask it; they
+// do not query teams themselves.
+//
+//   - An owner sees and manages everything.
+//   - Staff in no team see every event of the org.
+//   - Staff in at least one team see an event only if it has no team or its
+//     team is in the subtree of a team they belong to ("covered").
+//   - Someone who is `lead` of a team leads the events of that team's
+//     subtree ("led"): they may also refund, read the ledger and manage their
+//     own webhooks for those events. Nobody leads an event with no team.
+
+export { buildAccess, canSee, coveredEventsSql, isLeadAnywhere, leads, ledEventsSql, mayHandleMoney } from './access-rules';
+export type { Access, SqlCondition } from './access-rules';
+
+// Deeper than any tree the API allows (5 levels): it only stops a runaway walk.
+const MAX_WALK = 8;
+
+/**
+ * The caller's access in an org. No query for an owner; one query for staff:
+ * their teams and every team below them.
+ */
+export async function loadAccess(q: Queryable, orgId: string, userId: string, role: Role): Promise<Access> {
+  if (role === 'owner') return buildAccess(orgId, userId, role, []);
+  const subtree = await q.rows<{ id: string; led: boolean }>(
+    `WITH RECURSIVE walk AS (
+       SELECT tm.team_id AS id, (tm.role = 'lead') AS led, 1 AS depth
+         FROM team_memberships tm
+        WHERE tm.org_id = $1 AND tm.user_id = $2
+       UNION ALL
+       SELECT t.id, walk.led, walk.depth + 1
+         FROM teams t
+         JOIN walk ON t.parent_team_id = walk.id
+        WHERE t.org_id = $1 AND walk.depth < ${MAX_WALK}
+     )
+     SELECT id, bool_or(led) AS led FROM walk GROUP BY id`,
+    [orgId, userId],
+  );
+  return buildAccess(orgId, userId, role, subtree);
+}
+
+/** The lock that orders changes to an org's team tree against the reads that rely on it. */
+function teamTreeKey(orgId: string): string {
+  return `teams:${orgId}`;
+}
+
+/**
+ * For a write: call it first inside the transaction. It share-locks the
+ * caller's org membership row and reads the role and the teams again, so the
+ * answer is what is true now, and it stays true until the transaction ends:
+ * removing the caller from the org, changing their role or changing their
+ * teams waits for this transaction, and so does a change to the team tree.
+ * Throws the standard 404 when the caller is no longer a member. Check the
+ * returned access (role, `canSee`, `leads`) before writing, and answer 404
+ * or 403 as the pipeline would.
+ */
+export async function lockAccess(tx: Tx, orgId: string, userId: string): Promise<Access> {
+  await tx.query('SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0))', [teamTreeKey(orgId)]);
+  const member = await tx.maybeOne<{ role: Role }>(
+    'SELECT role FROM memberships WHERE org_id = $1 AND user_id = $2 FOR SHARE',
+    [orgId, userId],
+  );
+  if (!member) throw notFound();
+  return loadAccess(tx, orgId, userId, member.role);
+}
+
+/**
+ * For the teams module only: taken before creating, moving or deleting a
+ * team, so depth and cycle checks see a settled tree and no write is judged
+ * against a tree that is changing under it. Take it before `lockAccess`.
+ */
+export async function lockTeamTree(tx: Tx, orgId: string): Promise<void> {
+  await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [teamTreeKey(orgId)]);
+}

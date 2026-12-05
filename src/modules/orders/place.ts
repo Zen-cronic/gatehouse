@@ -62,6 +62,6 @@ export async function placeOrder(tx: Tx, input: PlaceOrder): Promise<PlacedOrder
   });
   if (!free) return { order, tickets: [] };
   const tickets = await issueTickets(tx, order, input.buyer);
-  await enqueueWebhookEvent(tx, { orgId: order.org_id, type: 'order.paid', data: { order: serializeOrder(order) } });
+  await enqueueWebhookEvent(tx, { orgId: order.org_id, eventId: order.event_id, type: 'order.paid', data: { order: serializeOrder(order) } });
   return { order, tickets };
 }
