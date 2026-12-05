@@ -332,6 +332,34 @@ Things to know:
 - Deleting a webhook cascades to its deliveries and attempts.
 - Indexes for the list routes: `events (org_id, seq)`, `events (seq) WHERE status = 'published'`, `ticket_types (event_id, seq)`, `orders (user_id, seq)`, `orders (org_id, seq)`, `orders (expires_at) WHERE status = 'pending'`, `tickets (event_id, seq)`, `tickets (order_id, seq)`, `tickets (holder_email, seq)`, `ledger_entries (org_id, seq)`, `ledger_entries (org_id, type) INCLUDE (amount_cents)`, `waitlist_entries (ticket_type_id, seq)`, `webhooks (org_id, seq)`, `webhook_delivery_attempts (webhook_id, seq)`.
 
+## Events module
+
+`src/modules/events/` holds events, ticket types, time zones and the public event routes. Judgment calls are in `docs/decisions/events.md`.
+
+| File | Routes | How |
+|---|---|---|
+| `index.ts` | `POST`, `GET .../events`; `GET`, `PATCH .../events/:eventId`; `POST .../publish`, `POST .../cancel`; `POST .../ticket-types`, `PATCH .../ticket-types/:ttId`; `GET /api/events`, `GET /api/events/:eventId` | `loadEvent` scopes the event to the path's org at stage 2 (and `loadTicketType` the ticket type to that event). Public routes read published events only, so a draft or cancelled event is a 404. Lists read `events (org_id, seq)` or `events (seq) WHERE status = 'published'`; `?org=` is a declared filter, so it binds the cursor. An event detail is two queries, whatever the number of ticket types |
+| `inputs.ts` | | Body schemas, `resolveEventTimes` (local times to UTC, `invalid_local_time`, end after start) and `checkSalesWindow` |
+| `timezone.ts` | | `isValidTimeZone` (IANA names only, in their own casing) and `localToUtc`: candidate offsets from `Intl` a day either side, kept when they agree; none is a gap, two is an overlap resolved to the earlier instant |
+| `cancellation.ts` | | The event-cancellation seam, below |
+
+Writes run in a transaction that locks the event row first: `FOR NO KEY UPDATE` for PATCH, publish and cancel, `FOR SHARE` before a ticket type is created or edited (then the ticket type `FOR UPDATE`). Inside it the merged values are validated (400), then `event_cancelled` is checked before any other 409 (D22, D23). Raising a ticket type's `quantity` calls `stockIncreased` in the same transaction.
+
+### Event cancellation seam (`src/modules/events/cancellation.ts`)
+
+```ts
+import { setEventCancelHandler } from '../events';
+
+setEventCancelHandler(async (tx: Tx, event: EventRow) => { ... });
+```
+
+`POST /api/orgs/{orgId}/events/{eventId}/cancel` (owners) runs one transaction: it locks the event, sets `status = 'cancelled'` and `cancelled_at`, calls the registered handler with the transaction and the updated event row, then enqueues `event.cancelled` with `{event}` last (D33). The default handler does nothing. The module that owns orders, tickets, refunds, the ledger and the waitlist registers the real one in its `register(app)`: void the tickets, refund the paid ones (one refund entry and one `order.refunded` per order), cancel pending orders, release stock with `promote: false` and clear the waitlist.
+
+- Use `tx` only, and touch only the database: the transaction runs again from the start after a deadlock, so the handler can run more than once for one request.
+- The event row is already locked. Lock ticket types in ascending id order, as everywhere else.
+- A throw rolls back the whole cancellation, status included.
+- This is the one exception to "do not import another module's files": the setter lives with the route that calls it.
+
 ## Door module
 
 `src/modules/door/` holds check-in, the attendee list, CSV import and export, and covers. Judgment calls are in `docs/decisions/door.md`.
