@@ -1,5 +1,6 @@
 import { badRequest, validationError } from '../../http/errors';
 import { v } from '../../http/validate';
+import { MAX_PER_ORDER, MAX_PRICE_CENTS, MAX_TICKET_QUANTITY } from '../../shared/limits';
 import { isValidTimeZone, localToUtc, parseLocalTime } from './timezone';
 
 // Input schemas for events and ticket types, and the checks that need more
@@ -39,9 +40,9 @@ export const updateEventBody = v.object({
 });
 
 const name = v.string({ min: 1, max: 200 });
-const priceCents = v.int({ min: 0, max: 100_000_000 });
-const quantity = v.int({ min: 1, max: 1_000_000 });
-const maxPerOrder = v.int({ min: 1, max: 1_000 });
+const priceCents = v.int({ min: 0, max: MAX_PRICE_CENTS });
+const quantity = v.int({ min: 1, max: MAX_TICKET_QUANTITY });
+const maxPerOrder = v.int({ min: 1, max: MAX_PER_ORDER });
 const salesTime = v.nullable(v.timestamp());
 
 export const createTicketTypeBody = v.object({

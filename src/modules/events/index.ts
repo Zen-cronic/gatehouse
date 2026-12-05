@@ -1,8 +1,8 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { db } from '../../db/pool';
 import type { Tx } from '../../db/pool';
 import { withTransaction } from '../../db/tx';
-import { conflict, notFound } from '../../http/errors';
+import { conflict, notFound, validationError } from '../../http/errors';
 import { ANY_MEMBER, OWNER_ONLY, created, ok, orgRoute, publicRoute } from '../../http/route';
 import type { EventRow, TicketTypeRow } from '../../shared/rows';
 import { serializeEvent, serializeTicketType } from '../../shared/serializers';
@@ -39,12 +39,53 @@ async function loadTicketType(eventId: string, ticketTypeId: string): Promise<Ti
   return row;
 }
 
-function ticketTypesOf(eventId: string): Promise<TicketTypeRow[]> {
-  return db.rows<TicketTypeRow>('SELECT * FROM ticket_types WHERE event_id = $1 ORDER BY seq', [eventId]);
+/**
+ * `{event, ticket_types}` read from one snapshot, so the two always belong to
+ * the same moment. `scope` is the org for the member route, or 'published'
+ * for the public route. An event that left the scope since stage 2 is a 404.
+ */
+async function eventDetail(eventId: string, scope: { orgId: string } | 'published') {
+  return withTransaction(
+    async (tx) => {
+      const event =
+        scope === 'published'
+          ? await tx.maybeOne<EventRow>(`SELECT * FROM events WHERE id = $1 AND status = 'published'`, [eventId])
+          : await tx.maybeOne<EventRow>('SELECT * FROM events WHERE id = $1 AND org_id = $2', [eventId, scope.orgId]);
+      if (!event) throw notFound();
+      const ticketTypes = await tx.rows<TicketTypeRow>('SELECT * FROM ticket_types WHERE event_id = $1 ORDER BY seq', [
+        eventId,
+      ]);
+      return { event: serializeEvent(event), ticket_types: ticketTypes.map(serializeTicketType) };
+    },
+    { isolation: 'repeatable read' },
+  );
 }
 
-function eventDetail(event: EventRow, ticketTypes: TicketTypeRow[]) {
-  return { event: serializeEvent(event), ticket_types: ticketTypes.map(serializeTicketType) };
+/**
+ * Publish and cancel take no body. Nothing, whitespace or `{}` is accepted;
+ * anything else (malformed JSON, a field, an array) is 400 (D2, D6). Runs in
+ * the handler, so after the 401, 404 and 403 checks and before any change.
+ */
+function refuseBody(req: FastifyRequest): void {
+  const bytes = req.body;
+  if (bytes === undefined || bytes === null) return;
+  if (!Buffer.isBuffer(bytes)) throw validationError('This request takes no body');
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes).trim();
+  } catch {
+    throw validationError('This request takes no body');
+  }
+  if (text === '') return;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw validationError('The body is not valid JSON');
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed) || Object.keys(parsed).length > 0) {
+    throw validationError('This request takes no body');
+  }
 }
 
 /**
@@ -105,7 +146,7 @@ export function register(app: FastifyInstance): void {
     path: '/api/orgs/:orgId/events/:eventId',
     roles: ANY_MEMBER,
     load: async (ctx) => ({ event: await loadEvent(ctx.org.id, ctx.params.eventId as string) }),
-    handler: async (ctx) => ok(eventDetail(ctx.res.event, await ticketTypesOf(ctx.res.event.id))),
+    handler: async (ctx) => ok(await eventDetail(ctx.res.event.id, { orgId: ctx.org.id })),
   });
 
   // PATCH /api/orgs/{orgId}/events/{eventId}
@@ -160,6 +201,7 @@ export function register(app: FastifyInstance): void {
     roles: ANY_MEMBER,
     load: async (ctx) => ({ event: await loadEvent(ctx.org.id, ctx.params.eventId as string) }),
     handler: async (ctx) => {
+      refuseBody(ctx.req);
       const published = await withTransaction(async (tx) => {
         const event = await lockEventForUpdate(tx, ctx.res.event.id);
         refuseIfCancelled(event);
@@ -182,6 +224,7 @@ export function register(app: FastifyInstance): void {
     roles: OWNER_ONLY,
     load: async (ctx) => ({ event: await loadEvent(ctx.org.id, ctx.params.eventId as string) }),
     handler: async (ctx) => {
+      refuseBody(ctx.req);
       const cancelled = await withTransaction(async (tx) => {
         const event = await lockEventForUpdate(tx, ctx.res.event.id);
         refuseIfCancelled(event);
@@ -316,6 +359,6 @@ export function register(app: FastifyInstance): void {
       if (!event) throw notFound();
       return { event };
     },
-    handler: async (ctx) => ok(eventDetail(ctx.res.event, await ticketTypesOf(ctx.res.event.id))),
+    handler: async (ctx) => ok(await eventDetail(ctx.res.event.id, 'published')),
   });
 }
