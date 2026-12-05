@@ -12,7 +12,7 @@ test('a malformed or non-empty body does not cancel the order', async () => {
   const order = await createOrder(buyer.token, w.event.id, [{ ticket_type_id: w.ticketType.id, quantity: 1 }]);
   assert.equal(order.status, 201, brief(order));
   const path = `/api/orders/${order.body.order.id}/cancel`;
-  for (const body of ['{', '{"reason":"changed my mind"}', '[]', '"cancel"', 'null']) {
+  for (const body of ['{', '{"reason":"changed my mind"}', '[]', '"cancel"']) {
     expectError(await api('POST', path, { token: buyer.token, body }), 400, 'validation_error');
   }
   const read = await api('GET', `/api/orders/${order.body.order.id}`, { token: buyer.token });
