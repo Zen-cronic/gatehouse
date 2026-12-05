@@ -4,6 +4,7 @@
 // Waits for real time: runs only when ORDER_HOLD_SECONDS is 1..5.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { brief } from '../helpers/api.mjs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createOrder, payOrder, registerUser, setupPublishedEvent } from '../helpers/fixtures.mjs';
 
@@ -20,7 +21,7 @@ test('D29: a payment 250 ms before the hold is up succeeds, whenever in the seco
       await sleep(n * 100);
       const sent = Date.now();
       const order = await createOrder(buyer.token, w.event.id, items);
-      assert.equal(order.status, 201, order.text);
+      assert.equal(order.status, 201, brief(order));
       await sleep(sent + HOLD * 1000 - 250 - Date.now());
       return payOrder(buyer.token, order.body.order.id);
     }),
