@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { db } from '../../db/pool';
 import type { Tx } from '../../db/pool';
 import { withTransaction } from '../../db/tx';
-import { conflict, notFound } from '../../http/errors';
+import { conflict, forbidden, notFound } from '../../http/errors';
 import { ANY_MEMBER, created, noContent, ok, orgRoute, OWNER_ONLY, userRoute } from '../../http/route';
 import { v } from '../../http/validate';
 import type { OrgRow, Role, UserRow } from '../../shared/rows';
@@ -25,24 +25,52 @@ async function loadMember(orgId: string, userId: string): Promise<MemberRow> {
 }
 
 /**
- * Locks the org's owner rows and the target's row, and reports how many
- * owners there are besides the target (D43). Two requests that would each
- * remove an owner run one after the other from here on; the second one sees
- * what the first one did. The caller's own role is deliberately not read
- * again: the pipeline checked it before the lock.
+ * Locks the org's owner rows and returns the owners' user ids (D43). Every
+ * write to an org's memberships takes this lock first, so those writes run
+ * one after the other, and each one sees what the one before it did.
  */
-async function lockForOwnerChange(tx: Tx, orgId: string, userId: string): Promise<{ role: Role; otherOwners: number }> {
+async function lockOwners(tx: Tx, orgId: string): Promise<string[]> {
   const owners = await tx.rows<{ user_id: string }>(
     `SELECT user_id FROM memberships WHERE org_id = $1 AND role = 'owner' ORDER BY user_id FOR UPDATE`,
     [orgId],
   );
+  return owners.map((owner) => owner.user_id);
+}
+
+/**
+ * Inside the lock: the caller must still be an owner. The pipeline checked
+ * that before the lock, but another owner's request may have removed or
+ * demoted the caller since. A removed caller gets 404 and a demoted one 403,
+ * as the pipeline would have answered had it run a moment later.
+ */
+async function requireOwnerInLock(tx: Tx, orgId: string, callerId: string, ownerIds: string[]): Promise<void> {
+  if (ownerIds.includes(callerId)) return;
+  const membership = await tx.maybeOne<{ role: Role }>(
+    'SELECT role FROM memberships WHERE org_id = $1 AND user_id = $2',
+    [orgId, callerId],
+  );
+  throw membership ? forbidden() : notFound();
+}
+
+/**
+ * Takes the lock, then locks the target's row and reports the target's role
+ * and how many owners there are besides the target. The last-owner rule is
+ * checked with this before `requireOwnerInLock`, so two owners who demote or
+ * remove each other at once get one success and one 409 `last_owner` (D43).
+ */
+async function lockForOwnerChange(
+  tx: Tx,
+  orgId: string,
+  userId: string,
+): Promise<{ role: Role; otherOwners: number; ownerIds: string[] }> {
+  const ownerIds = await lockOwners(tx, orgId);
   const target = await tx.maybeOne<{ role: Role }>(
     'SELECT role FROM memberships WHERE org_id = $1 AND user_id = $2 FOR UPDATE',
     [orgId, userId],
   );
   // Removed by a request that finished while this one waited.
   if (!target) throw notFound();
-  return { role: target.role, otherOwners: owners.filter((owner) => owner.user_id !== userId).length };
+  return { role: target.role, otherOwners: ownerIds.filter((id) => id !== userId).length, ownerIds };
 }
 
 function lastOwner() {
@@ -129,16 +157,20 @@ export function register(app: FastifyInstance): void {
     roles: OWNER_ONLY,
     body: v.object({ email: v.email(), role: roleSchema }),
     handler: async (ctx) => {
-      const user = await db.maybeOne<UserRow>('SELECT * FROM users WHERE email = $1', [ctx.body.email]);
-      if (!user) throw notFound('No user has this email');
-      const added = await db.maybeOne<{ role: Role }>(
-        `INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, $3)
-         ON CONFLICT (org_id, user_id) DO NOTHING
-         RETURNING role`,
-        [ctx.org.id, user.id, ctx.body.role],
-      );
-      if (!added) throw conflict('already_member', 'This user is already a member');
-      return created(serializeMember(user, added.role));
+      const result = await withTransaction(async (tx) => {
+        await requireOwnerInLock(tx, ctx.org.id, ctx.user.id, await lockOwners(tx, ctx.org.id));
+        const user = await tx.maybeOne<UserRow>('SELECT * FROM users WHERE email = $1', [ctx.body.email]);
+        if (!user) throw notFound('No user has this email');
+        const added = await tx.maybeOne<{ role: Role }>(
+          `INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, $3)
+           ON CONFLICT (org_id, user_id) DO NOTHING
+           RETURNING role`,
+          [ctx.org.id, user.id, ctx.body.role],
+        );
+        if (!added) throw conflict('already_member', 'This user is already a member');
+        return { user, role: added.role };
+      });
+      return created(serializeMember(result.user, result.role));
     },
   });
 
@@ -155,6 +187,7 @@ export function register(app: FastifyInstance): void {
       await withTransaction(async (tx) => {
         const current = await lockForOwnerChange(tx, ctx.org.id, member.id);
         if (current.role === 'owner' && role !== 'owner' && current.otherOwners === 0) throw lastOwner();
+        await requireOwnerInLock(tx, ctx.org.id, ctx.user.id, current.ownerIds);
         if (current.role !== role) {
           await tx.query('UPDATE memberships SET role = $3 WHERE org_id = $1 AND user_id = $2', [ctx.org.id, member.id, role]);
         }
@@ -174,6 +207,7 @@ export function register(app: FastifyInstance): void {
       await withTransaction(async (tx) => {
         const current = await lockForOwnerChange(tx, ctx.org.id, member.id);
         if (current.role === 'owner' && current.otherOwners === 0) throw lastOwner();
+        await requireOwnerInLock(tx, ctx.org.id, ctx.user.id, current.ownerIds);
         await tx.query('DELETE FROM memberships WHERE org_id = $1 AND user_id = $2', [ctx.org.id, member.id]);
       });
       return noContent();
