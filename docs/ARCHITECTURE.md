@@ -369,8 +369,8 @@ setEventCancelHandler(async (tx: Tx, event: EventRow) => { ... });
 | File | Routes | How |
 |---|---|---|
 | `load.ts` | | `loadOrgEvent`: stage 2 for every org door route, the event scoped to the path's org |
-| `check-in.ts` | `POST .../events/:eventId/check-in` | Share-locks the caller's membership, then one conditional `UPDATE ... WHERE status = 'valid'` joined to the event, so concurrent scans admit a ticket once; `ticket.checked_in` is queued in the same transaction |
-| `attendees.ts` | `GET .../attendees`, `GET .../attendees.csv` | Tickets joined to ticket types, read by `tickets (event_id, seq)`. `q` is a declared filter, so it binds the cursor. The export is streamed, 1,000 rows at a time, from one repeatable-read snapshot on its own connection |
+| `check-in.ts` | `POST .../events/:eventId/check-in` | `lockCallerMembership` (in `load.ts`, also used by the import and the cover upload), then one conditional `UPDATE ... WHERE status = 'valid'` joined to the event, so concurrent scans admit a ticket once; `ticket.checked_in` is queued in the same transaction |
+| `attendees.ts` | `GET .../attendees`, `GET .../attendees.csv` | Tickets joined to ticket types, read by `tickets (event_id, seq)`. `q` is a declared filter, so it binds the cursor. The export reads 1,000 rows at a time from one repeatable-read snapshot into page buffers, returns the connection, then streams the buffers |
 | `csv.ts` | | RFC 4180 reader for the import; cell and line writer with the formula guard for the export |
 | `import.ts` | `POST .../attendees/import` | Parses and checks the whole file, then in one transaction checks the event, locks its ticket types and resolves names, reserves stock with `reserveStock(..., 'sold')` per ticket type in id order, and inserts every ticket in one statement |
 | `covers.ts` | `PUT .../cover`, `GET /api/events/:eventId/cover` | Type from the first bytes, bytes in `event_covers`, `events.has_cover` set in the same transaction; served only for published events |
