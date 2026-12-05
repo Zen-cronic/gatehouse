@@ -21,6 +21,27 @@ How coding agents build this repo: where the harness files are, which agents and
 
 The harness was copied in from https://github.com/Zen-cronic/agent-harness with `install.sh vendor <repo> event`, before the first project file. Its version is in `harness/HARNESS_VERSION`.
 
+## Which harness piece runs each stage
+
+Every brief names the piece it runs under. All of them are in this repo.
+
+| Stage | Harness piece |
+|---|---|
+| Rules for all work | `AGENTS.md` hard rules, and the rules in this file |
+| The day's shape | workflow `harness/workflows/timed-spec-build.md` |
+| Tests from the spec | agent `test-writer`, skill `spec-to-tests` |
+| Landing a change | `harness/scripts/land.sh`, `harness/scripts/new-worktree.sh` |
+| Review of every landing | agent `reviewer`, workflow `harness/workflows/review-after-change.md`, `harness/scripts/review.sh` |
+| A failed attempt, three times | skill `attempts-log`, `ATTEMPTS.md` |
+| A change to the spec (addendum) | skill `change-request` |
+| Acceptance against the running API | agent `acceptance-judge` |
+| Security pass | skill `security-pass` |
+| Load pass | skill `load-pass` |
+| Fresh-clone start | skill `compose-check`, `harness/scripts/compose-check.sh` |
+| Docs | skill `docs-pass` |
+| Before the repo goes public | `harness/scripts/check-clean.sh`, skill `log-scrub` |
+| Splitting a mixed working tree into commits | skill `commit-split` |
+
 ## How the work is organised
 
 - One lead session coordinates. It writes briefs, starts agents, rules on findings and keeps `TIMELINE.md` current. It writes no app code.

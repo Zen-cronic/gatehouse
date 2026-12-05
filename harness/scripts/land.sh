@@ -37,13 +37,21 @@ if [ "${1:-}" = "--run-one" ]; then
   exit 0
 fi
 
+# Run from a private copy, so a rebase that changes this file cannot change a run in progress
+if [ -z "${LAND_COPY:-}" ]; then
+  copy="$(mktemp "${TMPDIR:-/tmp}/land.XXXXXX")"
+  cp "$0" "$copy"
+  LAND_COPY="$copy" LAND_SELF="$0" exec bash "$copy" "$@"
+fi
+trap 'rm -f "$LAND_COPY"' EXIT
+
 mode=land; force=0
 case "${1:-}" in
   "") ;;
   --check) mode=check ;;
   --baseline) mode=baseline ;;
   --force) force=1 ;;
-  -h|--help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '2,22p' "${LAND_SELF:-$0}" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) die "unknown argument $1" ;;
 esac
 
@@ -93,7 +101,7 @@ run_files() {
   [ -s "$list" ] || { : > "$out"; return 0; }
   LAND_RUN="$run" BASE_URL="$base" xargs -P "$par" -n 1 "$self" --run-one < "$list" >> "$first"
   grep '^pass ' "$first" > "$out" || true
-  grep '^fail ' "$first" | cut -d' ' -f2- | while read -r f; do
+  { grep '^fail ' "$first" || true; } | cut -d' ' -f2- | while read -r f; do
     LAND_RUN="$run" BASE_URL="$base" "$self" --run-one "$f" >> "$out"
   done
 }
@@ -138,7 +146,7 @@ regressions() {
 }
 
 record() {
-  grep '^pass ' "$run/results.txt" | cut -d' ' -f2- | while read -r p; do
+  { grep '^pass ' "$run/results.txt" || true; } | cut -d' ' -f2- | while read -r p; do
     printf '%s %s\n' "$(git hash-object "$p")" "$p"
   done > "$gate/green.tmp"
   mv "$gate/green.tmp" "$gate/green.txt"
@@ -184,7 +192,7 @@ while :; do
     say "main moved while testing; rebasing and testing again"
     continue
   fi
-  trap 'rmdir "$lock" 2>/dev/null || true' EXIT
+  trap 'rmdir "$lock" 2>/dev/null || true; rm -f "$LAND_COPY"' EXIT
   before="$(git -C "$primary" rev-parse --short main)"
   git -C "$primary" merge --ff-only "$branch" >"$run/merge.log" 2>&1 || { cat "$run/merge.log" >&2; die "could not fast-forward main"; }
   git -C "$primary" push origin main >"$run/push.log" 2>&1 || say "warning: the push failed; see $run/push.log"
@@ -192,7 +200,7 @@ while :; do
   record landed
   (cd "$primary" && docker compose up -d --wait --build >"$run/integration.log" 2>&1) || say "warning: the integration stack on main did not rebuild; see $run/integration.log"
   rmdir "$lock" 2>/dev/null || true
-  trap - EXIT
+  trap 'rm -f "$LAND_COPY"' EXIT
   say "landed $branch on main at $(git rev-parse --short HEAD)"
   # Every landing is reviewed by a second model; see harness/workflows/review-after-change.md
   if command -v codex >/dev/null; then
