@@ -94,7 +94,7 @@ test('J6: an order with a code and seats replays; another seat is a conflict; a 
   const first = expectOk(await order(buyer.token, w.event.id, [{ ticket_type_id: w.rows.id, seats: ['F1', 'F2'] }], { promo: w.code.code, key }), 201, 'seats with a code');
   const replay = await order(buyer.token, w.event.id, [{ ticket_type_id: w.rows.id, seats: ['F2', 'F1'] }], { promo: w.code.code, key });
   assert.equal(replay.status, 201, 'the order of seats does not change the body');
-  assert.deepEqual(replay.body, first.body);
+  assert.deepEqual(replay.body, first, 'the original response');
   expectErr(await order(buyer.token, w.event.id, [{ ticket_type_id: w.rows.id, seats: ['F1', 'F3'] }], { promo: w.code.code, key }), 409, 'idempotency_conflict', 'another seat');
   expectErr(await order(buyer.token, w.event.id, [{ ticket_type_id: w.rows.id, seats: ['F1', 'F2'] }], { promo: w.other.code, key }), 409, 'idempotency_conflict', 'another code');
   const map = (await walk(undefined, seatMapPath(w.event.id, w.rows.id))).items;
