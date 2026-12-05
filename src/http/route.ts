@@ -5,6 +5,7 @@ import type { OrgRow, Role } from '../shared/rows';
 import { authenticate, loadMembership } from './auth';
 import type { AuthUser } from './auth';
 import { forbidden, notFound, payloadTooLarge, validationError } from './errors';
+import { safeHeaderValue, safeHeaders } from './headers';
 import { MultipartError, readUploadedFile } from './multipart';
 import type { UploadedFile } from './multipart';
 import { buildPage, parsePageRequest } from './pagination';
@@ -74,7 +75,6 @@ export function replay(status: number, body: unknown): Reply {
 
 /** Available in `load` and `authorize`: who is calling and which ids the path names. */
 export interface GateContext<TUser> {
-  req: FastifyRequest;
   /** Path parameters. Each one is a well-formed id, lower-cased. */
   params: Record<string, string>;
   user: TUser;
@@ -233,9 +233,9 @@ function notDeclared(name: string, option: string): never {
 
 function send(reply: FastifyReply, result: Reply): FastifyReply {
   reply.code(result.status);
-  if (result.headers) reply.headers(result.headers);
+  if (result.headers) reply.headers(safeHeaders(result.headers));
   if (result.raw) {
-    return reply.type(result.raw.contentType).send(result.raw.data);
+    return reply.type(safeHeaderValue(result.raw.contentType)).send(result.raw.data);
   }
   if (result.status === 204 || result.body === undefined) return reply.send();
   return reply.type('application/json; charset=utf-8').send(JSON.stringify(result.body));
@@ -243,8 +243,13 @@ function send(reply: FastifyReply, result: Reply): FastifyReply {
 
 function define(app: FastifyInstance, kind: Kind, spec: CommonSpec<never, unknown, unknown, unknown>, roles?: readonly Role[]): void {
   if (!spec.path.startsWith('/api/')) throw new Error(`Route path must start with /api/: ${spec.path}`);
-  if (kind === 'org' && !spec.path.includes('/:orgId')) {
+  const namesOrg = /\/:orgId(\/|$)/.test(spec.path);
+  if (kind === 'org' && !namesOrg) {
     throw new Error(`An org route needs :orgId in its path: ${spec.path}`);
+  }
+  // Only orgRoute checks that the caller belongs to the org a path names.
+  if (kind !== 'org' && namesOrg) {
+    throw new Error(`A path with :orgId must be declared with orgRoute, which checks membership: ${spec.path}`);
   }
   if (spec.body && spec.upload) throw new Error(`A route takes a JSON body or an upload, not both: ${spec.path}`);
   const load = spec.load as ((ctx: unknown) => Promise<unknown>) | undefined;
@@ -261,7 +266,8 @@ function define(app: FastifyInstance, kind: Kind, spec: CommonSpec<never, unknow
       gate.org = membership.org;
       gate.role = membership.role;
     }
-    const gateCtx = { req, params, user, org: gate.org, role: gate.role };
+    // Handlers and gate functions get what they need by name, never the raw request.
+    const gateCtx = { params, user, org: gate.org, role: gate.role };
     if (load) gate.res = await load(gateCtx);
     if (roles && (!gate.role || !roles.includes(gate.role))) throw forbidden();
     if (authorize) await authorize({ ...gateCtx, res: gate.res });
@@ -302,7 +308,6 @@ function define(app: FastifyInstance, kind: Kind, spec: CommonSpec<never, unknow
       ].join('\n');
       const page = spec.paginated ? parsePageRequest(rawQuery, cursorBinding) : undefined;
       const ctx = {
-        req,
         params: gate.params,
         user: gate.user,
         org: gate.org,

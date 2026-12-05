@@ -4,6 +4,7 @@ import type { Socket } from 'node:net';
 import { describeError } from '../shared/safe-error';
 import { AppError, errorBody } from './errors';
 import type { ErrorCode } from './errors';
+import { safeHeaders } from './headers';
 
 // The HTTP application: one Fastify instance with the body handling, the
 // error body, the 404 for unknown routes and the request log that every
@@ -64,7 +65,7 @@ function serializeLoggedError(err: unknown): { [key: string]: unknown; type: str
 }
 
 function sendError(reply: FastifyReply, response: ErrorResponse): FastifyReply {
-  if (response.headers) reply.headers(response.headers);
+  if (response.headers) reply.headers(safeHeaders(response.headers));
   return reply
     .code(response.status)
     .type(JSON_TYPE)
