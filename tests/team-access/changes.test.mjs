@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { api, expectError } from '../helpers/api.mjs';
 import {
   brief, getLedger, ledgerPages, money, mustAddTeamMember, mustMoveEvent, mustRefund, mustRemoveFromTeam, orgOrders, paid,
-  refund, summaryOf, teamWorld,
+  refund, assertSummary, summaryOf, teamWorld,
 } from '../helpers/team-money.mjs';
 
 test('A10: a lead demoted to member of their team gets 403 on a refund they could do a moment before', async () => {
@@ -46,14 +46,14 @@ test('A9 rule 8: an event moved from Music to Sports leaves the Music lead ledge
   const t = (who) => w.users[who].token;
 
   const leadBefore = await ledgerPages(t('leadMusic'), w.org.id);
-  assert.deepEqual(leadBefore.summaries.at(-1), summaryOf(m.of(['music', 'jazz'])), 'the Music lead had the Music entries');
+  assertSummary(leadBefore.summaries.at(-1), summaryOf(m.of(['music', 'jazz'])), 'the Music lead had the Music entries');
 
   await mustMoveEvent(w.owner.token, w.org.id, w.events.music.event.id, w.teams.sports.id);
 
   // The Music lead: no entry, no order, 404 on the order and on a refund.
   const lead = await ledgerPages(t('leadMusic'), w.org.id);
   assert.ok(lead.items.every((e) => !musicOrders.includes(e.order_id)), 'no entry of the moved event');
-  assert.deepEqual(lead.summaries.at(-1), summaryOf(m.of(['jazz'])), 'the summary drops the moved event');
+  assertSummary(lead.summaries.at(-1), summaryOf(m.of(['jazz'])), 'the summary drops the moved event');
   const leadList = await orgOrders(t('leadMusic'), w.org.id);
   assert.ok(leadList.items.every((o) => !musicOrders.includes(o.id)), 'no order of the moved event');
   expectError(await api('GET', `/api/orders/${extra.order.id}`, { token: t('leadMusic') }), 404, 'not_found');
@@ -62,7 +62,7 @@ test('A9 rule 8: an event moved from Music to Sports leaves the Music lead ledge
   // The Toronto lead still leads it (Sports is under Toronto).
   const toronto = await ledgerPages(t('leadToronto'), w.org.id);
   for (const id of musicOrders) assert.ok(toronto.items.some((e) => e.order_id === id), 'the Toronto lead keeps the entries');
-  assert.deepEqual(toronto.summaries.at(-1), summaryOf(m.of(['toronto', 'music', 'sports', 'jazz'])));
+  assertSummary(toronto.summaries.at(-1), summaryOf(m.of(['toronto', 'music', 'sports', 'jazz'])));
 
   // Members follow the event: Sports gains it, Music loses it.
   const sportsList = await orgOrders(t('memberSports'), w.org.id);

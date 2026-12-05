@@ -90,6 +90,20 @@ export function summaryOf(entries) {
   return { gross_cents: gross, refunded_cents: refunded, net_cents: gross - refunded };
 }
 
+// Asserts a ledger summary: gross_cents, refunded_cents and net_cents equal the
+// expected ones; fees_cents and tax_cents (Addendum B) may be absent, and when
+// present are the integer 0 (no fee or tax in these tests); no other key.
+const CORE = ['gross_cents', 'refunded_cents', 'net_cents'];
+const LATER = ['fees_cents', 'tax_cents'];
+export function assertSummary(actual, expected, label = 'summary') {
+  assert.ok(actual && typeof actual === 'object', `${label} is an object`);
+  for (const k of Object.keys(actual)) assert.ok(CORE.includes(k) || LATER.includes(k), `${label} has no unknown key "${k}"`);
+  for (const k of CORE) assert.equal(actual[k], expected[k], `${label}.${k}`);
+  for (const k of LATER) {
+    if (k in actual) assert.ok(Number.isInteger(actual[k]) && actual[k] === 0, `${label}.${k} is 0 when present`);
+  }
+}
+
 // A sortable key for a ledger entry without its id.
 export const entryKey = (e) => `${e.type}:${e.order_id}:${e.amount_cents}`;
 

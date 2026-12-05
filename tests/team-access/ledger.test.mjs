@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { expectError } from '../helpers/api.mjs';
 import {
   EVENT_KEYS, LEADS, NON_LEADS, brief, entryKey, getLedger, leadOfEmptyTeam, ledgerPages, money, mustRefund,
-  mustRemoveFromTeam, paid, summaryOf, teamWorld,
+  mustRemoveFromTeam, paid, assertSummary, summaryOf, teamWorld,
 } from '../helpers/team-money.mjs';
 
 const ZERO = { gross_cents: 0, refunded_cents: 0, net_cents: 0 };
@@ -37,7 +37,7 @@ describe('owners see the whole org', () => {
     test(`A9 rule 2: ${who} sees every entry and a summary of the whole org`, async () => {
       const { items, summaries } = await ledgerPages(w.users[who].token, w.org.id);
       assert.deepEqual(keys(items), keys(m.of(EVENT_KEYS)));
-      assert.deepEqual(summaries.at(-1), summaryOf(m.of(EVENT_KEYS)));
+      assertSummary(summaries.at(-1), summaryOf(m.of(EVENT_KEYS)));
     });
   }
 
@@ -45,7 +45,7 @@ describe('owners see the whole org', () => {
     const res = await getLedger(w.owner.token, w.org.id);
     assert.equal(res.status, 200, brief(res));
     // 6 events: 2 + 3 tickets each at 1700; refunds of 1 ticket on 4 events and 2 on Jazz.
-    assert.deepEqual(res.body.summary, { gross_cents: 6 * 5 * 1700, refunded_cents: 6 * 1700, net_cents: 24 * 1700 });
+    assertSummary(res.body.summary, { gross_cents: 6 * 5 * 1700, refunded_cents: 6 * 1700, net_cents: 24 * 1700 });
   });
 });
 
@@ -56,7 +56,7 @@ describe('leads see only the events they lead', () => {
       assert.equal(res.status, 200, brief(res));
       assert.deepEqual(Object.keys(res.body).sort(), ['items', 'next_cursor', 'summary'], brief(res));
       assert.deepEqual(keys(res.body.items), keys(m.of(LEADS[who])));
-      assert.deepEqual(res.body.summary, summaryOf(m.of(LEADS[who])), 'summary covers the same entries');
+      assertSummary(res.body.summary, summaryOf(m.of(LEADS[who])), 'summary covers the same entries');
     });
   }
 
@@ -64,7 +64,7 @@ describe('leads see only the events they lead', () => {
     const res = await getLedger(w.users.leadMusic.token, w.org.id);
     assert.equal(res.status, 200, brief(res));
     // Music: 5 tickets paid, 1 refunded. Jazz: 5 paid, 2 refunded.
-    assert.deepEqual(res.body.summary, { gross_cents: 10 * 1700, refunded_cents: 3 * 1700, net_cents: 7 * 1700 });
+    assertSummary(res.body.summary, { gross_cents: 10 * 1700, refunded_cents: 3 * 1700, net_cents: 7 * 1700 });
   });
 
   test('A9: the lead of Ottawa who is a member of Music does not see Music entries', async () => {
@@ -72,7 +72,7 @@ describe('leads see only the events they lead', () => {
     assert.equal(res.status, 200, brief(res));
     const orderIds = new Set(res.body.items.map((e) => e.order_id));
     for (const e of m.of(['music', 'jazz', 'none'])) assert.ok(!orderIds.has(e.order_id), 'a covered but not led entry is hidden');
-    assert.deepEqual(res.body.summary, { gross_cents: 5 * 1700, refunded_cents: 1700, net_cents: 4 * 1700 });
+    assertSummary(res.body.summary, { gross_cents: 5 * 1700, refunded_cents: 1700, net_cents: 4 * 1700 });
   });
 
   test('A9: nobody but the owners sees entries of the event with no team', async () => {
@@ -89,7 +89,7 @@ describe('leads see only the events they lead', () => {
     assert.equal(res.status, 200, brief(res));
     assert.deepEqual(res.body.items, []);
     assert.equal(res.body.next_cursor, null);
-    assert.deepEqual(res.body.summary, ZERO);
+    assertSummary(res.body.summary, ZERO);
   });
 });
 
@@ -100,7 +100,7 @@ describe('a lead ledger paginates over its own entries (D7)', () => {
     assert.equal(items.length, expected.length, 'one entry per page, no page holds another event');
     assert.equal(new Set(items.map((e) => e.id)).size, items.length, 'no entry repeats');
     assert.deepEqual(keys(items), keys(expected));
-    for (const s of summaries) assert.deepEqual(s, summaryOf(expected), 'every page has the lead summary');
+    for (const s of summaries) assertSummary(s, summaryOf(expected), 'every page has the lead summary');
   });
 
   test('A9 D7: the pages come oldest first, as on the owner ledger', async () => {
@@ -119,7 +119,7 @@ describe('a lead ledger paginates over its own entries (D7)', () => {
       // Accepting it is allowed only if the page still holds nothing the lead may not see.
       const allowed = new Set(m.of(LEADS.leadMusic).map((e) => e.order_id));
       assert.ok(res.body.items.every((e) => allowed.has(e.order_id)), 'no other entry leaks through a cursor');
-      assert.deepEqual(res.body.summary, summaryOf(m.of(LEADS.leadMusic)));
+      assertSummary(res.body.summary, summaryOf(m.of(LEADS.leadMusic)));
     } else {
       expectError(res, 400, 'validation_error');
     }
@@ -153,3 +153,4 @@ describe('a lead removed from their team (A9, A12)', () => {
     expectError(await getLedger(v.users.leadOttawaMemberMusic.token, v.org.id), 403, 'forbidden');
   });
 });
+
