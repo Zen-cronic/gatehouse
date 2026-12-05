@@ -1,11 +1,12 @@
 import type { FastifyInstance } from 'fastify';
-import type { Tx } from '../../db/pool';
 import { withTransaction } from '../../db/tx';
 import { AppError, conflict, notFound, payloadTooLarge, validationError } from '../../http/errors';
 import { ANY_MEMBER, ok, orgRoute } from '../../http/route';
 import { isStorableText, v } from '../../http/validate';
 import { newTicketCode } from '../../shared/ids';
 import { reserveStock } from '../../shared/stock';
+// Exported by the orders module for this caller: the D29 release of lapsed holds.
+import { releaseLapsedHolds } from '../orders/holds';
 import { CsvSyntaxError, parseCsv } from './csv';
 import { loadOrgEvent } from './load';
 
@@ -64,17 +65,6 @@ function readHeader(cells: string[]): Record<(typeof COLUMNS)[number], number> {
     name: names.indexOf('name'),
     ticket_type: names.indexOf('ticket_type'),
   };
-}
-
-/**
- * Releases the lapsed holds of these ticket types, inside the caller's
- * transaction, before the import reserves stock. The release itself (order
- * status, stock counters, waitlist promotion first) belongs to the orders
- * module; until it exports that function this does nothing and the sweeper
- * releases lapsed holds within a second.
- */
-async function releaseLapsedHolds(_tx: Tx, _ticketTypeIds: string[]): Promise<void> {
-  // Replaced by the orders module's release function once it is exported.
 }
 
 export function registerImportRoutes(app: FastifyInstance): void {
@@ -174,8 +164,11 @@ export function registerImportRoutes(app: FastifyInstance): void {
         const units = new Map<string, number>();
         for (const r of rows) units.set(r.ticketTypeId, (units.get(r.ticketTypeId) ?? 0) + 1);
         const typeIds = [...units.keys()].sort();
-        // A hold whose expires_at has passed is free now (D29), even before the sweeper runs.
-        await releaseLapsedHolds(tx, typeIds);
+        // A hold whose expires_at has passed is free now (D29), even before the
+        // sweeper runs. Every ticket type of the event is locked, and an order
+        // holds types of one event only, so every lapsed order here is released
+        // (its unit going to the waitlist first) before stock is reserved.
+        await releaseLapsedHolds(tx, types.map((t) => t.id).sort());
         // Stock through the seam, ticket types in ascending id order.
         for (const id of typeIds) {
           if (!(await reserveStock(tx, id, units.get(id) as number, 'sold'))) {
