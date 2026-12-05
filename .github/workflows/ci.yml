@@ -33,14 +33,20 @@ jobs:
           out="$(docker compose config --quiet 2>&1)" || { printf '%s\n' "$out"; exit 1; }
           if printf '%s\n' "$out" | grep -i 'variable is not set'; then exit 1; fi
 
-      - name: docker compose up
-        run: docker compose up -d --build --wait --wait-timeout 300
+      - name: Build the images
+        run: docker compose build
 
-      - name: Health route answers
+      - name: Ready within 60 seconds of docker compose up
         run: |
-          for i in $(seq 1 60); do
-            if curl -fsS http://localhost:8080/api/health; then echo; exit 0; fi
-            sleep 2
+          start=$(date +%s)
+          docker compose up -d
+          for i in $(seq 1 120); do
+            if curl -fsS http://localhost:8080/api/health; then
+              echo; echo "ready after $(( $(date +%s) - start )) s"
+              [ $(( $(date +%s) - start )) -le 60 ] && exit 0
+              echo "the spec asks for readiness within 60 seconds"; exit 1
+            fi
+            sleep 1
           done
           echo "health did not answer"; exit 1
 
