@@ -26,7 +26,7 @@ The judgment calls each module's builder made below the level of `DECISIONS.md`.
 | [`decisions/door.md`](decisions/door.md) | G | `src/modules/door/` |
 | [`decisions/webhooks.md`](decisions/webhooks.md) | W | `src/modules/webhooks/` |
 | [`decisions/teams.md`](decisions/teams.md) | T | `src/modules/teams/` |
-| [`decisions/transfers.md`](decisions/transfers.md) | T (the same letter as teams again since `df5446f`; see the file) | `src/modules/transfers/` |
+| [`decisions/transfers.md`](decisions/transfers.md) | K | `src/modules/transfers/` |
 | [`decisions/pricing.md`](decisions/pricing.md) | M | Addendum B fees and tax: `src/modules/orders/pricing.ts`, the amounts on orders and tickets, `src/modules/refunds/amounts.ts`, the ledger summary |
 | [`decisions/promo.md`](decisions/promo.md) | PR | `src/modules/promo/` |
 | [`decisions/seats.md`](decisions/seats.md) | SE | `src/modules/seats/`, migration `0720` |

@@ -1,4 +1,4 @@
--- A transferred ticket has no holder name (decision T12 in
+-- A transferred ticket has no holder name (decision K12 in
 -- docs/decisions/transfers.md). One earlier build copied the recipient's
 -- account name onto the ticket; this clears it on every ticket that was ever
 -- transferred, void ones included. A ticket never transferred keeps its name.
