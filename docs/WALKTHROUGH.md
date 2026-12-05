@@ -1,6 +1,6 @@
 # Five-minute walkthrough
 
-Checked against the spec; re-run at the docs pass. Every path, field and card number below comes from `SPEC.md` and `docs/openapi.yaml`. The commands were written, not run.
+Checked against the spec; re-run at the docs pass. Every path, field and card number below comes from `SPEC.md` and `docs/openapi.yaml`. Every command was run against `main` on 2026-12-05 and answered as described.
 
 Start the stack first (`docker compose up`, see `README.md`). The commands use `curl` and `jq`.
 

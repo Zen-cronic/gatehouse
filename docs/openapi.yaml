@@ -233,7 +233,7 @@ paths:
       tags: [orgs]
       operationId: addMember
       summary: Add an existing user to the org (owners only)
-      description: An email with no user is a 404, checked after the caller's role and the body (D15).
+      description: Once `email` is well-formed, an email with no user is a 404, checked after the caller's role and before the rest of the body, so also when `role` is invalid (D1a, D15).
       requestBody:
         required: true
         content:
@@ -885,7 +885,7 @@ paths:
     post:
       tags: [refunds]
       operationId: createRefund
-      summary: Refund some tickets of a paid order (owners only)
+      summary: Refund some tickets of a paid order (owners; team leads for events they lead)
       description: |
         Only `paid` or `partially_refunded` orders (409 `invalid_order_state`).
         A ticket from another order is 400; an already void one 409
@@ -933,7 +933,7 @@ paths:
     get:
       tags: [refunds]
       operationId: getLedger
-      summary: The org's ledger entries and a summary of the whole org (owners only)
+      summary: "Ledger entries and their summary (owners: the whole org; team leads: the events they lead)"
       parameters:
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
@@ -1194,7 +1194,7 @@ paths:
     post:
       tags: [webhooks]
       operationId: createWebhook
-      summary: Register a webhook (owners only)
+      summary: Register a webhook (owners; team leads, whose webhook receives only the events they lead)
       description: |
         `http` or `https` only. A host that resolves to a loopback, private,
         link-local or metadata address is 400, unless it is listed in
@@ -1234,7 +1234,7 @@ paths:
     get:
       tags: [webhooks]
       operationId: listWebhooks
-      summary: The org's webhooks, without secrets (owners only)
+      summary: "The org's webhooks, without secrets (owners: all; team leads: their own)"
       parameters:
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
@@ -1264,7 +1264,7 @@ paths:
     delete:
       tags: [webhooks]
       operationId: deleteWebhook
-      summary: Delete a webhook and its pending deliveries (owners only)
+      summary: "Delete a webhook and its pending deliveries (owners: any; team leads: their own)"
       responses:
         '204': { description: The webhook is deleted. }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -1278,7 +1278,7 @@ paths:
     get:
       tags: [webhooks]
       operationId: listDeliveries
-      summary: Delivery attempts of a webhook (owners only)
+      summary: "Delivery attempts of a webhook (owners: any; team leads: their own)"
       parameters:
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
@@ -1598,12 +1598,13 @@ components:
         next_cursor: { $ref: '#/components/schemas/NextCursor' }
     TeamUser:
       type: object
-      required: [id, email, name]
+      required: [id, email, name, created_at]
       additionalProperties: false
       properties:
         id: { $ref: '#/components/schemas/Id' }
         email: { type: string }
         name: { type: string }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
     TeamMember:
       type: object
       required: [user, role]
