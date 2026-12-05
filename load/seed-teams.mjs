@@ -74,6 +74,10 @@ for (let i = 0; i < 15; i++) { // s10..s24: members at every level; s15..s19 in 
   plan.push(entry);
 }
 for (let i = 0; i < 5; i++) plan.push([]); // s25..s29: in no team
+// One role per team: a second pick that lands on the same team moves to the next one.
+for (const entry of plan) {
+  if (entry.length === 2 && entry[1].team === entry[0].team) entry[1] = { ...entry[1], team: teams[(teams.indexOf(entry[0].team) + 1) % teams.length] };
+}
 for (let i = 0; i < staff.length; i++) {
   for (const m of plan[i]) await mustAddTeamMember(owner, orgId, m.team.id, staff[i].id, m.role);
 }
