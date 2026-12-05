@@ -4,6 +4,8 @@ Spec: `SPEC.md` ("API: refunds, ledger and waitlist", "Cancelling an event", the
 
 Origin: SPEC (written in the spec), DECISION (pinned by a `DECISIONS.md` id), DERIVED (a usual hidden check), ASSUMED (spec and decisions both silent; nothing is asserted).
 
+Updated 2026-12-05: R-WP8 frees the unit with a refund (a free order is created `paid`, so it cannot be cancelled); R-WP8a added. A run against the app on main passed 160 of 164, with the 4 expiry tests skipped.
+
 Updated 2026-12-05: D31 now checks the order's state before the tickets (R-RE1 replaced by R-RS1 to R-RS5), and D32 covers API refund calls only (R-EC15 added).
 
 Status is `failing` until the routes land: the tests were written before the app and only checked with `node --check`.
@@ -127,7 +129,8 @@ Status is `failing` until the routes land: the tests were written before the app
 | R-WP5 | Released stock goes on sale only once the waitlist is empty | SPEC | promotion: R-WP5 | failing |
 | R-WP6 | A promoted order is at the current price | D34 | promotion: R-WP6 | failing |
 | R-WP7 | A quantity raise serves the waitlist first | D34 | promotion: R-WP7 | failing |
-| R-WP8 | A free type promotes to a `paid` order with its ticket, no ledger entry | SPEC, D24 | promotion: R-WP8 | failing |
+| R-WP8 | A refunded free ticket promotes the first in line to a `paid` order with one ticket, `expires_at` null, no payment entry, one refund entry of 0 | SPEC, D24, D32 | promotion: R-WP8 | passing |
+| R-WP8a | Cancelling a paid free order is 409 `invalid_order_state` and promotes nobody | SPEC | promotion: R-WP8a | passing |
 | R-WP9 | A cancelled promoted order promotes the next in line | SPEC | promotion: R-WP9 | failing |
 | R-WP10 | No promotion once sales have closed | D34 | promotion: R-WP10 | failing |
 | R-WX1..WX3 | Expiry of a hold or of a promoted order promotes the next; an empty queue puts the unit back on sale | SPEC | tests/waitlist/promotion.expiry.test.mjs (gated on `ORDER_HOLD_SECONDS` 1 to 5) | skipped unless gated on |

@@ -129,17 +129,38 @@ test('R-WP7 D34: raising the quantity serves the waitlist first', async () => {
   assert.equal(p.body.ticket_type.quantity, 3);
 });
 
-test('R-WP8: a free ticket type promotes straight to a paid order with its ticket, and no ledger entry', async () => {
-  const t = await soldOutSetup({ quantity: 1, price_cents: 0 });
-  const [a] = await queue(t, 1);
-  assert.equal((await cancelOrder(t.holder.token, t.holdOrder.id)).status, 200);
+test('R-WP8 D24 D32: a refunded free ticket promotes the first in line to a paid order with its ticket', async () => {
+  const t = await setupPublishedEvent({ quantity: 1, price_cents: 0 });
+  const guest = await registerUser();
+  const free = await buyTickets(guest.token, t.event.id, t.ticketType.id, 1);
+  assert.equal(free.order.status, 'paid', 'a free order is created paid');
+  const [a, b] = await queue(t, 2);
+  const r = await refund(t.owner.token, t.org.id, free.order.id, [free.tickets[0].id]);
+  assert.equal(r.status, 201, r.text);
   const order = await promotedOrder(a, t, 'paid');
   assertOneTicketOrder(order, t, 0);
+  assert.equal(order.expires_at, null, 'D24: a free order holds nothing');
   const full = await getOrder(a.token, order.id);
   assert.equal(full.body.tickets.length, 1);
   assert.equal(full.body.tickets[0].status, 'valid');
-  const { items } = await ledgerAll(t.owner.token, t.org.id);
-  assert.equal(items.length, 0);
+  expectError(await waitlistMe(a.token, t.event.id, t.ticketType.id), 404, 'not_found');
+  assert.deepEqual((await waitlistMe(b.token, t.event.id, t.ticketType.id)).body, { position: 1 });
+  assert.equal((await ordersFor(b.token, t.event.id)).length, 0, 'one unit promotes one person');
+  const { items, summary } = await ledgerAll(t.owner.token, t.org.id);
+  assert.equal(items.filter((e) => e.type === 'payment').length, 0, 'free orders write no payment entry');
+  assert.deepEqual(items.filter((e) => e.type === 'refund').map((e) => e.amount_cents), [0], 'D32: the refund call writes one entry of 0');
+  assert.deepEqual(summary, { gross_cents: 0, refunded_cents: 0, net_cents: 0 });
+});
+
+test('R-WP8a: cancelling a paid free order returns 409 invalid_order_state and frees nothing', async () => {
+  const t = await setupPublishedEvent({ quantity: 1, price_cents: 0 });
+  const guest = await registerUser();
+  const free = await buyTickets(guest.token, t.event.id, t.ticketType.id, 1);
+  const [a] = await queue(t, 1);
+  expectError(await cancelOrder(guest.token, free.order.id), 409, 'invalid_order_state');
+  assert.equal((await getOrder(guest.token, free.order.id)).body.order.status, 'paid');
+  assert.equal((await ordersFor(a.token, t.event.id)).length, 0);
+  assert.deepEqual((await waitlistMe(a.token, t.event.id, t.ticketType.id)).body, { position: 1 });
 });
 
 test('R-WP9: when a promoted order is cancelled, the next person is promoted', async () => {
