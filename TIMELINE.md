@@ -5,7 +5,9 @@ How the build was steered: the current status, then one line per steering moment
 ## Status
 
 - **Phase:** every module is on main (12:37). Now: review fixes, the second review of the money and stock code, acceptance, load and security runs.
-- **Tests:** 101 of 102 test files green on main. The one red file holds a test that misread the spec (cancelling a free order, which the spec creates as paid); its writer is correcting it.
+- **Tests:** 101 of 102 test files green on main at 12:37; the one red file held a test that misread the spec and was corrected at 12:39 (refunds, ledger and waitlist: 160 pass, 0 fail, 4 need the short hold).
+- **Security, round 1:** no cross-tenant access in 54 object-reference checks and a Schemathesis run; 141 authorization checks, 90 mass-assignment checks and about 100,000 fuzzed requests without a 5xx. One low finding (the npm CLI left in the runtime image), with the foundation builder.
+- **Load, so far:** public event list p95 28 ms and order creation p95 36 ms at 50 clients on the seeded org; oversell, double payment, same-key orders, double check-in and last-owner races pass 10 rounds each.
 - **Open:** review fixes still to land for orders, events, door and the foundation; the landing script is being changed so landings queue (one builder was refused twice while main kept moving).
 - **Running checks:** Fable 5.2 high-effort review of orders, refunds and the ledger; acceptance judge (spec and running API only); load and stress agent; security pass with Semgrep, Gitleaks, Trivy and Schemathesis; an independent contract tester.
 - **Next:** land the review fixes, read the acceptance and security reports, then wait for the addendum.
@@ -47,4 +49,5 @@ How the build was steered: the current status, then one line per steering moment
 | 12:36 | Lead session | The gate starved a builder: with five builders landing and others committing docs and tests, main moved during every 4-minute test run, and one landing was refused twice. Decided: landings queue one at a time, and a move on main outside the app code no longer forces a retest. Handed the script change to a separate agent with tests in a scratch copy, because the gate is in use. |
 | 12:37 | Refunds builder | Refunds, the ledger, the waitlist routes and event cancellation landed in one landing: 101 of 102 test files green. It disputed one test with the spec clause quoted and left it red; the lead agreed and sent the test back to its writer. It also reported a limit it did not fix (a client paging the ledger during concurrent payments can miss an entry until it pages again); kept as a documented limit, since the fix would serialise payments per organization. |
 | 12:39 | Lead session | Started the second review of the money and stock code (Fable 5.2, high effort, live requests) and the acceptance judge, which reads only the spec and talks only to the running API. |
+| 12:40 | Security pass | Round 1 on the routes built by 12:15 (everything except refunds, ledger and waitlist): no critical, high or medium finding; one low. The tools were chosen from the research: Semgrep, Gitleaks, pinned Trivy, Schemathesis with two tenants on a new `docs/openapi.yaml`, and our own two-tenant script for writes. Round 2 covers refunds, the ledger and the waitlist. |
 
