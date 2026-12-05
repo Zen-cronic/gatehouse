@@ -2,7 +2,7 @@
 import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buyTickets, registerUser } from '../helpers/fixtures.mjs';
-import { TS, allAttendees, checkIn, refundTickets, setupDoor } from '../helpers/door.mjs';
+import { TS, allAttendees, brief, checkIn, refundTickets, setupDoor } from '../helpers/door.mjs';
 
 function tally(results) {
   const counts = {};
@@ -78,7 +78,7 @@ describe('concurrent check-in', () => {
       const outcome = `${door.status} ${door.body?.error?.code ?? ''}|${refund.status} ${refund.body?.error?.code ?? ''}`;
       assert.ok(
         outcome === '200 |409 ticket_checked_in' || outcome === '409 ticket_void|201 ',
-        `expected one winner, got check-in ${door.status} ${door.text} and refund ${refund.status} ${refund.text}`,
+        `expected one winner, got check-in ${brief(door)} and refund ${brief(refund)}`,
       );
       const row = (await allAttendees(ctx.owner.token, ctx.org.id, ctx.event.id)).find((a) => a.id === ticket.id);
       assert.equal(row.status, door.status === 200 ? 'checked_in' : 'void');

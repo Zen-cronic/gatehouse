@@ -4,9 +4,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { api, expectError } from '../helpers/api.mjs';
 import { registerUser } from '../helpers/fixtures.mjs';
-import {
-  PUBLIC_URL, deleteWebhook, listDeliveries, listWebhooks, mustRegister, registerWebhook, setupOrg,
-} from '../helpers/webhooks.mjs';
+import { PUBLIC_URL, brief, deleteWebhook, listDeliveries, listWebhooks, mustRegister, registerWebhook, setupOrg } from '../helpers/webhooks.mjs';
 
 describe('webhook routes: access', () => {
   let ctx;
@@ -24,7 +22,7 @@ describe('webhook routes: access', () => {
   const each = async (token, orgId, webhookId, status, code) => {
     for (const [name, call] of routes(orgId, webhookId)) {
       const res = await call(token);
-      assert.equal(res.status, status, `${name}: ${res.status} ${res.text}`);
+      assert.equal(res.status, status, `${name}: ${brief(res)}`);
       expectError(res, status, code);
     }
   };
@@ -67,14 +65,14 @@ describe('webhook routes: access', () => {
 
   test('the list holds only this org\'s webhooks', async () => {
     const mine = await listWebhooks(ctx.owner.token, ctx.org.id);
-    assert.equal(mine.status, 200, mine.text);
+    assert.equal(mine.status, 200, brief(mine));
     assert.deepEqual(mine.body.items.map((w) => w.id), [hook.id], 'nothing was created or deleted by a refused caller');
     assert.ok(mine.body.items.every((w) => w.org_id === ctx.org.id));
   });
 
   test('an owner may use every route', async () => {
     const made = await registerWebhook(ctx.owner.token, ctx.org.id, PUBLIC_URL, ['order.paid']);
-    assert.equal(made.status, 201, made.text);
+    assert.equal(made.status, 201, brief(made));
     assert.equal((await listWebhooks(ctx.owner.token, ctx.org.id)).status, 200);
     assert.equal((await listDeliveries(ctx.owner.token, ctx.org.id, made.body.webhook.id)).status, 200);
     assert.equal((await deleteWebhook(ctx.owner.token, ctx.org.id, made.body.webhook.id)).status, 204);
@@ -84,10 +82,10 @@ describe('webhook routes: access', () => {
     const own = await setupOrg();
     const path = `/api/orgs/${own.org.id}/members`;
     const up = await api('PATCH', `${path}/${own.staff.user.id}`, { token: own.owner.token, body: { role: 'owner' } });
-    assert.equal(up.status, 200, up.text);
+    assert.equal(up.status, 200, brief(up));
     assert.equal((await registerWebhook(own.staff.token, own.org.id, PUBLIC_URL, ['order.paid'])).status, 201);
     const down = await api('PATCH', `${path}/${own.owner.user.id}`, { token: own.staff.token, body: { role: 'staff' } });
-    assert.equal(down.status, 200, down.text);
+    assert.equal(down.status, 200, brief(down));
     expectError(await listWebhooks(own.owner.token, own.org.id), 403, 'forbidden');
   });
 });
@@ -146,7 +144,7 @@ describe('webhook routes: order of checks', () => {
         await registerWebhook(ctx.owner.token, id, PUBLIC_URL, ['order.paid']),
       ];
       for (const res of calls) {
-        assert.ok(res.status >= 400 && res.status < 500, `${id.slice(0, 30)}: ${res.status} ${res.text.slice(0, 200)}`);
+        assert.ok(res.status >= 400 && res.status < 500, `${id.slice(0, 30)}: ${brief(res)}`);
         assert.equal(typeof res.body?.error?.code, 'string');
         assert.equal(typeof res.body?.error?.message, 'string');
       }

@@ -2,7 +2,7 @@
 import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { api, expectError } from '../helpers/api.mjs';
-import { checkIn, eventPath, expectClientError, fileForm, listAttendees, rawBody, setupDoor, tinyPng } from '../helpers/door.mjs';
+import { assertEmptyList, brief, checkIn, eventPath, expectClientError, fileForm, listAttendees, rawBody, setupDoor, tinyPng } from '../helpers/door.mjs';
 
 describe('door routes: malformed input', () => {
   let ctx;
@@ -55,15 +55,15 @@ describe('door routes: malformed input', () => {
     const values = ['x'.repeat(4000), '%25%25%25', '%5C', "'%3B--", '%00', '%F0%9F%92%A5', '%E0%A4%A', '\\%_'];
     for (const q of values) {
       const res = await listAttendees(ctx.owner.token, ctx.org.id, ctx.event.id, `?q=${q}`);
-      assert.ok(res.status === 200 || (res.status >= 400 && res.status < 500), `q=${q.slice(0, 20)}: ${res.status} ${res.text.slice(0, 200)}`);
-      if (res.status === 200) assert.deepEqual(res.body, { items: [], next_cursor: null });
+      assert.ok(res.status === 200 || (res.status >= 400 && res.status < 500), `q=${q.slice(0, 20)}: ${brief(res)}`);
+      if (res.status === 200) assertEmptyList(res);
       else expectClientError(res);
     }
   });
 
   test('D2: unknown query parameters are ignored', async () => {
     const res = await listAttendees(ctx.owner.token, ctx.org.id, ctx.event.id, '?sort=name&admin=true');
-    assert.equal(res.status, 200, res.text);
+    assert.equal(res.status, 200, brief(res));
   });
 
   test('a broken multipart body is a 4xx on both upload routes', async () => {
@@ -84,7 +84,7 @@ describe('door routes: malformed input', () => {
     const asText = new FormData();
     asText.append('file', 'email,name,ticket_type\n');
     const res = await api('POST', `${base}/attendees/import`, { token: ctx.owner.token, form: asText });
-    assert.ok(res.status < 500, res.text);
+    assert.ok(res.status < 500, brief(res));
     const cover = new FormData();
     cover.append('file', 'not a file part');
     expectClientError(await api('PUT', `${base}/cover`, { token: ctx.owner.token, form: cover }));
@@ -93,7 +93,7 @@ describe('door routes: malformed input', () => {
   test('a CSV that is not UTF-8 text is not a 500', async () => {
     const binary = Buffer.concat([Buffer.from('email,name,ticket_type\n'), Buffer.from([0xff, 0xfe, 0x00, 0xc3, 0x28, 0x0a])]);
     const res = await api('POST', `${base}/attendees/import`, { token: ctx.owner.token, form: fileForm(binary) });
-    assert.ok(res.status < 500, res.text);
+    assert.ok(res.status < 500, brief(res));
     const noise = await api('POST', `${base}/attendees/import`, { token: ctx.owner.token, form: fileForm(Buffer.from([0x00, 0x01, 0x02, 0xff, 0xfe])) });
     expectClientError(noise);
   });

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { uniq } from '../helpers/api.mjs';
 import { buyTickets, createTicketType, registerUser } from '../helpers/fixtures.mjs';
 import {
-  HEADER, TS, allAttendees, cancelEvent, checkIn, exportCsv, guestRow, importCsv, refundTickets, setupDoor, toCsv,
+  HEADER, TS, allAttendees, assertImported, brief, cancelEvent, checkIn, exportCsv, guestRow, importCsv, refundTickets, setupDoor, toCsv,
 } from '../helpers/door.mjs';
 
 const COLUMNS = ['ticket_id', 'email', 'name', 'ticket_type', 'status', 'checked_in_at'];
@@ -22,16 +22,16 @@ describe('CSV export', () => {
     buyer = await registerUser({ name: 'Cormac Adeleke' });
     bought = await buyTickets(buyer.token, ctx.event.id, ctx.ticketType.id, 3);
     const imported = await importCsv(ctx.owner.token, ctx.org.id, ctx.event.id, toCsv([HEADER, guest]));
-    assert.equal(imported.body.imported, 1, imported.text);
+    assert.equal(imported.body.imported, 1, brief(imported));
     door = await checkIn(ctx.owner.token, ctx.org.id, ctx.event.id, bought.tickets[0].code);
-    assert.equal(door.status, 200, door.text);
+    assert.equal(door.status, 200, brief(door));
     const refund = await refundTickets(ctx.owner.token, ctx.org.id, bought.order.id, [bought.tickets[1].id]);
-    assert.equal(refund.status, 201, refund.text);
+    assert.equal(refund.status, 201, brief(refund));
     out = await exportCsv(ctx.owner.token, ctx.org.id, ctx.event.id);
   });
 
   test('answers 200 with content type text/csv', async () => {
-    assert.equal(out.res.status, 200, out.res.text);
+    assert.equal(out.res.status, 200, brief(out.res));
     assert.match(out.res.headers.get('content-type'), /^text\/csv\b/i);
   });
 
@@ -78,20 +78,21 @@ describe('CSV export', () => {
   test('D37: rows end with CRLF', async () => {
     const lines = out.res.text.replace(/\r\n$/, '').split('\r\n');
     assert.equal(lines.length, 5, 'a header and four tickets, each ended by CRLF');
-    assert.doesNotMatch(out.res.text.replaceAll('\r\n', ''), /[\r\n]/, 'no bare CR or LF');
+    assert.ok(!/[\r\n]/.test(out.res.text.replaceAll('\r\n', '')), 'no bare CR or LF');
   });
 
   test('a staff member may export', async () => {
     const res = await exportCsv(ctx.staff.token, ctx.org.id, ctx.event.id);
-    assert.equal(res.res.status, 200, res.res.text);
+    assert.equal(res.res.status, 200, brief(res.res));
     assert.equal(res.records.length, 4);
   });
 
   test('an event with no tickets exports the header row only', async () => {
     const empty = await setupDoor();
     const res = await exportCsv(empty.owner.token, empty.org.id, empty.event.id);
-    assert.equal(res.res.status, 200, res.res.text);
-    assert.deepEqual(res.rows, [COLUMNS]);
+    assert.equal(res.res.status, 200, brief(res.res));
+    assert.equal(res.rows.length, 1, 'only the header row');
+    assert.deepEqual(res.rows[0], COLUMNS);
   });
 
   test('a cancelled event still exports, with every ticket void', async () => {
@@ -99,9 +100,9 @@ describe('CSV export', () => {
     const guestBuyer = await registerUser();
     await buyTickets(guestBuyer.token, gone.event.id, gone.ticketType.id, 2);
     const cancelled = await cancelEvent(gone.owner.token, gone.org.id, gone.event.id);
-    assert.equal(cancelled.status, 200, cancelled.text);
+    assert.equal(cancelled.status, 200, brief(cancelled));
     const res = await exportCsv(gone.owner.token, gone.org.id, gone.event.id);
-    assert.equal(res.res.status, 200, res.res.text);
+    assert.equal(res.res.status, 200, brief(res.res));
     assert.deepEqual(res.records.map((r) => r.status), ['void', 'void']);
   });
 });
@@ -119,9 +120,9 @@ describe('CSV export: quoting and spreadsheet safety', () => {
     const ctx = await setupDoor({ quantity: 20 });
     const rows = formulas.map((f) => guestRow(f));
     const imported = await importCsv(ctx.owner.token, ctx.org.id, ctx.event.id, toCsv([HEADER, ...rows]));
-    assert.deepEqual(imported.body, { imported: formulas.length, errors: [] }, imported.text);
+    assertImported(imported, formulas.length);
     const out = await exportCsv(ctx.owner.token, ctx.org.id, ctx.event.id);
-    assert.equal(out.res.status, 200, out.res.text);
+    assert.equal(out.res.status, 200, brief(out.res));
     for (const [email, name] of rows) {
       const record = out.records.find((r) => r.email === email);
       assert.ok(record, `${email} is in the export`);
@@ -136,7 +137,7 @@ describe('CSV export: quoting and spreadsheet safety', () => {
     const ctx = await setupDoor();
     await createTicketType(ctx.owner.token, ctx.org.id, ctx.event.id, { name: '=1+1 Early Bird' });
     const imported = await importCsv(ctx.owner.token, ctx.org.id, ctx.event.id, toCsv([HEADER, guestRow('Beatrix Olawale', '=1+1 Early Bird')]));
-    assert.equal(imported.body.imported, 1, imported.text);
+    assert.equal(imported.body.imported, 1, brief(imported));
     const out = await exportCsv(ctx.owner.token, ctx.org.id, ctx.event.id);
     assert.equal(out.records[0].ticket_type, "'=1+1 Early Bird");
     assert.equal(out.records[0].name, 'Beatrix Olawale');
@@ -147,7 +148,7 @@ describe('CSV export: quoting and spreadsheet safety', () => {
     const names = ['Abernathy, Solveig', 'Dmitri "Mitya" Okonkwo', 'Line one\nLine two', 'Plain Name'];
     const rows = names.map((n) => guestRow(n));
     const imported = await importCsv(ctx.owner.token, ctx.org.id, ctx.event.id, toCsv([HEADER, ...rows]));
-    assert.deepEqual(imported.body, { imported: names.length, errors: [] }, imported.text);
+    assertImported(imported, names.length);
     const out = await exportCsv(ctx.owner.token, ctx.org.id, ctx.event.id);
     assert.equal(out.rows.length, names.length + 1);
     for (const row of out.rows) assert.equal(row.length, COLUMNS.length);

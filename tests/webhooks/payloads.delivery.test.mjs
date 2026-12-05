@@ -5,8 +5,8 @@ import { api, uniq } from '../helpers/api.mjs';
 import { buyTickets, createOrder, registerUser, setupPublishedEvent } from '../helpers/fixtures.mjs';
 import { cancelEvent, checkIn, refundTickets } from '../helpers/door.mjs';
 import {
-  EVENT_KEYS, EVENT_TYPES, ORDER_KEYS, REFUND_KEYS, TICKET_KEYS_NO_CODE, TS, assertEnvelope, assertKeys, assertSigned, delivery, mustRegister,
-  sleep, startReceiver, waitUntil,
+  EVENT_KEYS, EVENT_TYPES, ORDER_KEYS, REFUND_KEYS, TICKET_KEYS_NO_CODE, TS, assertEnvelope, assertKeys, assertSigned, brief, delivery,
+  mustRegister, sleep, startReceiver, waitUntil,
 } from '../helpers/webhooks.mjs';
 
 describe('webhook payloads', { ...delivery, concurrency: true }, () => {
@@ -39,7 +39,7 @@ describe('webhook payloads', { ...delivery, concurrency: true }, () => {
     const buyer = await registerUser();
     const bought = await buyTickets(buyer.token, s.event.id, s.ticketType.id, 2);
     const refund = await refundTickets(s.owner.token, s.org.id, bought.order.id, [bought.tickets[0].id]);
-    assert.equal(refund.status, 201, refund.text);
+    assert.equal(refund.status, 201, brief(refund));
     const [hit] = await s.ofType('order.refunded');
     const body = assertEnvelope(hit, 'order.refunded');
     assert.deepEqual(Object.keys(body.data).sort(), ['order', 'refund']);
@@ -61,7 +61,7 @@ describe('webhook payloads', { ...delivery, concurrency: true }, () => {
     const buyer = await registerUser();
     const bought = await buyTickets(buyer.token, s.event.id, s.ticketType.id, 1);
     const door = await checkIn(s.owner.token, s.org.id, s.event.id, bought.tickets[0].code);
-    assert.equal(door.status, 200, door.text);
+    assert.equal(door.status, 200, brief(door));
     const [hit] = await s.ofType('ticket.checked_in');
     const body = assertEnvelope(hit, 'ticket.checked_in');
     assert.deepEqual(Object.keys(body.data), ['ticket']);
@@ -94,7 +94,7 @@ describe('webhook payloads', { ...delivery, concurrency: true }, () => {
     const a = await buyTickets(buyerA.token, s.event.id, s.ticketType.id, 2);
     const b = await buyTickets(buyerB.token, s.event.id, s.ticketType.id, 1);
     const cancelled = await cancelEvent(s.owner.token, s.org.id, s.event.id);
-    assert.equal(cancelled.status, 200, cancelled.text);
+    assert.equal(cancelled.status, 200, brief(cancelled));
     const [hit] = await s.ofType('event.cancelled');
     const body = assertEnvelope(hit, 'event.cancelled');
     assert.deepEqual(Object.keys(body.data), ['event']);
@@ -121,11 +121,11 @@ describe('webhook payloads', { ...delivery, concurrency: true }, () => {
     const holder = await registerUser();
     const waiting = await registerUser();
     const held = await createOrder(holder.token, s.event.id, [{ ticket_type_id: s.ticketType.id, quantity: 1 }]);
-    assert.equal(held.status, 201, held.text);
+    assert.equal(held.status, 201, brief(held));
     const joined = await api('POST', `/api/events/${s.event.id}/ticket-types/${s.ticketType.id}/waitlist`, { token: waiting.token });
-    assert.equal(joined.status, 201, joined.text);
+    assert.equal(joined.status, 201, brief(joined));
     const released = await api('POST', `/api/orders/${held.body.order.id}/cancel`, { token: holder.token });
-    assert.equal(released.status, 200, released.text);
+    assert.equal(released.status, 200, brief(released));
     const [hit] = await s.ofType('waitlist.promoted');
     const body = assertEnvelope(hit, 'waitlist.promoted');
     assert.deepEqual(Object.keys(body.data), ['order']);

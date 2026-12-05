@@ -3,7 +3,7 @@ import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { lookup } from 'node:dns/promises';
 import { expectError } from '../helpers/api.mjs';
-import { listWebhooks, registerWebhook, setupOrg } from '../helpers/webhooks.mjs';
+import { brief, listWebhooks, registerWebhook, setupOrg } from '../helpers/webhooks.mjs';
 
 const groups = {
   'IPv6 loopback': [
@@ -66,12 +66,12 @@ describe('webhook address rules: IPv6 and host names', () => {
 
   after(async () => {
     const res = await listWebhooks(ctx.owner.token, ctx.org.id);
-    assert.deepEqual(res.body?.items, [], 'a refused URL was stored');
+    assert.equal(res.body?.items?.length, 0, 'a refused URL was stored');
   });
 
   test('a public IPv6 address is accepted', async () => {
     const own = await setupOrg();
     const res = await registerWebhook(own.owner.token, own.org.id, 'https://[2606:4700:4700::1111]/hook', ['order.paid']);
-    assert.equal(res.status, 201, res.text);
+    assert.equal(res.status, 201, brief(res));
   });
 });

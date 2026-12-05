@@ -3,7 +3,7 @@ import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { api, expectError } from '../helpers/api.mjs';
 import { buyTickets, createEvent, createTicketType, publishEvent, registerUser, setupPublishedEvent } from '../helpers/fixtures.mjs';
-import { TICKET_KEYS, TS, allAttendees, assertKeys, cancelEvent, checkIn, eventPath, refundTickets, setupDoor } from '../helpers/door.mjs';
+import { TICKET_KEYS, TS, allAttendees, assertKeys, brief, cancelEvent, checkIn, eventPath, refundTickets, setupDoor } from '../helpers/door.mjs';
 
 describe('check-in', () => {
   let ctx;
@@ -21,7 +21,7 @@ describe('check-in', () => {
     const t = tickets[0];
     const started = Date.now();
     const res = await checkIn(ctx.owner.token, ctx.org.id, ctx.event.id, t.code);
-    assert.equal(res.status, 200, res.text);
+    assert.equal(res.status, 200, brief(res));
     const ticket = res.body.ticket;
     assertKeys(ticket, TICKET_KEYS, 'ticket');
     assert.equal(ticket.id, t.id);
@@ -36,21 +36,21 @@ describe('check-in', () => {
 
   test('a staff member may check in a ticket', async () => {
     const res = await checkIn(ctx.staff.token, ctx.org.id, ctx.event.id, tickets[1].code);
-    assert.equal(res.status, 200, res.text);
+    assert.equal(res.status, 200, brief(res));
     assert.equal(res.body.ticket.status, 'checked_in');
     assert.equal(res.body.ticket.id, tickets[1].id);
   });
 
   test('a second check-in of the same ticket: 409 already_checked_in', async () => {
     const first = await checkIn(ctx.owner.token, ctx.org.id, ctx.event.id, tickets[2].code);
-    assert.equal(first.status, 200, first.text);
+    assert.equal(first.status, 200, brief(first));
     expectError(await checkIn(ctx.owner.token, ctx.org.id, ctx.event.id, tickets[2].code), 409, 'already_checked_in');
     expectError(await checkIn(ctx.staff.token, ctx.org.id, ctx.event.id, tickets[2].code), 409, 'already_checked_in');
   });
 
   test('the first checked_in_at is kept after a refused second check-in', async () => {
     const first = await checkIn(ctx.owner.token, ctx.org.id, ctx.event.id, tickets[3].code);
-    assert.equal(first.status, 200, first.text);
+    assert.equal(first.status, 200, brief(first));
     expectError(await checkIn(ctx.owner.token, ctx.org.id, ctx.event.id, tickets[3].code), 409, 'already_checked_in');
     const listed = (await allAttendees(ctx.owner.token, ctx.org.id, ctx.event.id)).find((a) => a.id === tickets[3].id);
     assert.equal(listed.status, 'checked_in');
@@ -59,7 +59,7 @@ describe('check-in', () => {
 
   test('a refunded ticket is void: 409 ticket_void', async () => {
     const refund = await refundTickets(ctx.owner.token, ctx.org.id, order.id, [tickets[4].id]);
-    assert.equal(refund.status, 201, refund.text);
+    assert.equal(refund.status, 201, brief(refund));
     expectError(await checkIn(ctx.owner.token, ctx.org.id, ctx.event.id, tickets[4].code), 409, 'ticket_void');
   });
 
@@ -74,7 +74,7 @@ describe('check-in', () => {
     await publishEvent(ctx.owner.token, ctx.org.id, other.id);
     expectError(await checkIn(ctx.owner.token, ctx.org.id, other.id, tickets[5].code), 404, 'not_found');
     const res = await checkIn(ctx.owner.token, ctx.org.id, ctx.event.id, tickets[5].code);
-    assert.equal(res.status, 200, res.text);
+    assert.equal(res.status, 200, brief(res));
   });
 
   test('a code from another org is a 404 at this door, and this org cannot be used at theirs', async () => {
@@ -90,9 +90,9 @@ describe('check-in', () => {
 
   test('the buyer sees the check-in on the order', async () => {
     const res = await checkIn(ctx.staff.token, ctx.org.id, ctx.event.id, tickets[7].code);
-    assert.equal(res.status, 200, res.text);
+    assert.equal(res.status, 200, brief(res));
     const seen = await api('GET', `/api/orders/${order.id}`, { token: buyer.token });
-    assert.equal(seen.status, 200, seen.text);
+    assert.equal(seen.status, 200, brief(seen));
     const mine = seen.body.tickets.find((t) => t.id === tickets[7].id);
     assert.equal(mine.status, 'checked_in');
     assert.equal(mine.checked_in_at, res.body.ticket.checked_in_at);
@@ -124,9 +124,9 @@ describe('check-in after an event is cancelled', () => {
     const buyer = await registerUser();
     const { tickets } = await buyTickets(buyer.token, ctx.event.id, ctx.ticketType.id, 2);
     const first = await checkIn(ctx.owner.token, ctx.org.id, ctx.event.id, tickets[0].code);
-    assert.equal(first.status, 200, first.text);
+    assert.equal(first.status, 200, brief(first));
     const cancelled = await cancelEvent(ctx.owner.token, ctx.org.id, ctx.event.id);
-    assert.equal(cancelled.status, 200, cancelled.text);
+    assert.equal(cancelled.status, 200, brief(cancelled));
     expectError(await checkIn(ctx.owner.token, ctx.org.id, ctx.event.id, tickets[1].code), 409, 'ticket_void');
     expectError(await checkIn(ctx.owner.token, ctx.org.id, ctx.event.id, tickets[0].code), 409, 'ticket_void');
   });

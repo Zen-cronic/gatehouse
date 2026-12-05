@@ -3,9 +3,7 @@ import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { uniq } from '../helpers/api.mjs';
 import { buyTickets, createOrder, payOrder, registerUser, setupPublishedEvent } from '../helpers/fixtures.mjs';
-import {
-  RETRY_BASE, allDeliveries, delivery, mustRegister, sleep, startReceiver, status, waitUntil,
-} from '../helpers/webhooks.mjs';
+import { RETRY_BASE, allDeliveries, brief, delivery, mustRegister, sleep, startReceiver, status, waitUntil } from '../helpers/webhooks.mjs';
 
 const BASE_MS = RETRY_BASE * 1000;
 
@@ -90,11 +88,11 @@ describe('webhook delivery failures', { ...delivery, concurrency: true }, () => 
     await mustRegister(ctx.owner.token, ctx.org.id, rx.url(path), ['order.paid']);
     const buyer = await registerUser();
     const order = await createOrder(buyer.token, ctx.event.id, [{ ticket_type_id: ctx.ticketType.id, quantity: 1 }]);
-    assert.equal(order.status, 201, order.text);
+    assert.equal(order.status, 201, brief(order));
     const started = Date.now();
     const paid = await payOrder(buyer.token, order.body.order.id);
     const took = Date.now() - started;
-    assert.equal(paid.status, 200, paid.text);
+    assert.equal(paid.status, 200, brief(paid));
     assert.ok(took < 2500, `paying took ${took} ms while the receiver hung`);
     await rx.waitFor(path, 1);
   });

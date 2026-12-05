@@ -2,7 +2,7 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { expectError } from '../helpers/api.mjs';
-import { listWebhooks, registerWebhook, setupOrg } from '../helpers/webhooks.mjs';
+import { brief, listWebhooks, registerWebhook, setupOrg } from '../helpers/webhooks.mjs';
 
 const groups = {
   'loopback': [
@@ -61,14 +61,14 @@ describe('webhook address rules: IPv4', () => {
 
   after(async () => {
     const res = await listWebhooks(ctx.owner.token, ctx.org.id);
-    assert.deepEqual(res.body?.items, [], 'a refused URL was stored');
+    assert.equal(res.body?.items?.length, 0, 'a refused URL was stored');
   });
 
   test('a public address next to a private range is accepted', async () => {
     const own = await setupOrg();
     for (const url of ['http://8.8.8.8/hook', 'https://172.32.0.1/hook', 'http://11.0.0.1/hook', 'http://192.167.255.255/hook']) {
       const res = await registerWebhook(own.owner.token, own.org.id, url, ['ticket.checked_in']);
-      assert.equal(res.status, 201, `${url}: ${res.text}`);
+      assert.equal(res.status, 201, `${url}: ${brief(res)}`);
     }
   });
 });

@@ -4,9 +4,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { api, expectError } from '../helpers/api.mjs';
 import { buyTickets, registerUser, setupPublishedEvent } from '../helpers/fixtures.mjs';
-import {
-  HEADER, allAttendees, checkIn, eventPath, fileForm, guestRow, setupDoor, tinyPng, toCsv,
-} from '../helpers/door.mjs';
+import { HEADER, allAttendees, brief, checkIn, eventPath, fileForm, guestRow, setupDoor, tinyPng, toCsv } from '../helpers/door.mjs';
 
 describe('door routes: access', () => {
   let ctx;
@@ -42,7 +40,7 @@ describe('door routes: access', () => {
   test('no token: 401 unauthenticated on every route', async () => {
     for (const [name, , call] of routes(ctx.org.id, ctx.event.id)) {
       const res = await call(undefined);
-      assert.equal(res.status, 401, `${name}: ${res.text}`);
+      assert.equal(res.status, 401, `${name}: ${brief(res)}`);
       expectError(res, 401, 'unauthenticated');
     }
   });
@@ -50,7 +48,7 @@ describe('door routes: access', () => {
   test('a token the server never issued: 401 unauthenticated', async () => {
     for (const [name, , call] of routes(ctx.org.id, ctx.event.id)) {
       const res = await call(`${randomUUID()}${randomUUID()}`);
-      assert.equal(res.status, 401, `${name}: ${res.text}`);
+      assert.equal(res.status, 401, `${name}: ${brief(res)}`);
       expectError(res, 401, 'unauthenticated');
     }
   });
@@ -65,7 +63,7 @@ describe('door routes: access', () => {
     const stranger = await registerUser();
     for (const [name, , call] of routes(ctx.org.id, ctx.event.id)) {
       const res = await call(stranger.token);
-      assert.equal(res.status, 404, `${name}: ${res.text}`);
+      assert.equal(res.status, 404, `${name}: ${brief(res)}`);
       expectError(res, 404, 'not_found');
     }
   });
@@ -73,7 +71,7 @@ describe('door routes: access', () => {
   test('the buyer of a ticket is not a member: 404 not_found on every route', async () => {
     for (const [name, , call] of routes(ctx.org.id, ctx.event.id)) {
       const res = await call(buyer.token);
-      assert.equal(res.status, 404, `${name}: ${res.text}`);
+      assert.equal(res.status, 404, `${name}: ${brief(res)}`);
       expectError(res, 404, 'not_found');
     }
   });
@@ -81,7 +79,7 @@ describe('door routes: access', () => {
   test('the owner of another org: 404 not_found on every route, never 403', async () => {
     for (const [name, , call] of routes(ctx.org.id, ctx.event.id)) {
       const res = await call(rival.owner.token);
-      assert.equal(res.status, 404, `${name}: ${res.text}`);
+      assert.equal(res.status, 404, `${name}: ${brief(res)}`);
       expectError(res, 404, 'not_found');
     }
   });
@@ -89,12 +87,12 @@ describe('door routes: access', () => {
   test('another org\'s event under your own org id: 404 not_found', async () => {
     for (const [name, , call] of routes(rival.org.id, ctx.event.id)) {
       const res = await call(rival.owner.token);
-      assert.equal(res.status, 404, `${name}: ${res.text}`);
+      assert.equal(res.status, 404, `${name}: ${brief(res)}`);
       expectError(res, 404, 'not_found');
     }
     for (const [name, , call] of routes(ctx.org.id, rival.event.id)) {
       const res = await call(ctx.owner.token);
-      assert.equal(res.status, 404, `${name}: ${res.text}`);
+      assert.equal(res.status, 404, `${name}: ${brief(res)}`);
       expectError(res, 404, 'not_found');
     }
   });
@@ -110,23 +108,23 @@ describe('door routes: access', () => {
   test('a staff member may use every route', async () => {
     for (const [name, ok, call] of routes(ctx.org.id, ctx.event.id)) {
       const res = await call(ctx.staff.token);
-      assert.equal(res.status, ok, `${name}: ${res.text}`);
+      assert.equal(res.status, ok, `${name}: ${brief(res)}`);
     }
   });
 
   test('an owner may use every route', async () => {
     for (const [name, ok, call] of routes(ctx.org.id, ctx.event.id)) {
       const res = await call(ctx.owner.token);
-      assert.equal(res.status, ok, `${name}: ${res.text}`);
+      assert.equal(res.status, ok, `${name}: ${brief(res)}`);
     }
   });
 
   test('a member who was removed loses access: 404 not_found', async () => {
     const removed = await api('DELETE', `/api/orgs/${ctx.org.id}/members/${ctx.staff.user.id}`, { token: ctx.owner.token });
-    assert.equal(removed.status, 204, removed.text);
+    assert.equal(removed.status, 204, brief(removed));
     for (const [name, , call] of routes(ctx.org.id, ctx.event.id)) {
       const res = await call(ctx.staff.token);
-      assert.equal(res.status, 404, `${name}: ${res.text}`);
+      assert.equal(res.status, 404, `${name}: ${brief(res)}`);
     }
   });
 });

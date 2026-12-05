@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { api, expectError } from '../helpers/api.mjs';
 import { createEvent, createTicketType, publishEvent, registerUser } from '../helpers/fixtures.mjs';
-import { cancelEvent, fetchCover, setupDoor, tinyJpeg, tinyPng, uploadCover } from '../helpers/door.mjs';
+import { brief, cancelEvent, fetchCover, setupDoor, tinyJpeg, tinyPng, uploadCover } from '../helpers/door.mjs';
 
 describe('public cover', () => {
   test('a PNG cover is served to anyone, byte for byte, as image/png', async () => {
@@ -100,7 +100,7 @@ describe('public cover', () => {
     await uploadCover(ctx.owner.token, ctx.org.id, ctx.event.id, tinyPng());
     assert.equal((await fetchCover(ctx.event.id)).status, 200);
     const cancelled = await cancelEvent(ctx.owner.token, ctx.org.id, ctx.event.id);
-    assert.equal(cancelled.status, 200, cancelled.text);
+    assert.equal(cancelled.status, 200, brief(cancelled));
     expectError(await fetchCover(ctx.event.id), 404, 'not_found');
   });
 

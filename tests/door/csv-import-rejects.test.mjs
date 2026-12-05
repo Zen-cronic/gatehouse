@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { api, expectError } from '../helpers/api.mjs';
 import { buyTickets, createTicketType, registerUser } from '../helpers/fixtures.mjs';
 import {
-  HEADER, allAttendees, eventPath, fileForm, guestRow, importCsv, rawBody, remainingOf, setupDoor, toCsv,
+  HEADER, allAttendees, assertImported, brief, eventPath, fileForm, guestRow, importCsv, rawBody, remainingOf, setupDoor, toCsv,
 } from '../helpers/door.mjs';
 
 const run = (ctx, text, opts) => importCsv(ctx.owner.token, ctx.org.id, ctx.event.id, text, opts);
@@ -60,7 +60,7 @@ describe('CSV import: header and upload shape', () => {
   test('the file is read as CSV whatever its file name or declared type says', async () => {
     const ctx = await setupDoor();
     const res = await run(ctx, toCsv([HEADER, guestRow('Mattias Onwuachi')]), { filename: 'guests.bin', type: 'application/octet-stream' });
-    assert.equal(res.status, 200, res.text);
+    assert.equal(res.status, 200, brief(res));
     assert.equal(res.body.imported, 1);
   });
 });
@@ -81,7 +81,7 @@ describe('CSV import: stock', () => {
       guestRow('Rurik Mwangi', 'No Such Type'), guestRow('Delia Stavros'),
     ];
     const res = await run(ctx, toCsv([HEADER, ...rows]));
-    assert.equal(res.status, 200, res.text);
+    assert.equal(res.status, 200, brief(res));
     assert.equal(res.body.imported, 3);
     assert.deepEqual(res.body.errors.map((e) => e.row).sort(), [2, 4]);
     assert.equal(await remainingOf(ctx.owner.token, ctx.org.id, ctx.event.id, ctx.ticketType.id), 0);
@@ -96,7 +96,7 @@ describe('CSV import: stock', () => {
     expectError(await run(ctx, toCsv([HEADER, guestRow('Odalys Brennan'), guestRow('Jarrah Vukovic')])), 409, 'sold_out');
     assert.equal(await count(ctx), 2);
     const fits = await run(ctx, toCsv([HEADER, guestRow('Odalys Brennan')]));
-    assert.equal(fits.status, 200, fits.text);
+    assert.equal(fits.status, 200, brief(fits));
   });
 
   test('one ticket type over its remaining refuses the whole file, the other types included', async () => {
@@ -116,8 +116,8 @@ describe('CSV import: size limits', () => {
   test('exactly 1,000 data rows are imported', async () => {
     const ctx = await setupDoor({ quantity: 1500 });
     const res = await run(ctx, manyRows(1000));
-    assert.equal(res.status, 200, res.text);
-    assert.deepEqual(res.body, { imported: 1000, errors: [] });
+    assert.equal(res.status, 200, brief(res));
+    assertImported(res, 1000);
     assert.equal(await remainingOf(ctx.owner.token, ctx.org.id, ctx.event.id, ctx.ticketType.id), 500);
   });
 
@@ -144,7 +144,7 @@ describe('CSV import: size limits', () => {
     const text = head + filler;
     assert.equal(Buffer.byteLength(text), 1_048_576);
     const res = await run(ctx, text);
-    assert.equal(res.status, 200, res.text);
+    assert.equal(res.status, 200, brief(res));
     assert.equal(res.body.imported, 1);
     assert.deepEqual(res.body.errors.map((e) => e.row), [2]);
   });

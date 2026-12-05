@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { uniq } from '../helpers/api.mjs';
 import { buyTickets, createEvent, createTicketType, registerUser } from '../helpers/fixtures.mjs';
 import {
-  HEADER, TICKET_KEYS, TS, allAttendees, assertKeys, checkIn, importCsv, listAttendees, refundTickets, setupDoor, toCsv,
+  HEADER, TICKET_KEYS, TS, allAttendees, assertEmptyList, assertKeys, brief, checkIn, importCsv, listAttendees, refundTickets, setupDoor, toCsv,
 } from '../helpers/door.mjs';
 
 describe('attendee list', () => {
@@ -26,13 +26,13 @@ describe('attendee list', () => {
     buyer = await registerUser({ name: 'Henrik Soderlund' });
     bought = await buyTickets(buyer.token, ctx.event.id, ctx.ticketType.id, 3);
     const res = await importCsv(ctx.owner.token, ctx.org.id, ctx.event.id, toCsv([HEADER, ...Object.values(guests)]));
-    assert.equal(res.status, 200, res.text);
-    assert.equal(res.body.imported, 4, res.text);
+    assert.equal(res.status, 200, brief(res));
+    assert.equal(res.body.imported, 4, brief(res));
   });
 
   test('D35: items are tickets with the holder, the status and ticket_type_name', async () => {
     const res = await listAttendees(ctx.owner.token, ctx.org.id, ctx.event.id);
-    assert.equal(res.status, 200, res.text);
+    assert.equal(res.status, 200, brief(res));
     assert.ok(Array.isArray(res.body.items));
     assert.equal(res.body.items.length, 7);
     assert.equal(res.body.next_cursor, null);
@@ -72,13 +72,13 @@ describe('attendee list', () => {
 
   test('a staff member reads the same list', async () => {
     const res = await listAttendees(ctx.staff.token, ctx.org.id, ctx.event.id);
-    assert.equal(res.status, 200, res.text);
+    assert.equal(res.status, 200, brief(res));
     assert.equal(res.body.items.length, 7);
   });
 
   test('q matches a case-insensitive substring of the holder name', async () => {
     const res = await search(`aNSEL vARGA ${tag}`.toUpperCase());
-    assert.equal(res.status, 200, res.text);
+    assert.equal(res.status, 200, brief(res));
     assert.deepEqual(emails(res), [guests.plain[0]]);
     const part = await search('nsel Var');
     assert.deepEqual(emails(part), [guests.plain[0]]);
@@ -86,7 +86,7 @@ describe('attendee list', () => {
 
   test('q matches a case-insensitive substring of the holder email', async () => {
     const res = await search(`${tag}.BETT`.toUpperCase());
-    assert.equal(res.status, 200, res.text);
+    assert.equal(res.status, 200, brief(res));
     assert.deepEqual(emails(res), [guests.percent[0]]);
     const byBuyer = await search(buyer.email.slice(0, -4).toUpperCase());
     assert.equal(byBuyer.body.items.length, 3);
@@ -95,13 +95,12 @@ describe('attendee list', () => {
 
   test('q with no match returns an empty list', async () => {
     const res = await search(`nobody-${uniq('none')}`);
-    assert.equal(res.status, 200, res.text);
-    assert.deepEqual(res.body, { items: [], next_cursor: null });
+    assertEmptyList(res);
   });
 
   test('a percent sign in q is matched literally', async () => {
     const res = await search('%');
-    assert.equal(res.status, 200, res.text);
+    assert.equal(res.status, 200, brief(res));
     assert.deepEqual(emails(res), [guests.percent[0]]);
     const mixed = await search('100% K');
     assert.deepEqual(emails(mixed), [guests.percent[0]]);
@@ -111,7 +110,7 @@ describe('attendee list', () => {
 
   test('an underscore in q is matched literally', async () => {
     const res = await search('_');
-    assert.equal(res.status, 200, res.text);
+    assert.equal(res.status, 200, brief(res));
     assert.deepEqual(emails(res), [guests.underscore[0]]);
     const exact = await search('caspian_adeyemi');
     assert.deepEqual(emails(exact), [guests.underscore[0]]);
@@ -122,9 +121,9 @@ describe('attendee list', () => {
   test('the status follows a check-in and a refund', async () => {
     const [a, b] = bought.tickets;
     const door = await checkIn(ctx.staff.token, ctx.org.id, ctx.event.id, a.code);
-    assert.equal(door.status, 200, door.text);
+    assert.equal(door.status, 200, brief(door));
     const refund = await refundTickets(ctx.owner.token, ctx.org.id, bought.order.id, [b.id]);
-    assert.equal(refund.status, 201, refund.text);
+    assert.equal(refund.status, 201, brief(refund));
     const items = await allAttendees(ctx.owner.token, ctx.org.id, ctx.event.id);
     const seenA = items.find((x) => x.id === a.id);
     assert.equal(seenA.status, 'checked_in');
@@ -136,7 +135,6 @@ describe('attendee list', () => {
     const other = await createEvent(ctx.owner.token, ctx.org.id, { title: 'Winter Choir Recital' });
     await createTicketType(ctx.owner.token, ctx.org.id, other.id);
     const res = await listAttendees(ctx.owner.token, ctx.org.id, other.id);
-    assert.equal(res.status, 200, res.text);
-    assert.deepEqual(res.body, { items: [], next_cursor: null });
+    assertEmptyList(res);
   });
 });

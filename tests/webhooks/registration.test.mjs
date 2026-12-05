@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { expectError } from '../helpers/api.mjs';
 import {
-  EVENT_TYPES, PUBLIC_URL, TS, WEBHOOK_KEYS, deleteWebhook, listDeliveries, listWebhooks, mustRegister, registerWebhook, setupOrg,
+  EVENT_TYPES, PUBLIC_URL, TS, WEBHOOK_KEYS, assertEmptyList, brief, deleteWebhook, listDeliveries, listWebhooks, mustRegister, registerWebhook,
+  setupOrg,
 } from '../helpers/webhooks.mjs';
 
 describe('webhook registration', () => {
@@ -16,7 +17,7 @@ describe('webhook registration', () => {
 
   test('an owner registers a webhook: 201 {webhook, secret}', async () => {
     const res = await registerWebhook(ctx.owner.token, ctx.org.id, PUBLIC_URL, ['order.paid', 'order.refunded']);
-    assert.equal(res.status, 201, res.text);
+    assert.equal(res.status, 201, brief(res));
     const { webhook, secret } = res.body;
     for (const key of WEBHOOK_KEYS) assert.ok(key in webhook, `webhook is missing "${key}"`);
     assert.equal(typeof webhook.id, 'string');
@@ -31,13 +32,13 @@ describe('webhook registration', () => {
     const a = await mustRegister(ctx.owner.token, ctx.org.id, PUBLIC_URL, ['order.paid']);
     const b = await mustRegister(ctx.owner.token, ctx.org.id, PUBLIC_URL, ['order.paid']);
     assert.ok(a.secret.length >= 40, `32 bytes need at least 40 printable characters, got ${a.secret.length}`);
-    assert.notEqual(a.secret, b.secret);
+    assert.ok(a.secret !== b.secret, 'two webhooks got the same secret');
     assert.notEqual(a.webhook.id, b.webhook.id);
   });
 
   test('the webhook object itself never carries the secret', async () => {
     const res = await registerWebhook(ctx.owner.token, ctx.org.id, PUBLIC_URL, ['order.paid']);
-    assert.equal(res.status, 201, res.text);
+    assert.equal(res.status, 201, brief(res));
     assert.ok(!('secret' in res.body.webhook));
     assert.ok(!JSON.stringify(res.body.webhook).includes(res.body.secret));
   });
@@ -47,7 +48,7 @@ describe('webhook registration', () => {
     const one = await mustRegister(own.owner.token, own.org.id, PUBLIC_URL, ['order.paid']);
     const two = await mustRegister(own.owner.token, own.org.id, 'http://example.com/second', ['event.cancelled']);
     const res = await listWebhooks(own.owner.token, own.org.id);
-    assert.equal(res.status, 200, res.text);
+    assert.equal(res.status, 200, brief(res));
     assert.equal(res.body.next_cursor, null);
     assert.deepEqual(res.body.items.map((w) => w.id), [one.webhook.id, two.webhook.id], 'oldest first');
     for (const item of res.body.items) {
@@ -62,37 +63,36 @@ describe('webhook registration', () => {
   test('an org with no webhooks lists nothing', async () => {
     const own = await setupOrg();
     const res = await listWebhooks(own.owner.token, own.org.id);
-    assert.equal(res.status, 200, res.text);
-    assert.deepEqual(res.body, { items: [], next_cursor: null });
+    assertEmptyList(res);
   });
 
   test('every event type can be subscribed, alone or all together', async () => {
     for (const type of EVENT_TYPES) {
       const res = await registerWebhook(ctx.owner.token, ctx.org.id, PUBLIC_URL, [type]);
-      assert.equal(res.status, 201, `${type}: ${res.text}`);
+      assert.equal(res.status, 201, `${type}: ${brief(res)}`);
       assert.deepEqual(res.body.webhook.events, [type]);
     }
     const all = await registerWebhook(ctx.owner.token, ctx.org.id, PUBLIC_URL, EVENT_TYPES);
-    assert.equal(all.status, 201, all.text);
+    assert.equal(all.status, 201, brief(all));
     assert.deepEqual([...all.body.webhook.events].sort(), [...EVENT_TYPES].sort());
   });
 
   test('D39: duplicate event types collapse into one', async () => {
     const res = await registerWebhook(ctx.owner.token, ctx.org.id, PUBLIC_URL, ['order.paid', 'order.paid', 'event.cancelled', 'order.paid']);
-    assert.equal(res.status, 201, res.text);
+    assert.equal(res.status, 201, brief(res));
     assert.deepEqual([...res.body.webhook.events].sort(), ['event.cancelled', 'order.paid']);
   });
 
   test('http and https URLs are accepted, with a port, a path and a query', async () => {
     for (const url of ['http://example.com/hook', 'https://example.com:8443/hooks/in?source=gatehouse', 'HTTPS://example.com/upper-case-scheme']) {
       const res = await registerWebhook(ctx.owner.token, ctx.org.id, url, ['order.paid']);
-      assert.equal(res.status, 201, `${url}: ${res.text}`);
+      assert.equal(res.status, 201, `${url}: ${brief(res)}`);
     }
   });
 
   test('D40: a host that does not resolve is accepted at registration', async () => {
     const res = await registerWebhook(ctx.owner.token, ctx.org.id, 'https://receiver.gatehouse-tests.invalid/hook', ['order.paid']);
-    assert.equal(res.status, 201, res.text);
+    assert.equal(res.status, 201, brief(res));
   });
 
   test('deleting a webhook: 204 with no body, and it leaves the list', async () => {
@@ -100,8 +100,8 @@ describe('webhook registration', () => {
     const keep = await mustRegister(own.owner.token, own.org.id, PUBLIC_URL, ['order.paid']);
     const drop = await mustRegister(own.owner.token, own.org.id, PUBLIC_URL, ['order.paid']);
     const res = await deleteWebhook(own.owner.token, own.org.id, drop.webhook.id);
-    assert.equal(res.status, 204, res.text);
-    assert.equal(res.text, '');
+    assert.equal(res.status, 204, brief(res));
+    assert.equal(res.text.length, 0, 'a 204 has no body');
     const list = await listWebhooks(own.owner.token, own.org.id);
     assert.deepEqual(list.body.items.map((w) => w.id), [keep.webhook.id]);
   });
@@ -116,8 +116,7 @@ describe('webhook registration', () => {
   test('a new webhook has an empty deliveries list', async () => {
     const made = await mustRegister(ctx.owner.token, ctx.org.id, PUBLIC_URL, ['order.paid']);
     const res = await listDeliveries(ctx.owner.token, ctx.org.id, made.webhook.id);
-    assert.equal(res.status, 200, res.text);
-    assert.deepEqual(res.body, { items: [], next_cursor: null });
+    assertEmptyList(res);
   });
 
   test('deliveries of an unknown or deleted webhook: 404 not_found', async () => {
@@ -142,7 +141,7 @@ describe('webhook list pagination', () => {
 
   test('limit and cursor walk the list oldest first', async () => {
     const first = await listWebhooks(own.owner.token, own.org.id, '?limit=2');
-    assert.equal(first.status, 200, first.text);
+    assert.equal(first.status, 200, brief(first));
     assert.deepEqual(first.body.items.map((w) => w.id), ids.slice(0, 2));
     assert.equal(typeof first.body.next_cursor, 'string');
     const second = await listWebhooks(own.owner.token, own.org.id, `?limit=2&cursor=${encodeURIComponent(first.body.next_cursor)}`);
@@ -154,7 +153,7 @@ describe('webhook list pagination', () => {
 
   test('a limit over 100 is treated as 100', async () => {
     const res = await listWebhooks(own.owner.token, own.org.id, '?limit=5000');
-    assert.equal(res.status, 200, res.text);
+    assert.equal(res.status, 200, brief(res));
     assert.equal(res.body.items.length, 5);
   });
 

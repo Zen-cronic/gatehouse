@@ -4,6 +4,7 @@ import { createHmac } from 'node:crypto';
 import { createServer } from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { api } from './api.mjs';
+import { assertEmptyList, brief } from './door.mjs';
 import { registerUser, addMember, createOrg } from './fixtures.mjs';
 
 export const EVENT_TYPES = ['order.paid', 'order.refunded', 'ticket.checked_in', 'waitlist.promoted', 'event.cancelled'];
@@ -22,7 +23,7 @@ export const WEBHOOK_TEST_HOST = process.env.WEBHOOK_TEST_HOST || '';
 export const RETRY_BASE = Number(process.env.WEBHOOK_RETRY_BASE_SECONDS || 2);
 export const delivery = { skip: WEBHOOK_TEST_HOST ? false : 'WEBHOOK_TEST_HOST is not set' };
 
-export { sleep };
+export { assertEmptyList, brief, sleep };
 
 // An org with an owner and a staff member.
 export async function setupOrg() {
@@ -30,7 +31,7 @@ export async function setupOrg() {
   const org = await createOrg(owner.token, { name: 'Quayside Arts Collective' });
   const staff = await registerUser();
   const added = await addMember(owner.token, org.id, staff.email, 'staff');
-  assert.equal(added.status, 201, `adding staff failed: ${added.status} ${added.text}`);
+  assert.equal(added.status, 201, `adding staff failed: ${brief(added)}`);
   return { owner, org, staff };
 }
 
@@ -40,7 +41,7 @@ export function registerWebhook(token, orgId, url, events = ['order.paid']) {
 
 export async function mustRegister(token, orgId, url, events = EVENT_TYPES) {
   const res = await registerWebhook(token, orgId, url, events);
-  assert.equal(res.status, 201, `registering ${url} failed: ${res.status} ${res.text}`);
+  assert.equal(res.status, 201, `registering ${url} failed: ${brief(res)}`);
   return res.body;
 }
 
@@ -62,7 +63,7 @@ export async function allDeliveries(token, orgId, webhookId) {
   let cursor = null;
   for (let page = 0; page < 20; page += 1) {
     const res = await listDeliveries(token, orgId, webhookId, `?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
-    assert.equal(res.status, 200, `deliveries failed: ${res.status} ${res.text}`);
+    assert.equal(res.status, 200, `deliveries failed: ${brief(res)}`);
     items.push(...res.body.items);
     cursor = res.body.next_cursor;
     if (!cursor) return items;
@@ -169,7 +170,7 @@ export function assertKeys(obj, keys, label = 'object') {
 // Asserts the envelope every delivery shares and returns the parsed body.
 export function assertEnvelope(hit, type) {
   assert.equal(hit.method, 'POST');
-  assert.ok(hit.json && typeof hit.json === 'object', `the body is JSON: ${hit.raw.toString('utf8').slice(0, 200)}`);
+  assert.ok(hit.json && typeof hit.json === 'object', 'the body is JSON');
   assert.deepEqual(Object.keys(hit.json).sort(), ['created_at', 'data', 'id', 'type']);
   assert.ok(typeof hit.json.id === 'string' && hit.json.id.length > 0, 'id is a string');
   assert.equal(hit.json.type, type);

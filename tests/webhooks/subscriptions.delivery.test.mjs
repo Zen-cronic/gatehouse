@@ -5,7 +5,7 @@ import { uniq } from '../helpers/api.mjs';
 import { buyTickets, createOrder, payOrder, registerUser, setupPublishedEvent } from '../helpers/fixtures.mjs';
 import { checkIn } from '../helpers/door.mjs';
 import {
-  EVENT_TYPES, assertEnvelope, assertSigned, delivery, deleteWebhook, mustRegister, signatureFor, sleep, startReceiver,
+  EVENT_TYPES, assertEnvelope, assertSigned, brief, deleteWebhook, delivery, mustRegister, signatureFor, sleep, startReceiver,
 } from '../helpers/webhooks.mjs';
 
 describe('webhook subscriptions', { ...delivery, concurrency: true }, () => {
@@ -30,7 +30,7 @@ describe('webhook subscriptions', { ...delivery, concurrency: true }, () => {
     const bought = await buyTickets(buyer.token, ctx.event.id, ctx.ticketType.id, 1);
     await rx.waitFor(paidPath, 1);
     const door = await checkIn(ctx.owner.token, ctx.org.id, ctx.event.id, bought.tickets[0].code);
-    assert.equal(door.status, 200, door.text);
+    assert.equal(door.status, 200, brief(door));
     await rx.waitFor(doorPath, 1);
     await sleep(GRACE_MS);
     assert.deepEqual(rx.at(paidPath).map((h) => h.json.type), ['order.paid']);
@@ -45,7 +45,7 @@ describe('webhook subscriptions', { ...delivery, concurrency: true }, () => {
     const buyer = await registerUser();
     const bought = await buyTickets(buyer.token, ctx.event.id, ctx.ticketType.id, 1);
     const door = await checkIn(ctx.owner.token, ctx.org.id, ctx.event.id, bought.tickets[0].code);
-    assert.equal(door.status, 200, door.text);
+    assert.equal(door.status, 200, brief(door));
     await rx.waitFor(path, 2);
     await sleep(GRACE_MS);
     assert.deepEqual(rx.at(path).map((h) => h.json.type).sort(), ['order.paid', 'ticket.checked_in']);
@@ -91,7 +91,7 @@ describe('webhook subscriptions', { ...delivery, concurrency: true }, () => {
     assertSigned(hitA, hookA.secret);
     assertSigned(hitB, hookB.secret);
     const ts = hitA.headers['x-gatehouse-timestamp'];
-    assert.notEqual(hitA.headers['x-gatehouse-signature'], signatureFor(hookB.secret, ts, hitA.raw));
+    assert.ok(hitA.headers['x-gatehouse-signature'] !== signatureFor(hookB.secret, ts, hitA.raw), 'each webhook signs with its own secret');
   });
 
   test('a deleted webhook receives nothing', async () => {
@@ -129,7 +129,7 @@ describe('webhook subscriptions', { ...delivery, concurrency: true }, () => {
     const orders = await Promise.all(
       buyers.map((b) => createOrder(b.token, ctx.event.id, [{ ticket_type_id: ctx.ticketType.id, quantity: 1 }])),
     );
-    for (const o of orders) assert.equal(o.status, 201, o.text);
+    for (const o of orders) assert.equal(o.status, 201, brief(o));
     // Each order is paid twice at once: one payment wins, one event is sent.
     const pays = await Promise.all(
       orders.flatMap((o, i) => [payOrder(buyers[i].token, o.body.order.id), payOrder(buyers[i].token, o.body.order.id)]),

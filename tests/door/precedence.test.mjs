@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { api, expectError } from '../helpers/api.mjs';
 import { buyTickets, registerUser } from '../helpers/fixtures.mjs';
 import {
-  HEADER, allAttendees, cancelEvent, checkIn, eventPath, fileForm, guestRow, importCsv, setupDoor, tinyGif, tinyPng, toCsv, uploadCover,
+  HEADER, allAttendees, brief, cancelEvent, checkIn, eventPath, fileForm, guestRow, importCsv, setupDoor, tinyGif, tinyPng, toCsv, uploadCover,
 } from '../helpers/door.mjs';
 
 describe('door routes: order of checks', () => {
@@ -57,13 +57,13 @@ describe('door routes: order of checks', () => {
 
   test('D1: a non-member scanning a code that is already checked in gets 404, not 409', async () => {
     const first = await checkIn(ctx.owner.token, ctx.org.id, ctx.event.id, tickets[0].code);
-    assert.equal(first.status, 200, first.text);
+    assert.equal(first.status, 200, brief(first));
     expectError(await checkIn(stranger.token, ctx.org.id, ctx.event.id, tickets[0].code), 404, 'not_found');
   });
 
   test('D1: an invalid body wins over a ticket state conflict: 400, not 409', async () => {
     const first = await checkIn(ctx.owner.token, ctx.org.id, ctx.event.id, tickets[1].code);
-    assert.equal(first.status, 200, first.text);
+    assert.equal(first.status, 200, brief(first));
     const res = await api('POST', `${eventPath(ctx.org.id, ctx.event.id)}/check-in`, {
       token: ctx.owner.token,
       body: { code: tickets[1].code, again: true },
@@ -74,7 +74,7 @@ describe('door routes: order of checks', () => {
   test('D1: on a cancelled event an invalid upload is a 400 before the 409', async () => {
     const gone = await setupDoor();
     const cancelled = await cancelEvent(gone.owner.token, gone.org.id, gone.event.id);
-    assert.equal(cancelled.status, 200, cancelled.text);
+    assert.equal(cancelled.status, 200, brief(cancelled));
     expectError(await uploadCover(gone.owner.token, gone.org.id, gone.event.id, tinyGif()), 400, 'unsupported_media_type');
     expectError(await importCsv(gone.owner.token, gone.org.id, gone.event.id, 'wrong,header\n'), 400, 'validation_error');
     const empty = new FormData();
@@ -92,7 +92,7 @@ describe('door routes: order of checks', () => {
   test('D1: a file with a bad header on a sold-out event is a 400 before the 409', async () => {
     const full = await setupDoor({ quantity: 1 });
     const ok = await importCsv(full.owner.token, full.org.id, full.event.id, toCsv([HEADER, guestRow('Rowan Ibekwe')]));
-    assert.equal(ok.status, 200, ok.text);
+    assert.equal(ok.status, 200, brief(ok));
     expectError(await importCsv(full.owner.token, full.org.id, full.event.id, toCsv([['email', 'name'], ['a@example.org', 'Tess Moreno']])), 400, 'validation_error');
     assert.equal((await allAttendees(full.owner.token, full.org.id, full.event.id)).length, 1);
   });

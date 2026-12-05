@@ -21,9 +21,16 @@ export function assertKeys(obj, keys, label = 'object') {
   for (const k of keys) assert.ok(k in obj, `${label} is missing "${k}"`);
 }
 
+// What a failure message may say about a response: its status and error code.
+// Never the body, which can hold a ticket code, a session token or a webhook secret.
+export function brief(res) {
+  const code = res?.body?.error?.code;
+  return `status ${res?.status}${typeof code === 'string' ? ` ${code}` : ''}`;
+}
+
 // Any 4xx with the standard error body.
 export function expectClientError(res) {
-  const detail = `${res.status} ${res.text ? res.text.slice(0, 200) : ''}`;
+  const detail = brief(res);
   assert.ok(res.status >= 400 && res.status < 500, `expected a 4xx, got ${detail}`);
   assert.equal(typeof res.body?.error?.code, 'string', `expected an error code, got ${detail}`);
   assert.equal(typeof res.body?.error?.message, 'string', `expected an error message, got ${detail}`);
@@ -34,7 +41,7 @@ export async function setupDoor(opts = {}) {
   const ctx = await setupPublishedEvent(opts);
   const staff = await registerUser();
   const added = await addMember(ctx.owner.token, ctx.org.id, staff.email, 'staff');
-  assert.equal(added.status, 201, `adding staff failed: ${added.status} ${added.text}`);
+  assert.equal(added.status, 201, `adding staff failed: ${brief(added)}`);
   return { ...ctx, staff };
 }
 
@@ -65,7 +72,7 @@ export async function allAttendees(token, orgId, eventId) {
   for (let page = 0; page < 50; page += 1) {
     const q = `?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
     const res = await listAttendees(token, orgId, eventId, q);
-    assert.equal(res.status, 200, `attendees failed: ${res.status} ${res.text}`);
+    assert.equal(res.status, 200, `attendees failed: ${brief(res)}`);
     items.push(...res.body.items);
     cursor = res.body.next_cursor;
     if (!cursor) return items;
@@ -75,7 +82,7 @@ export async function allAttendees(token, orgId, eventId) {
 
 export async function remainingOf(token, orgId, eventId, ticketTypeId) {
   const res = await api('GET', eventPath(orgId, eventId), { token });
-  assert.equal(res.status, 200, `event detail failed: ${res.status} ${res.text}`);
+  assert.equal(res.status, 200, `event detail failed: ${brief(res)}`);
   return res.body.ticket_types.find((t) => t.id === ticketTypeId).remaining;
 }
 
@@ -102,6 +109,21 @@ export function fileForm(content, { filename = 'attendees.csv', type = 'text/csv
   const form = new FormData();
   form.append(field, new Blob([content], { type }), filename);
   return form;
+}
+
+// Asserts a 200 import answer of exactly {imported, errors} without printing the body.
+export function assertImported(res, imported, errorRows = []) {
+  assert.equal(res.status, 200, `import: ${brief(res)}`);
+  assert.deepEqual(Object.keys(res.body).sort(), ['errors', 'imported']);
+  assert.equal(res.body.imported, imported, 'imported count');
+  assert.deepEqual(res.body.errors.map((e) => e.row).sort((a, b) => a - b), errorRows, 'rows reported as errors');
+}
+
+// Asserts an empty list answer without printing the body.
+export function assertEmptyList(res) {
+  assert.equal(res.status, 200, brief(res));
+  assert.equal(res.body.items.length, 0, 'the list is empty');
+  assert.equal(res.body.next_cursor, null);
 }
 
 export function importCsv(token, orgId, eventId, content, opts) {

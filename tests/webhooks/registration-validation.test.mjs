@@ -2,7 +2,7 @@
 import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { api, expectError } from '../helpers/api.mjs';
-import { PUBLIC_URL, listWebhooks, registerWebhook, setupOrg } from '../helpers/webhooks.mjs';
+import { PUBLIC_URL, brief, listWebhooks, registerWebhook, setupOrg } from '../helpers/webhooks.mjs';
 
 describe('webhook registration: validation', () => {
   let ctx;
@@ -124,13 +124,13 @@ describe('webhook registration: validation', () => {
 
   test('nothing was stored by any refused request', async () => {
     const res = await listWebhooks(ctx.owner.token, ctx.org.id);
-    assert.equal(res.status, 200, res.text);
-    assert.deepEqual(res.body.items, []);
+    assert.equal(res.status, 200, brief(res));
+    assert.equal(res.body.items.length, 0, 'a refused request stored a webhook');
   });
 
   test('a valid request still works after all of the above', async () => {
     const own = await setupOrg();
     const res = await registerWebhook(own.owner.token, own.org.id, PUBLIC_URL, ['order.paid']);
-    assert.equal(res.status, 201, res.text);
+    assert.equal(res.status, 201, brief(res));
   });
 });

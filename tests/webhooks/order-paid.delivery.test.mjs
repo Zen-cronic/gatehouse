@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { api, uniq } from '../helpers/api.mjs';
 import { buyTickets, createOrder, payOrder, registerUser, setupPublishedEvent } from '../helpers/fixtures.mjs';
 import {
-  ATTEMPT_KEYS, ORDER_KEYS, TS, WEBHOOK_TEST_HOST, allDeliveries, assertEnvelope, assertKeys, assertSigned, delivery, mustRegister,
+  ATTEMPT_KEYS, ORDER_KEYS, TS, WEBHOOK_TEST_HOST, allDeliveries, assertEnvelope, assertKeys, assertSigned, brief, delivery, mustRegister,
   signatureFor, sleep, startReceiver, waitUntil,
 } from '../helpers/webhooks.mjs';
 
@@ -62,8 +62,8 @@ describe('order.paid delivery', delivery, () => {
   test('the signature is HMAC-SHA256 of timestamp + "." + raw body, keyed with the secret', () => {
     assertSigned(hit, hook.secret);
     const ts = hit.headers['x-gatehouse-timestamp'];
-    assert.notEqual(hit.headers['x-gatehouse-signature'], signatureFor(`${hook.secret}x`, ts, hit.raw));
-    assert.notEqual(hit.headers['x-gatehouse-signature'], signatureFor(hook.secret, String(Number(ts) + 1), hit.raw));
+    assert.ok(hit.headers['x-gatehouse-signature'] !== signatureFor(`${hook.secret}x`, ts, hit.raw), 'another key gives another signature');
+    assert.ok(hit.headers['x-gatehouse-signature'] !== signatureFor(hook.secret, String(Number(ts) + 1), hit.raw), 'the timestamp is signed');
   });
 
   test('X-Gatehouse-Timestamp is the send time in Unix seconds', () => {
@@ -96,7 +96,7 @@ describe('order.paid delivery', delivery, () => {
     await mustRegister(own.owner.token, own.org.id, rx.url(p), ['order.paid']);
     const guest = await registerUser();
     const order = await createOrder(guest.token, own.event.id, [{ ticket_type_id: own.ticketType.id, quantity: 1 }]);
-    assert.equal(order.status, 201, order.text);
+    assert.equal(order.status, 201, brief(order));
     assert.equal((await payOrder(guest.token, order.body.order.id, '4000000000000002')).status, 402);
     await sleep(1500);
     assert.equal(rx.at(p).length, 0, 'nothing is sent for a pending or declined order');
@@ -114,7 +114,7 @@ describe('order.paid delivery', delivery, () => {
     const made = await mustRegister(own.owner.token, own.org.id, rx.url(p), ['order.paid']);
     const guest = await registerUser();
     const order = await createOrder(guest.token, own.event.id, [{ ticket_type_id: own.ticketType.id, quantity: 1 }]);
-    assert.equal(order.status, 201, order.text);
+    assert.equal(order.status, 201, brief(order));
     assert.equal(order.body.order.status, 'paid');
     const [free] = await rx.waitFor(p, 1);
     const body = assertEnvelope(free, 'order.paid');
