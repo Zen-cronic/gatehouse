@@ -1,0 +1,85 @@
+PASS   b    buyer paid: two transfers answered 200 without a code (200, 200)
+PASS   b    buyer free: two transfers answered 200 without a code (200, 200)
+PASS   b    staffSports paid: two transfers answered 200 without a code (200, 200)
+PASS   b    staffSports free: two transfers answered 200 without a code (200, 200)
+PASS   b    staffMusic paid: two transfers answered 200 without a code (200, 200)
+PASS   b    staffMusic free: two transfers answered 200 without a code (200, 200)
+PASS   b    otherOwner paid: two transfers answered 200 without a code (200, 200)
+PASS   b    otherOwner free: two transfers answered 200 without a code (200, 200)
+PASS   b    buyer paid: staffSports never sees the newest code on 7 ticket routes (statuses 404,404,200,404,404,200,200)
+PASS   b    buyer paid: leadSports never sees the newest code on 7 ticket routes (statuses 404,404,200,404,404,200,200)
+PASS   b    buyer paid: otherOwner never sees the newest code on 7 ticket routes (statuses 404,404,404,404,404,200,200)
+PASS   b    buyer paid: stranger never sees the newest code on 7 ticket routes (statuses 404,404,404,404,404,200,200)
+PASS   b    buyer paid: holder1 never sees the newest code on 7 ticket routes (statuses 404,404,404,404,404,200,200)
+PASS   b    buyer paid: buyer never sees the newest code on 7 ticket routes (statuses 200,404,404,404,404,200,200)
+PASS   b    buyer paid: replaying the order's key -> 201, no newest code
+PASS   b    buyer paid: owner, staff of the event's team and staff in no team see the newest code (controls)
+PASS   b    buyer paid: the buyer's order shows the ticket and its holder_email, without code
+PASS   b    buyer free: staffSports never sees the newest code on 7 ticket routes (statuses 404,404,200,404,404,200,200)
+PASS   b    buyer free: leadSports never sees the newest code on 7 ticket routes (statuses 404,404,200,404,404,200,200)
+PASS   b    buyer free: otherOwner never sees the newest code on 7 ticket routes (statuses 404,404,404,404,404,200,200)
+PASS   b    buyer free: stranger never sees the newest code on 7 ticket routes (statuses 404,404,404,404,404,200,200)
+PASS   b    buyer free: holder1 never sees the newest code on 7 ticket routes (statuses 404,404,404,404,404,200,200)
+PASS   b    buyer free: buyer never sees the newest code on 7 ticket routes (statuses 200,404,404,404,404,200,200)
+PASS   b    buyer free: replaying the order's key -> 201, no newest code
+PASS   b    buyer free: owner, staff of the event's team and staff in no team see the newest code (controls)
+PASS   b    buyer free: the buyer's order shows the ticket and its holder_email, without code
+PASS   b    staffSports paid: staffSports never sees the newest code on 7 ticket routes (statuses 200,404,200,404,404,200,200)
+PASS   b    staffSports paid: leadSports never sees the newest code on 7 ticket routes (statuses 404,404,200,404,404,200,200)
+PASS   b    staffSports paid: otherOwner never sees the newest code on 7 ticket routes (statuses 404,404,404,404,404,200,200)
+PASS   b    staffSports paid: stranger never sees the newest code on 7 ticket routes (statuses 404,404,404,404,404,200,200)
+PASS   b    staffSports paid: holder1 never sees the newest code on 7 ticket routes (statuses 404,404,404,404,404,200,200)
+PASS   b    staffSports paid: buyer never sees the newest code on 7 ticket routes (statuses 200,404,200,404,404,200,200)
+PASS   b    staffSports paid: replaying the order's key -> 201, no newest code
+PASS   b    staffSports paid: owner, staff of the event's team and staff in no team see the newest code (controls)
+PASS   b    staffSports paid: the buyer's order shows the ticket and its holder_email, without code
+PASS   b    staffSports free: staffSports never sees the newest code on 7 ticket routes (statuses 200,404,200,404,404,200,200)
+PASS   b    staffSports free: leadSports never sees the newest code on 7 ticket routes (statuses 404,404,200,404,404,200,200)
+PASS   b    staffSports free: otherOwner never sees the newest code on 7 ticket routes (statuses 404,404,404,404,404,200,200)
+PASS   b    staffSports free: stranger never sees the newest code on 7 ticket routes (statuses 404,404,404,404,404,200,200)
+PASS   b    staffSports free: holder1 never sees the newest code on 7 ticket routes (statuses 404,404,404,404,404,200,200)
+PASS   b    staffSports free: buyer never sees the newest code on 7 ticket routes (statuses 200,404,200,404,404,200,200)
+PASS   b    staffSports free: replaying the order's key -> 201, no newest code
+PASS   b    staffSports free: owner, staff of the event's team and staff in no team see the newest code (controls)
+PASS   b    staffSports free: the buyer's order shows the ticket and its holder_email, without code
+PASS   b    staffMusic paid: staffSports never sees the newest code on 7 ticket routes (statuses 404,404,200,404,404,200,200)
+PASS   b    staffMusic paid: leadSports never sees the newest code on 7 ticket routes (statuses 404,404,200,404,404,200,200)
+PASS   b    staffMusic paid: otherOwner never sees the newest code on 7 ticket routes (statuses 404,404,404,404,404,200,200)
+PASS   b    staffMusic paid: stranger never sees the newest code on 7 ticket routes (statuses 404,404,404,404,404,200,200)
+PASS   b    staffMusic paid: holder1 never sees the newest code on 7 ticket routes (statuses 404,404,404,404,404,200,200)
+PASS   b    staffMusic paid: replaying the order's key -> 201, no newest code
+PASS   b    staffMusic paid: owner, staff of the event's team and staff in no team see the newest code (controls)
+PASS   b    staffMusic free: staffSports never sees the newest code on 7 ticket routes (statuses 404,404,200,404,404,200,200)
+PASS   b    staffMusic free: leadSports never sees the newest code on 7 ticket routes (statuses 404,404,200,404,404,200,200)
+PASS   b    staffMusic free: otherOwner never sees the newest code on 7 ticket routes (statuses 404,404,404,404,404,200,200)
+PASS   b    staffMusic free: stranger never sees the newest code on 7 ticket routes (statuses 404,404,404,404,404,200,200)
+PASS   b    staffMusic free: holder1 never sees the newest code on 7 ticket routes (statuses 404,404,404,404,404,200,200)
+PASS   b    staffMusic free: replaying the order's key -> 201, no newest code
+PASS   b    staffMusic free: owner, staff of the event's team and staff in no team see the newest code (controls)
+PASS   b    otherOwner paid: staffSports never sees the newest code on 7 ticket routes (statuses 404,404,200,404,404,200,200)
+PASS   b    otherOwner paid: leadSports never sees the newest code on 7 ticket routes (statuses 404,404,200,404,404,200,200)
+PASS   b    otherOwner paid: otherOwner never sees the newest code on 7 ticket routes (statuses 200,404,404,404,404,200,200)
+PASS   b    otherOwner paid: stranger never sees the newest code on 7 ticket routes (statuses 404,404,404,404,404,200,200)
+PASS   b    otherOwner paid: holder1 never sees the newest code on 7 ticket routes (statuses 404,404,404,404,404,200,200)
+PASS   b    otherOwner paid: buyer never sees the newest code on 7 ticket routes (statuses 200,404,404,404,404,200,200)
+PASS   b    otherOwner paid: replaying the order's key -> 201, no newest code
+PASS   b    otherOwner paid: owner, staff of the event's team and staff in no team see the newest code (controls)
+PASS   b    otherOwner paid: the buyer's order shows the ticket and its holder_email, without code
+PASS   b    otherOwner free: staffSports never sees the newest code on 7 ticket routes (statuses 404,404,200,404,404,200,200)
+PASS   b    otherOwner free: leadSports never sees the newest code on 7 ticket routes (statuses 404,404,200,404,404,200,200)
+PASS   b    otherOwner free: otherOwner never sees the newest code on 7 ticket routes (statuses 200,404,404,404,404,200,200)
+PASS   b    otherOwner free: stranger never sees the newest code on 7 ticket routes (statuses 404,404,404,404,404,200,200)
+PASS   b    otherOwner free: holder1 never sees the newest code on 7 ticket routes (statuses 404,404,404,404,404,200,200)
+PASS   b    otherOwner free: buyer never sees the newest code on 7 ticket routes (statuses 200,404,404,404,404,200,200)
+PASS   b    otherOwner free: replaying the order's key -> 201, no newest code
+PASS   b    otherOwner free: owner, staff of the event's team and staff in no team see the newest code (controls)
+PASS   b    otherOwner free: the buyer's order shows the ticket and its holder_email, without code
+PASS   b    buyer paid: holder 1 transfers again -> 404 not_found (want 404)
+PASS   b    buyer free: holder 1 transfers again -> 404 not_found (want 404)
+PASS   b    48 webhook deliveries, 0 holding any ticket code (old or new)
+PASS   b    ticket.transferred deliveries: owner 16, lead of the event's team 16, lead of the sibling team 0 (want 16, 16, 0)
+PASS   b    API log (67105 lines): 0 of 24 ticket codes found
+
+322 reads by callers who must not see the code
+
+combined (b) ticket code after transfer: 81 pass, 0 fail, 0 info, 0 not run

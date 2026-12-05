@@ -1,0 +1,56 @@
+PASS   c    owner promo id of B in edit path: foreign 404 not_found vs unknown 404 not_found
+PASS   c    owner event id of B in promo list path: foreign 404 not_found vs unknown 404 not_found
+PASS   c    owner event id of B in promo create path: foreign 404 not_found vs unknown 404 not_found
+PASS   c    owner B ticket type id in promo ticket_type_ids: foreign 400 validation_error vs unknown 400 validation_error
+PASS   c    owner B promo code on an A order: foreign 400 invalid_promo_code vs unknown 400 invalid_promo_code
+PASS   c    owner B ticket type in an A order line: foreign 400 validation_error vs unknown 400 validation_error
+PASS   c    owner B ticket type in A edit path: foreign 404 not_found vs unknown 404 not_found
+PASS   c    owner B order id in the refund path: foreign 404 not_found vs unknown 404 not_found
+PASS   c    owner B order id read: foreign 404 not_found vs unknown 404 not_found
+PASS   c    owner B ticket id in an A refund body: foreign 400 validation_error vs unknown 400 validation_error
+PASS   c    owner B ticket id read: foreign 404 not_found vs unknown 404 not_found
+PASS   c    owner B ticket id transfer: foreign 404 not_found vs unknown 404 not_found
+PASS   c    owner B ticket code at A check-in: foreign 404 not_found vs unknown 404 not_found
+PASS   c    owner B new (transferred) code at A check-in: foreign 404 not_found vs unknown 404 not_found
+PASS   c    owner B team id as an event team_id on create: foreign 404 not_found vs unknown 404 not_found
+PASS   c    owner B team id as an event team_id on edit: foreign 404 not_found vs unknown 404 not_found
+PASS   c    owner B team id as parent_team_id: foreign 404 not_found vs unknown 404 not_found
+PASS   c    owner B team id in the member list path: foreign 404 not_found vs unknown 404 not_found
+PASS   c    owner B team id in the member add path: foreign 404 not_found vs unknown 404 not_found
+PASS   c    owner B team id in the delete path: foreign 404 not_found vs unknown 404 not_found
+PASS   c    owner B webhook id deliveries: foreign 404 not_found vs unknown 404 not_found
+PASS   c    owner B webhook id delete: foreign 404 not_found vs unknown 404 not_found
+PASS   c    owner B event id in attendees: foreign 404 not_found vs unknown 404 not_found
+PASS   c    owner B event id edit tax: foreign 404 not_found vs unknown 404 not_found
+PASS   c    staffNoTeam promo id of B in edit path: foreign 404 not_found vs unknown 404 not_found
+PASS   c    staffNoTeam event id of B in promo list path: foreign 404 not_found vs unknown 404 not_found
+PASS   c    staffNoTeam event id of B in promo create path: foreign 404 not_found vs unknown 404 not_found
+PASS   c    staffNoTeam B ticket type id in promo ticket_type_ids: foreign 400 validation_error vs unknown 400 validation_error
+PASS   c    staffNoTeam B promo code on an A order: foreign 400 invalid_promo_code vs unknown 400 invalid_promo_code
+PASS   c    staffNoTeam B ticket type in an A order line: foreign 400 validation_error vs unknown 400 validation_error
+PASS   c    staffNoTeam B ticket type in A edit path: foreign 404 not_found vs unknown 404 not_found
+PASS   c    staffNoTeam B order id in the refund path: foreign 404 not_found vs unknown 404 not_found
+PASS   c    staffNoTeam B order id read: foreign 404 not_found vs unknown 404 not_found
+PASS   c    staffNoTeam B ticket id in an A refund body: foreign 403 forbidden vs unknown 403 forbidden
+PASS   c    staffNoTeam B ticket id read: foreign 404 not_found vs unknown 404 not_found
+PASS   c    staffNoTeam B ticket id transfer: foreign 404 not_found vs unknown 404 not_found
+PASS   c    staffNoTeam B ticket code at A check-in: foreign 404 not_found vs unknown 404 not_found
+PASS   c    staffNoTeam B new (transferred) code at A check-in: foreign 404 not_found vs unknown 404 not_found
+PASS   c    staffNoTeam B team id as an event team_id on create: foreign 404 not_found vs unknown 404 not_found
+PASS   c    staffNoTeam B team id as an event team_id on edit: foreign 404 not_found vs unknown 404 not_found
+PASS   c    staffNoTeam B team id as parent_team_id: foreign 403 forbidden vs unknown 403 forbidden
+PASS   c    staffNoTeam B team id in the member list path: foreign 404 not_found vs unknown 404 not_found
+PASS   c    staffNoTeam B team id in the member add path: foreign 404 not_found vs unknown 404 not_found
+PASS   c    staffNoTeam B team id in the delete path: foreign 404 not_found vs unknown 404 not_found
+PASS   c    staffNoTeam B webhook id deliveries: foreign 404 not_found vs unknown 404 not_found
+PASS   c    staffNoTeam B webhook id delete: foreign 404 not_found vs unknown 404 not_found
+PASS   c    staffNoTeam B event id in attendees: foreign 404 not_found vs unknown 404 not_found
+PASS   c    staffNoTeam B event id edit tax: foreign 404 not_found vs unknown 404 not_found
+PASS   c    buyer: B ticket id read: foreign 404 not_found vs unknown 404 not_found
+PASS   c    B owner: A ticket id read: foreign 404 not_found vs unknown 404 not_found
+NOTRUN c    seat labels of another org: reserved seats not built on this stack (probe 400 validation_error)
+PASS   c    org B unchanged after every call (events, promo codes, attendees, teams, webhooks, order, ledger)
+
+50 foreign-versus-unknown pairs
+
+combined (c) ids across orgs: 51 pass, 0 fail, 0 info, 1 not run
