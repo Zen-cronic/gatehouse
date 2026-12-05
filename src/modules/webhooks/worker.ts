@@ -129,8 +129,22 @@ async function runOnce(): Promise<void> {
   if (free <= 0) return;
   const saturated = [...inFlight.entries()].filter(([, n]) => n >= MAX_IN_FLIGHT_PER_WEBHOOK).map(([id]) => id);
   const claimed = await claim(free, saturated);
-  for (const delivery of claimed) {
-    // A row may be claimed for a webhook that just reached its cap; it waits for its claim to lapse otherwise.
+  // One claim can return more rows for a webhook than its cap allows; hand the extra ones back.
+  const taken = new Map<string, number>();
+  const extra: string[] = [];
+  const toSend = claimed.filter((delivery) => {
+    const count = (inFlight.get(delivery.webhook_id) ?? 0) + (taken.get(delivery.webhook_id) ?? 0);
+    if (count >= MAX_IN_FLIGHT_PER_WEBHOOK) {
+      extra.push(delivery.id);
+      return false;
+    }
+    taken.set(delivery.webhook_id, (taken.get(delivery.webhook_id) ?? 0) + 1);
+    return true;
+  });
+  if (extra.length > 0) {
+    await db.query('UPDATE webhook_deliveries SET locked_until = NULL WHERE id = ANY ($1::uuid[]) AND status = $2', [extra, 'pending']);
+  }
+  for (const delivery of toSend) {
     inFlight.set(delivery.webhook_id, (inFlight.get(delivery.webhook_id) ?? 0) + 1);
     inFlightTotal += 1;
     void attempt(delivery)
