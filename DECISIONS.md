@@ -149,6 +149,28 @@ Field names are the spec's own. A relation is `<name>_id`. Every object has `id`
 | A19 | Races | Adding or removing a team member locks the target user's org membership row, so two leads cannot both remove "not the last" team of one user. Creating, moving and deleting teams take one lock per org, so depth and cycle checks see a settled tree. | Otherwise a race would hand a staff member the whole org |
 | A20 | `team_id` in an event body, order of checks | The body is validated first (400), then the team is looked up (a team of another org or a missing one is 404 for every caller), then the right to set or change it is checked (403). So a non-owner who names a foreign team on update gets 404, and a create with an invalid body and an uncovered team gets 400. | D1: a lookup named in the body comes after the body's own validation, and 404 comes before 403 |
 
+### Addendum B: promo codes, fees and tax, reserved seats, transfers (released about 13:50 EST, text appended to `SPEC.md`)
+
+**What changes.** Before: a ticket cost its ticket type's price, a refund returned that price, stock was a counter, and a ticket belonged to its buyer or its imported holder for good. After: an order can carry one promo code; each ticket has a price paid, a fee and tax fixed when its order is created; a ticket type can be a list of named seats; and a holder can pass a ticket on, which changes its code.
+
+**Stored data.** New columns default to the old behaviour: a fee of 0, a tax rate of 0, no code, no seats, a transfer count of 0. Existing tickets keep their price as the price paid, with fee and tax 0. So every amount and response that existed before is unchanged unless a new field is used, and a database created before the addendum upgrades in place.
+
+**What we kept.** The check order (D1), integer cents, the stock locks and the per-event queue, the append-only ledger, the access seam for teams, and every existing shape (new fields are added, none is renamed). Each of the four parts is built and landed on its own, so a part that is not ready is left out without touching the others.
+
+| # | Open in the addendum | Our call | Why |
+|---|---|---|---|
+| B1 | When a ticket gets its amounts | The amounts are fixed on the order's lines when the order is created. Tickets are still issued at payment (D8) and copy them. The order shows `subtotal_cents`, `discount_cents`, `fees_cents`, `tax_cents` and `total_cents` from creation. | "Priced when its order is created ... never change afterwards"; a pending order still has no tickets |
+| B2 | Rounding of tax | Per ticket, in integer arithmetic: `floor(((price_paid + fee) × rate + 5,000) / 10,000)`. | "Rounded to the nearest cent, with halves rounded up" |
+| B3 | A waitlist promotion's amounts | The ticket type's current price and fee and the event's current tax rate; never a promo code. | "Waitlist promotions never use promo codes" |
+| B4 | Where the promo errors sit among the others | `invalid_promo_code` with the other 400s. Among the 409s: the event and sales-window errors first, then `promo_code_already_used`, then `promo_code_exhausted`, then stock (`sold_out`, `seat_unavailable`). | A code is checked before anything is held |
+| B5 | Free orders and codes | An order is free only when `total_cents` is 0. A free order made free by a code is `paid` at once and its redemption counts. | "An order is free only when its total_cents is 0" |
+| B6 | Who a ticket's holder is | The signed-in user whose email equals the ticket's `holder_email`, ignoring case. That includes a person who registers later with an imported attendee's email. | "The authenticated user whose email matches" |
+| B7 | Team rules on the new routes | The promo routes are org routes: an event the caller cannot see is 404 (Addendum A, rule 8). Transfers, the ticket read and the seat map are holder and public routes and are not affected by teams. | The addendum's second paragraph |
+| B8 | `quantity` on a seated ticket type | It is the number of seats and cannot change; `remaining` is the number of available seats; `max_per_order` counts seats. | As stated |
+| B9 | What a refund returns for a ticket that cost nothing | 0, and the ticket's `refunded_cents` is 0. A refund entry is still written (D32). | Consistent with the base rule |
+| B10 | The same code in another letter case, or with spaces | Codes match without regard to case and are returned in upper case; surrounding spaces are not trimmed, so they fail the format rule (400). | "Letters, digits and hyphens" |
+| B11 | A code and a seat line together, a code on a waitlist order | Allowed for seats like any ticket type; never applied to a promoted order. | Nothing excludes seats |
+
 ## D. Answers from the organizer
 
 - 2026-12-05, opening talk: the tests cover only behaviour the spec and its addenda define. The security review is automated attacks plus agents reading the code. A critical finding is someone with no permission changing another organization's data. Chat logs are optional.
