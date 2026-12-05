@@ -36,13 +36,15 @@ test('after a transfer only the new holder and the org see the code', async () =
   assert.equal(t.holder_email, recipient.email);
   assert.equal(t.transfer_count, 1);
   assert.equal(t.price_cents, moved.price_cents);
-  assert.notEqual(t.code, moved.code);
+  assert.equal('code' in t, false, 'the previous holder is not shown the new code');
+  const newCode = (await api('GET', `/api/tickets/${moved.id}`, { token: recipient.token })).body.ticket.code;
+  assert.notEqual(newCode, moved.code);
 
   // The buyer lost it; the recipient has it.
   expectError(await api('GET', `/api/tickets/${moved.id}`, { token: buyer.token }), 404, 'not_found');
   const mine = await api('GET', '/api/me/tickets', { token: recipient.token });
   assert.deepEqual(mine.body.items.map((x) => x.id), [moved.id]);
-  assert.equal(mine.body.items[0].code, t.code);
+  assert.equal(mine.body.items[0].code, newCode);
   const buyerList = await api('GET', '/api/me/tickets', { token: buyer.token });
   assert.deepEqual(buyerList.body.items.map((x) => x.id), [kept.id]);
 
@@ -56,7 +58,7 @@ test('after a transfer only the new holder and the org see the code', async () =
   // Owner and staff see the new code.
   for (const token of [s.owner.token, staff.token]) {
     const view = await api('GET', `/api/orders/${order.id}`, { token });
-    assert.equal(view.body.tickets.find((x) => x.id === moved.id).code, t.code);
+    assert.equal(view.body.tickets.find((x) => x.id === moved.id).code, newCode);
   }
 
   // Attendees show the current holder.
@@ -65,7 +67,7 @@ test('after a transfer only the new holder and the org see the code', async () =
 
   // Old code dead, new code admits.
   expectError(await checkIn(s.owner.token, s.org.id, s.event.id, moved.code), 404, 'not_found');
-  const ok = await checkIn(s.owner.token, s.org.id, s.event.id, t.code);
+  const ok = await checkIn(s.owner.token, s.org.id, s.event.id, newCode);
   assert.equal(ok.status, 200);
   expectError(await transfer(recipient.token, moved.id, buyer.email), 409, 'ticket_checked_in');
 });

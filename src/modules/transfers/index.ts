@@ -112,7 +112,9 @@ export function register(app: FastifyInstance): void {
       const result = await withTransaction((tx) =>
         transferTicket(tx, ctx.user, ctx.res.id, ctx.res.event_id, ctx.body.to_email),
       );
-      return ok({ ticket: serializeTicket(result.ticket) });
+      // The answer goes to the previous holder: only the new holder and the
+      // org's owners and staff may see the new code.
+      return ok({ ticket: serializeTicketWithoutCode(result.ticket) });
     },
   });
 }

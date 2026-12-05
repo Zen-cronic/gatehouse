@@ -12,7 +12,7 @@ Judgment calls made while building ticket transfers (`src/modules/transfers/`, A
 | T6 | Limit | `transfer_count` is checked under the row lock, and the database refuses a count above 3 (CHECK). | Cannot be passed by racing |
 | T7 | Code on order reads | `GET /api/orders/{id}`: a ticket that has been transferred and is held by someone other than the caller is shown without the `code` key, unless the caller is a member of the order's org. A ticket never transferred is shown exactly as before. `GET /api/me/orders` lists orders without tickets, so it needed no change. | "Without `code` for tickets someone else now holds" |
 | T8 | Webhook | `ticket.transferred` with `{ticket, from_email, to_email}`, the ticket without its code, queued in the transfer's transaction. Added to the event type constraints (migration 0730) and to `WEBHOOK_EVENT_TYPES`, so webhooks can subscribe to it. | As stated |
-| T9 | Responses | Both routes return `{ticket}` with the code (the caller is the holder). Every ticket object gains `transfer_count`. | As stated |
+| T9 | Responses | `GET /api/tickets/{id}` returns `{ticket}` with the code (the caller is the holder). The transfer returns `{ticket}` without `code`: its caller is now the previous holder, and only the new holder and the org may see the new code. Every ticket object gains `transfer_count`. | "Only the new holder and the org's owners and staff may see the new code" (test T16) |
 | T10 | Logs | Nothing in the module logs; requests are logged by the server without bodies, so no code or email reaches a log line. | No third-party data in logs |
 
 ## Files outside the module

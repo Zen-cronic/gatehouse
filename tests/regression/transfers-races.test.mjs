@@ -30,7 +30,7 @@ test('transfer and check-in with the old code: exactly one wins, 10 rounds', asy
     ]);
     if (tr.status === 200) {
       assert.equal(ci.status, 404, `round ${round}: check-in after the transfer`);
-      assert.notEqual(tr.body.ticket.code, t.code);
+      assert.equal('code' in tr.body.ticket, false);
       assert.equal(tr.body.ticket.status, 'valid');
     } else {
       assert.equal(ci.status, 200, `round ${round}: check-in won`);
