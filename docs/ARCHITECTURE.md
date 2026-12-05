@@ -457,12 +457,14 @@ The refunds module imports from `src/modules/orders` (the folder's `index.ts` re
 Every transaction that changes orders or stock takes its row locks in this order (`locks.ts`, `holds.ts`):
 
 1. the idempotency key (`claimIdempotencyKey`)
-2. the event row, shared: `lockEvent(tx, eventId)` (`SELECT ... FOR SHARE`)
+2. the event: `lockEvent(tx, eventId)`, which first takes a place in the event's line (`queueOnEvent(tx, eventId, 'shared')`, an advisory lock) and then the row, shared (`SELECT ... FOR SHARE`)
 3. ticket type rows in ascending id: `lockTicketTypes(tx, ids, eventId?)`
 4. the order row: `lockOrder(tx, orderId)`
 5. waitlist entries and tickets
 
 An order's ticket types are read first without a lock (`readOrderLines`; the lines never change) and locked before the order row. The shared event lock makes an order transaction and an event cancellation run one after the other, so a cancellation never misses an order that is being created or paid and no promotion slips in behind it. A cancel handler that follows the same order (event, ticket types ascending, then orders and tickets) cannot deadlock with checkout.
+
+The line in front of the row lock is what keeps a change to the event from starving. PostgreSQL grants a new shared row lock while an exclusive request is waiting, so under a steady stream of orders the shared locks on the event row would overlap without a gap and a cancellation would wait until its statement timed out. `queueOnEvent` is a transaction-scoped advisory lock keyed by the event id, and advisory locks are granted in arrival order: `'shared'` for work under the event, `'exclusive'` for a change to the event itself (cancel, publish, edit; `lockEventForUpdate` in the events module calls it first). A change waits only for the transactions already in, and later orders wait behind it. Anything new that changes an event's status must call `queueOnEvent(tx, eventId, 'exclusive')` before its first row lock.
 
 ### Holds and expiry
 

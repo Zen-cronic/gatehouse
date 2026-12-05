@@ -21,7 +21,7 @@ export { claimIdempotencyKey, requestFingerprint, storeIdempotentResponse } from
 export type { IdempotencyClaim, IdempotencyScope, IdempotentOperation } from './idempotency';
 export { canTransition, ORDER_TRANSITIONS, transitionOrder, transitionOrderOrConflict } from './state';
 export type { OrderTransition } from './state';
-export { lockEvent, lockEventTicketTypes, lockTicketTypes, readOrderLines, salesOpen } from './locks';
+export { lockEvent, lockEventTicketTypes, lockTicketTypes, queueOnEvent, readOrderLines, salesOpen } from './locks';
 export type { LockedEvent, OrderLine } from './locks';
 export { lockOrder, releaseLapsedHolds, settleLapsedHoldsOfEvent } from './holds';
 

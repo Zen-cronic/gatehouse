@@ -5,7 +5,8 @@ import type { EventStatus, TicketTypeRow } from '../../shared/rows';
 // locks in this order, so two of them can never wait on each other:
 //
 //   1. the idempotency key (order creation, refunds)
-//   2. the event row, shared            lockEvent
+//   2. the event: its place in line,    queueOnEvent (inside lockEvent)
+//      then the row, shared             lockEvent
 //   3. ticket type rows, ascending id   lockTicketTypes
 //   4. the order row                    lockOrder
 //   5. waitlist entries, tickets
@@ -14,6 +15,15 @@ import type { EventStatus, TicketTypeRow } from '../../shared/rows';
 // cancellation (which updates the event row) run one after the other: a
 // cancellation never misses an order that is being created or paid, and no
 // order or promotion slips in behind it.
+//
+// A row lock alone is not enough for that. PostgreSQL lets a new shared row
+// lock join the ones already held even while an exclusive request waits, so
+// under a steady stream of orders the shared locks overlap without a gap and
+// a cancellation would wait until its statement timed out. `queueOnEvent`
+// therefore comes first: an advisory lock per event, which is granted in
+// arrival order. Once a change to the event is waiting, every later order
+// waits behind it, and the change waits only for the transactions that were
+// already in.
 
 export interface LockedEvent {
   id: string;
@@ -24,8 +34,26 @@ export interface LockedEvent {
   now: Date;
 }
 
-/** Takes a shared lock on the event row. Returns null for an unknown id. */
+/**
+ * Takes this transaction's place in the line for an event and waits for its
+ * turn. 'shared' is for work under the event (orders, payments, refunds,
+ * promotions): any number run together. 'exclusive' is for a change to the
+ * event itself (cancel, publish, edit): it runs alone. The line is strict
+ * first come, first served, so neither side can keep the other waiting for
+ * ever. Call it before any row lock; it is released at commit or rollback.
+ */
+export async function queueOnEvent(tx: Tx, eventId: string, mode: 'shared' | 'exclusive'): Promise<void> {
+  const lock = mode === 'shared' ? 'pg_advisory_xact_lock_shared' : 'pg_advisory_xact_lock';
+  await tx.query(`SELECT ${lock}(hashtextextended($1, 0))`, [`event:${eventId}`]);
+}
+
+/**
+ * Waits for a turn on the event (shared) and takes a shared lock on its row.
+ * The row is read after the wait, so its status is the current one. Returns
+ * null for an unknown id.
+ */
 export async function lockEvent(tx: Tx, eventId: string): Promise<LockedEvent | null> {
+  await queueOnEvent(tx, eventId, 'shared');
   return tx.maybeOne<LockedEvent>(
     `SELECT id, org_id, status, starts_at, statement_timestamp() AS now
        FROM events

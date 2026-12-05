@@ -43,7 +43,7 @@ Judgment calls made while building orders, payments, idempotency, expiry and wai
 | H17 | Clock | Every expiry comparison uses the database's `statement_timestamp()`, not the transaction start, so time spent waiting for a lock cannot let a lapsed hold through. | D29 |
 | H18 | A free promotion | A promoted order for a ticket type priced 0 is created `paid` with its ticket. It queues both `waitlist.promoted` and `order.paid`. | The spec's waitlist rule; D24 says a free order fires `order.paid` |
 | H19 | Limits on a promotion | One ticket per person per released unit. `max_per_order` and the person's other orders are not looked at. The entry is removed when the order is made, so a promoted person can join again later. | The spec's waitlist rules |
-| H20 | Event lock | Every order transaction takes a shared lock on the event row first. An event cancellation, which changes that row, therefore runs strictly before or after it. | No order, payment or promotion can land on an event while it is being cancelled |
+| H20 | Event lock | Every order transaction first takes a place in a line for its event (an advisory lock, shared) and then a shared lock on the event row. A cancellation, publish or edit of the event takes the same line exclusively. The line is first come, first served, so a change to the event waits only for the transactions already running, however many orders keep arriving, and runs strictly before or after each of them. | No order, payment or promotion can land on an event while it is being cancelled, and a cancellation cannot be kept waiting by a stream of orders (shared row locks alone let it starve) |
 
 ## Reading
 
