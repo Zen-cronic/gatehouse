@@ -110,7 +110,11 @@ interface CommonSpec<TGate, TRes, TBody, TQuery> {
   authorize?: (ctx: TGate & { res: TRes }) => void | Promise<void>;
   /** Stage 4. The route takes a JSON object body with this schema. */
   body?: Schema<TBody>;
-  /** Stage 4. Named query parameters; build it with v.query so unknown ones are ignored. */
+  /**
+   * Stage 4. Named query parameters; build it with v.query so unknown ones are
+   * ignored. On a list, these are its filters: a cursor is only valid with
+   * the same values.
+   */
   query?: Schema<TQuery>;
   /** Stage 4. The route is a list: reads `limit` and `cursor`. */
   paginated?: boolean;
@@ -253,8 +257,9 @@ function define(app: FastifyInstance, kind: Kind, spec: CommonSpec<never, unknow
       const idempotencyKey = spec.idempotencyKey ? readIdempotencyKey(req) : undefined;
       const rawQuery = (req.query ?? {}) as Record<string, unknown>;
       const query = spec.query ? spec.query.parse(rawQuery, 'query') : undefined;
+      // A cursor belongs to one list: the same path, ids and declared filters (D7).
       const page = spec.paginated
-        ? parsePageRequest(rawQuery, `${req.method} ${req.url.split('?', 1)[0]}`)
+        ? parsePageRequest(rawQuery, `${req.method} ${req.url.split('?', 1)[0]}\n${JSON.stringify(query ?? {})}`)
         : undefined;
       const ctx = {
         req,

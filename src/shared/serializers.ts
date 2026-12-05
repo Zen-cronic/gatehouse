@@ -12,7 +12,7 @@ import type {
   UserRow,
   WebhookRow,
 } from './rows';
-import { formatLocalTime, toIso, toIsoRequired } from './time';
+import { toIso, toIsoRequired } from './time';
 
 // Row to JSON, one function per object in DECISIONS.md "Shapes". Every module
 // returns objects through these, so a shape is defined in exactly one place.
@@ -58,8 +58,9 @@ export function serializeEvent(row: EventRow) {
     title: row.title,
     description: row.description,
     timezone: row.timezone,
-    starts_at_local: formatLocalTime(row.starts_at_local),
-    ends_at_local: formatLocalTime(row.ends_at_local),
+    // Local times are stored and returned exactly as they were sent (D18).
+    starts_at_local: row.starts_at_local,
+    ends_at_local: row.ends_at_local,
     starts_at: toIsoRequired(row.starts_at),
     ends_at: toIsoRequired(row.ends_at),
     status: row.status,

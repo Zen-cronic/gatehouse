@@ -48,6 +48,7 @@ export interface EventRow {
   title: string;
   description: string;
   timezone: string;
+  /** Wall-clock time exactly as sent: YYYY-MM-DDTHH:mm or YYYY-MM-DDTHH:mm:ss (D18). */
   starts_at_local: string;
   ends_at_local: string;
   starts_at: Date;

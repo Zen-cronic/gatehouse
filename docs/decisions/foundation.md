@@ -14,7 +14,7 @@ Judgment calls made while building the skeleton, the request pipeline and the sc
 | F6 | Text values | A string with a NUL character or broken Unicode (a lone surrogate) is a 400, and so is a body that is not valid UTF-8. String lengths are counted in Unicode code points. | PostgreSQL cannot store NUL in text; D11 counts code points |
 | F7 | Email format | One `@`, no spaces or control characters, and a dot in the domain part. | D11 says only "must look like an address" |
 | F8 | `limit` spelling | Digits only. Leading zeros are allowed (`010` is 10), `0` and `00` are a 400, and any number above 100, however long, is 100. | D8 |
-| F9 | Cursor binding | A cursor is bound to the method and the exact path it came from, ids included, but not to the query string. A cursor from another org's list is a 400. | E8; a filter such as `?q=` does not change what a position means |
+| F9 | Cursor binding | D7 binds a cursor to its list. In code that is the method, the exact path with its ids, and the validated values of the filters the route declares. Query parameters the route does not declare are ignored and are not part of the binding. | D7, D2 |
 | F10 | `Idempotency-Key` characters | Bytes 0x20 to 0x7E, so a space inside the key is allowed. | "Printable ASCII" |
 | F11 | Unexpected errors | 500 with code `internal_error` and a fixed message. The log line carries the error type, the database error code and the stack, never the database's message or detail. | A database message can quote the values of the failed statement |
 | F12 | Safety nets | A PostgreSQL data exception (class 22) that slips past validation is answered as 400 `validation_error`. A violation of the stock CHECK is answered as 409 `sold_out`. | "Never a 500" for malformed input; the database refusing an oversell is still a sold-out answer |
@@ -35,7 +35,7 @@ Judgment calls made while building the skeleton, the request pipeline and the sc
 | F17 | Whole-second columns | `starts_at`, `ends_at`, `sales_start`, `sales_end` and `orders.expires_at` are `timestamptz(0)`: rounded to the second when written. | D3 shows whole seconds; the value a client sees is then exactly the value the server compares against |
 | F18 | Order status shown | A pending order whose `expires_at` has passed is shown as `expired` by the serializer, before the sweeper has changed the row. | D29 |
 | F19 | Stock counters | `held` counts units of pending orders; `sold` counts units with a live ticket, complimentary tickets included. | E3; an import must reduce `remaining` |
-| F20 | Local times | Stored as text in the form `YYYY-MM-DDTHH:mm:ss`, beside the UTC instants. | They are returned as sent (D18) and must not pass through a time zone conversion |
+| F20 | Local times | Stored as text exactly as sent, beside the UTC instants. | D18; they must not pass through a time zone conversion on the way back |
 | F21 | Cover flag | `events.has_cover` says whether a cover exists, so building `cover_url` needs no join. | The event shape is read on hot routes |
 | F22 | Ledger rules in the database | Updates, deletes and truncation of `ledger_entries` are refused by triggers. Unique indexes allow at most one `payment` entry per order and one entry per refund. | "Append-only", and a double charge is refused even if application code is wrong |
 | F23 | Webhook fan-out | The deliveries for an event are created with the event, for the webhooks subscribed at that moment. A webhook registered later does not receive earlier events. | E5: one logical delivery per action and subscribed webhook |

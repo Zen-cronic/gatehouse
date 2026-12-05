@@ -4,8 +4,9 @@ import { validationError } from './errors';
 
 // Pagination (D7, D8, E8). Every list is ordered by the `seq` column, oldest
 // first. The cursor holds the seq of the last item of the page and a MAC
-// over that seq and the list's binding (method and path, ids included), so
-// the server only accepts a cursor it issued for that same list.
+// over that seq and the list's binding (method, path with its ids, and the
+// route's declared filters), so the server only accepts a cursor it issued
+// for that same list. A different `limit` is fine.
 
 export const DEFAULT_LIMIT = 50;
 export const MAX_LIMIT = 100;

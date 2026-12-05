@@ -39,11 +39,3 @@ export function parseTimestamp(input: unknown): Date | null {
   if (resultYear < 1 || resultYear > 9999) return null;
   return result;
 }
-
-/**
- * A stored local time (YYYY-MM-DDTHH:mm:ss) as the API shows it: seconds
- * appear only when they are not zero (D18).
- */
-export function formatLocalTime(stored: string): string {
-  return stored.endsWith(':00') && stored.length === 19 ? stored.slice(0, 16) : stored;
-}

@@ -22,7 +22,7 @@ src/http/auth.ts          authenticate, loadMembership, findMembership
 src/http/multipart.ts     reads one uploaded file from a multipart body
 src/http/health.ts        GET /api/health
 src/shared/ids.ts         newId, isUuid, newSessionToken, hashSessionToken, newTicketCode, newWebhookSecret
-src/shared/time.ts        toIso, parseTimestamp, formatLocalTime
+src/shared/time.ts        toIso, toIsoRequired, parseTimestamp
 src/shared/rows.ts        one TypeScript interface per table
 src/shared/serializers.ts row to JSON for every object in DECISIONS "Shapes"
 src/shared/stock.ts       seam: reserve, commit and release stock; waitlist promoter
@@ -203,7 +203,7 @@ For a PATCH field that can be cleared, use `v.optional(v.nullable(...))`: `undef
 
 Every listable table has a `seq` column (an identity, so creation order). A list reads `WHERE seq > ctx.page.after ORDER BY seq LIMIT ctx.page.limit + 1`, and `ctx.paginate(rows, serialize)` returns `{items, next_cursor}`. The rows must have a numeric `seq` property; when the order comes from a joined table, select that table's seq `AS seq`. To add fields beside the list (the ledger summary), spread it: `ok({ ...ctx.paginate(rows, serializeLedgerEntry), summary })`.
 
-`limit` follows D8 (default 50, above 100 treated as 100, anything else a 400). The cursor is the last seq plus an HMAC that binds it to the method and the exact path, so a cursor from another list, or one the server did not issue, is a 400.
+`limit` follows D8 (default 50, above 100 treated as 100, anything else a 400). The cursor is the last seq plus an HMAC that binds it to the list: the method, the exact path with its ids, and the validated `query` object (the filters declared with `v.query`). A cursor from another list, from the same list with another filter value, or one the server did not issue, is a 400. A different `limit` is fine. Declare every filter of a list in `query`, and return a filter in one form (for example lower-cased) so equal filters bind equally.
 
 ### Database access
 
@@ -288,7 +288,7 @@ findMembership(orgId, userId): Promise<{ org: OrgRow; role: Role } | null>
 
 ## Tables
 
-All in `migrations/0001_initial_schema.sql`. Each column has a matching field in `src/shared/rows.ts`.
+All in `migrations/0001_initial_schema.sql` (`0002` relaxes one format check). Each column has a matching field in `src/shared/rows.ts`.
 
 | Table | Holds | Notes |
 |---|---|---|
@@ -297,7 +297,7 @@ All in `migrations/0001_initial_schema.sql`. Each column has a matching field in
 | `login_attempts` | failed logins | `(email, attempted_at)` for the 60 second window |
 | `orgs` | organizations | unique index `orgs_slug_key` |
 | `memberships` | org, user, role | primary key `(org_id, user_id)` |
-| `events` | events | `starts_at_local` and `ends_at_local` are text `YYYY-MM-DDTHH:mm:ss`; `status`; `has_cover` |
+| `events` | events | `starts_at_local` and `ends_at_local` are text, stored exactly as sent (`YYYY-MM-DDTHH:mm` or with `:ss`, D18); `status`; `has_cover` |
 | `event_covers` | cover image bytes | one row per event; set `events.has_cover` in the same transaction |
 | `ticket_types` | ticket types and stock | `held`, `sold`, CHECK `ticket_types_stock_check` |
 | `orders` | orders | `org_id` copied from the event; `expires_at`; `source` (`checkout` or `waitlist`) |
