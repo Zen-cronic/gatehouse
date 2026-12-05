@@ -73,15 +73,32 @@ export async function transitionOrder(tx: Tx, change: OrderTransition): Promise<
       : change.hold === 'lapsed'
         ? 'AND expires_at <= statement_timestamp()'
         : '';
-  return tx.maybeOne<OrderRow>(
-    `UPDATE orders
+  const update = `UPDATE orders
         SET status = $3,
             card_last4 = COALESCE($4, card_last4),
             paid_at = CASE WHEN $3 = 'paid' THEN statement_timestamp() ELSE paid_at END
       WHERE id = $1 AND status = $2 ${holdCheck}
-      RETURNING ${ORDER_COLUMNS}`,
-    [change.orderId, change.from, change.to, change.cardLast4 ?? null],
-  );
+      RETURNING ${ORDER_COLUMNS}`;
+  const params = [change.orderId, change.from, change.to, change.cardLast4 ?? null];
+  // An order that expires or is cancelled before it is paid gives back its
+  // promo code redemption (Addendum B), in the statement that changes its
+  // status, so the two can never disagree. Every way out of `pending`
+  // without payment comes through here: the buyer's cancel, an expiry at
+  // request time, the sweeper and an event cancellation. A refund is a
+  // change from `paid` and never releases a redemption.
+  if (change.from === 'pending' && (change.to === 'cancelled' || change.to === 'expired')) {
+    return tx.maybeOne<OrderRow>(
+      `WITH changed AS (${update}),
+            released AS (
+              UPDATE promo_redemptions
+                 SET released_at = statement_timestamp()
+               WHERE order_id IN (SELECT id FROM changed) AND released_at IS NULL
+            )
+       SELECT ${ORDER_COLUMNS} FROM changed`,
+      params,
+    );
+  }
+  return tx.maybeOne<OrderRow>(update, params);
 }
 
 /** Like `transitionOrder`, but a refused change is 409 `invalid_order_state`. */

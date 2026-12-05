@@ -4,6 +4,7 @@ import type { AuthUser } from '../../http/auth';
 import { badRequest, conflict, notFound, validationError } from '../../http/errors';
 import { v } from '../../http/validate';
 import { serializeOrder, serializeTicket } from '../../shared/serializers';
+import { checkRedeemable, lockPromoCode, normalisePromoCode, PromoNeedsEveryLock, recordRedemption, usablePromoCode } from '../promo/redeem';
 import { releaseLapsedHolds } from './holds';
 import { claimIdempotencyKey, requestFingerprint, storeIdempotentResponse } from './idempotency';
 import { clockAfterLocks, lockEvent, lockEventTicketTypes, lockTicketTypes, salesOpen } from './locks';
@@ -41,10 +42,16 @@ export const createOrderBody = v.object({
     }),
     { min: 1, max: MAX_LINES },
   ),
+  // Addendum B: one promo code per order. Any string is taken here; one
+  // that is not a code of this event is 400 `invalid_promo_code` later.
+  promo_code: v.optional(
+    v.custom<string>((value, reject) => (typeof value === 'string' ? value : reject('must be a string'))),
+  ),
 });
 
 export interface CreateOrderInput {
   items: { ticket_type_id: string; quantity: number }[];
+  promo_code?: string;
 }
 
 export interface MergedLine {
@@ -128,7 +135,15 @@ export async function createOrder(
 ): Promise<CreateOrderResult> {
   const lines = mergeLines(input.items);
   const scope = { userId: buyer.id, operation: 'order' as const, key: idempotencyKey };
-  const fingerprint = requestFingerprint(`POST /api/events/${eventId}/orders`, { ...input, items: lines });
+  // The promo code is part of the request: the same key with another code,
+  // or with a code where there was none, is a different request. Without a
+  // code the fingerprint is what it was before promo codes existed.
+  const promoCode = input.promo_code === undefined ? undefined : normalisePromoCode(input.promo_code);
+  const fingerprint = requestFingerprint(`POST /api/events/${eventId}/orders`, {
+    ...input,
+    items: lines,
+    promo_code: promoCode,
+  });
   const wanted = lines.map((line) => line.ticket_type_id);
 
   // The first try locks the ordered ticket types only. If a lapsed order
@@ -163,6 +178,13 @@ export async function createOrder(
         if (units > MAX_TICKETS_PER_ORDER) {
           throw validationError(`items asks for more than ${MAX_TICKETS_PER_ORDER} tickets in one order`);
         }
+        // The promo code, with the other 400s (B4). Its row is locked here,
+        // after the ticket types and before any order row, and stays locked
+        // until this transaction ends (see src/modules/promo/redeem.ts).
+        const promo =
+          promoCode === undefined
+            ? null
+            : usablePromoCode(await lockPromoCode(tx, eventId, promoCode), wanted, await clockAfterLocks(tx));
         if (claim.kind === 'conflict') {
           throw conflict('idempotency_conflict', 'This Idempotency-Key was used for a different request');
         }
@@ -175,6 +197,8 @@ export async function createOrder(
 
         const lapsed = await releaseLapsedHolds(tx, locked.map((row) => row.id), { locked: true });
         if (lapsed.unlockedTicketTypeIds.length > 0) throw new NeedsEveryLock();
+        // B4: already used, then exhausted, both before any stock is taken.
+        if (promo) await checkRedeemable(tx, promo, buyer.id, locked.map((row) => row.id));
         // Free units belong to the waitlist first (D34). A release serves it
         // at once; this covers the rare unit that was released when nobody
         // could be promoted (after the event's start, before an edit moved
@@ -186,6 +210,8 @@ export async function createOrder(
         }
 
         const placed = await placeOrder(tx, { buyer, event, lines: orderLines, source: 'checkout' });
+        // The redemption counts from the moment the order exists.
+        if (promo) await recordRedemption(tx, promo, placed.order.id, buyer.id);
         const body = {
           order: serializeOrder(placed.order, new Date()),
           tickets: placed.tickets.map(serializeTicket),
@@ -194,7 +220,7 @@ export async function createOrder(
         return { status: 201, body };
       });
     } catch (err) {
-      if (!(err instanceof NeedsEveryLock) || lockAll) throw err;
+      if (!(err instanceof NeedsEveryLock || err instanceof PromoNeedsEveryLock) || lockAll) throw err;
       lockAll = true;
     }
   }
