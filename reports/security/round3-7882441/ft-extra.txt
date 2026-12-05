@@ -1,0 +1,21 @@
+PASS X1 original order total -- 2420
+PASS X1 replay after edits: same order, same amounts -- 201 2420
+PASS X1 new key prices at the new values -- 13200 expected 13200
+PASS X1 paying the old order keeps the old amounts -- 200
+PASS X1 payment entry is the old total -- 2420
+PASS X1 second pay is 409 -- 409
+PASS X2 second buyer joins the waitlist -- 201
+PASS X2 promoted order priced at current price, fee and rate -- {"s":4000,"f":400,"t":660,"tot":5060,"st":"pending"}
+PASS X2 promoted order pays with its stored amounts -- 200
+PASS X3 price 0 + fee 1 (+ tax 0) is pending, not free -- {"st":"pending","tot":1}
+PASS X3 price 0 + fee 0 is free and paid at once
+PASS X3 free order writes no ledger entry
+PASS X4 another buyer cannot read an order (404) -- 404
+PASS X4 public event shows tax_rate_bps and fee_cents (spec requires)
+PASS X4 public event leaks no order or ledger amounts
+PASS X4 staff (no team) cannot read the ledger (403) -- 403
+PASS X4 ledger entry fields -- id,org_id,order_id,type,amount_cents,created_at
+PASS X4 /me/tickets shows only the caller's tickets -- 1
+PASS X5 every order matches one price/fee set, tax exact -- 30 orders, statuses 200,201
+
+FT extra: 19 passed, 0 failed

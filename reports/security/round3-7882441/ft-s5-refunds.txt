@@ -1,0 +1,33 @@
+PASS refund amount = price paid + tax -- status 201 amount 2293
+PASS void ticket refunded_cents = price paid + tax -- void 2293
+PASS live tickets refunded_cents null
+PASS order partially_refunded, totals unchanged -- partially_refunded 7629
+PASS second refund of a ticket: 409 already_refunded -- status 409
+PASS mixed list with a void ticket: 409 and nothing refunded -- status 409
+PASS same key replay returns same refund -- status 201/201
+PASS same key, different body: 409 idempotency_conflict -- status 409
+PASS 15 concurrent refunds of one ticket: exactly one 201, rest 409, no 5xx -- statuses [409,201,409,409,409,409,409,409,409,409,409,409,409,409,409]
+PASS 15 concurrent same-key refunds: one refund id, no 5xx -- ids 1 statuses [201]
+PASS order d has exactly two refund entries -- [2293,2293]
+PASS price 0 + fee order is not free: paid via card, total = fee + tax -- total 678
+PASS price 0 + fee ticket refund = tax only -- amount 39
+PASS race: no 5xx -- [409,409,409,409,200,409,409,409,409]
+PASS race: every ticket void once, refunded_cents is refund or cancel amount
+PASS race: refund entries = sum of refunded_cents -- entries 40032 tickets 40032
+PASS race: never more refunded than paid -- refunded 40032 paid 40032
+PASS import of one complimentary ticket -- status 200 {"imported":1,"errors":[]}
+PASS cancel after partial refund: 200 -- status 200
+PASS earlier refunded ticket keeps price + tax (fee kept)
+PASS cancelled tickets get price + fee + tax -- [2293,2543,2543]
+PASS imported ticket: price, fee, tax 0 and refunded_cents 0 after cancel -- {"p":0,"f":0,"t":0,"s":"void","r":0}
+PASS refund after cancellation: 409, no second payback -- status 409 invalid_order_state
+PASS gross_cents = total of every order ever paid -- got 61054 expected 61054
+PASS refunded_cents = sum of refunded_cents over void tickets -- got 56622 expected 56622
+PASS net_cents = gross - refunded
+PASS fees_cents = fees charged - fees paid back -- got 2100 expected 2100
+PASS tax_cents = tax charged - tax paid back -- got 332 expected 332
+PASS no summary value negative -- {"gross_cents":61054,"refunded_cents":56622,"net_cents":4432,"fees_cents":2100,"tax_cents":332}
+PASS no ticket refunded more than it cost -- 0 overpaid
+PASS listed refund entries add to summary.refunded_cents
+
+FT-S5 refunds: 31 passed, 0 failed

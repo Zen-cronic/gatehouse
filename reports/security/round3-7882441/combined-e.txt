@@ -1,0 +1,10 @@
+PASS   e1   max_redemptions 5 against 20 buyers: 10 of 10 rounds right (last: {"201":5,"409 promo_code_exhausted":15}, redemptions 5)
+PASS   e2   once per user: 20 orders, one user, same code: 10 of 10 rounds right (last: {"201":1,"409 promo_code_already_used":19}, redemptions 1)
+PASS   e3   one ticket, 20 transfers: 10 of 10 rounds right (last: {"200":1,"404 not_found":19}, transfer_count 1)
+PASS   e4   one ticket, 20 check-ins: 10 of 10 rounds right (last: {"200":1,"409 already_checked_in":19})
+PASS   e5   one ticket, 20 refunds: 10 of 10 rounds right (last: {"201":1,"409 already_refunded":19}, refund entries 1)
+PASS   e6   5 left, 20 buyers with a code: 10 of 10 rounds right (last: {"201":5,"409 sold_out":15}, remaining 0, redemptions 5)
+PASS   e7   transfer, check-in and refund of one ticket at once: 10 of 10 rounds right (last: transfer 200, check-in 404 not_found, refund 201, ticket void, refund entries 1)
+NOTRUN e8   one seat, 20 buyers: reserved seats not built (probe 400 validation_error)
+
+combined (e) counting rules under 20 clients: 7 pass, 0 fail, 0 info, 1 not run

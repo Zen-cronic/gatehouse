@@ -1,0 +1,36 @@
+
+== S-P3 guessing codes
+  unknown: 400 invalid_promo_code "The promo code is not valid for this order" len=94
+  inactive: 400 invalid_promo_code "The promo code is not valid for this order" len=94
+  future: 400 invalid_promo_code "The promo code is not valid for this order" len=94
+  past: 400 invalid_promo_code "The promo code is not valid for this order" len=94
+  not_applicable: 400 invalid_promo_code "The promo code is not valid for this order" len=94
+  malformed: 400 invalid_promo_code "The promo code is not valid for this order" len=94
+PASS  inactive: 400 invalid_promo_code  [400 invalid_promo_code]
+PASS  inactive: same status, body, message and headers as unknown
+PASS  future: 400 invalid_promo_code  [400 invalid_promo_code]
+PASS  future: same status, body, message and headers as unknown
+PASS  past: 400 invalid_promo_code  [400 invalid_promo_code]
+PASS  past: same status, body, message and headers as unknown
+PASS  not_applicable: 400 invalid_promo_code  [400 invalid_promo_code]
+PASS  not_applicable: same status, body, message and headers as unknown
+PASS  unknown: 400 invalid_promo_code
+  malformed vs unknown identical: true (informational; the format rule is public)
+  unknown         n=60 median=4.52ms p10=2.98 p90=6.70
+  inactive        n=60 median=5.00ms p10=2.80 p90=7.45
+  future          n=60 median=4.75ms p10=2.90 p90=7.87
+  past            n=60 median=4.79ms p10=3.04 p90=7.83
+  not_applicable  n=60 median=4.99ms p10=2.97 p90=9.07
+  malformed       n=60 median=4.54ms p10=2.59 p90=5.99
+PASS  median spread across the five refusals 0.48 ms is under 1.00 ms
+PASS  no inventory held by refused requests  [remaining 1000]
+PASS  redemptions of inactive code still 0
+PASS  redemptions of future code still 0
+PASS  redemptions of past code still 0
+PASS  redemptions of not_applicable code still 0
+PASS  buyer has no orders after refused requests  [items 0]
+PASS  control: the valid code (lower case) still works for the same buyer  [got 201]
+
+== Summary
+S-P3 guessing codes: PASS 17, FAIL 0, NOT OBSERVABLE 0
+TOTAL: 17 checks, 0 FAIL

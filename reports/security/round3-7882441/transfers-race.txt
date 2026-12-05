@@ -1,0 +1,30 @@
+PASS S6.a1    20 transfers at once at the 3rd step: exactly one wins | {"200":1,"404 not_found":19}, transfer_count 3, holder is the winner's recipient: true
+PASS S6.b1    20 transfers at once at the 4th step: all refused, nothing changes | {"409 transfer_limit_reached":20}, transfer_count 3, holder unchanged: true, code unchanged: true
+PASS S6.a2    20 transfers at once at the 3rd step: exactly one wins | {"200":1,"404 not_found":19}, transfer_count 3, holder is the winner's recipient: true
+PASS S6.b2    20 transfers at once at the 4th step: all refused, nothing changes | {"409 transfer_limit_reached":20}, transfer_count 3, holder unchanged: true, code unchanged: true
+PASS S6.a3    20 transfers at once at the 3rd step: exactly one wins | {"200":1,"404 not_found":19}, transfer_count 3, holder is the winner's recipient: true
+PASS S6.b3    20 transfers at once at the 4th step: all refused, nothing changes | {"409 transfer_limit_reached":20}, transfer_count 3, holder unchanged: true, code unchanged: true
+PASS S6.a4    20 transfers at once at the 3rd step: exactly one wins | {"200":1,"404 not_found":19}, transfer_count 3, holder is the winner's recipient: true
+PASS S6.b4    20 transfers at once at the 4th step: all refused, nothing changes | {"409 transfer_limit_reached":20}, transfer_count 3, holder unchanged: true, code unchanged: true
+PASS S6.a5    20 transfers at once at the 3rd step: exactly one wins | {"200":1,"404 not_found":19}, transfer_count 3, holder is the winner's recipient: true
+PASS S6.b5    20 transfers at once at the 4th step: all refused, nothing changes | {"409 transfer_limit_reached":20}, transfer_count 3, holder unchanged: true, code unchanged: true
+PASS S6.a6    20 transfers at once at the 3rd step: exactly one wins | {"200":1,"404 not_found":19}, transfer_count 3, holder is the winner's recipient: true
+PASS S6.b6    20 transfers at once at the 4th step: all refused, nothing changes | {"409 transfer_limit_reached":20}, transfer_count 3, holder unchanged: true, code unchanged: true
+PASS S6.c1    50 staggered transfers by four users in a ring at the 3rd step: the count stops at 3 | {"200":1,"404 not_found":41,"409 transfer_limit_reached":7,"400 validation_error":1}, transfer_count 3
+PASS S6.c2    50 staggered transfers by four users in a ring at the 3rd step: the count stops at 3 | {"200":1,"404 not_found":41,"409 transfer_limit_reached":8}, transfer_count 3
+PASS S6.c3    50 staggered transfers by four users in a ring at the 3rd step: the count stops at 3 | {"200":1,"404 not_found":44,"409 transfer_limit_reached":3,"400 validation_error":2}, transfer_count 3
+PASS S6.c4    50 staggered transfers by four users in a ring at the 3rd step: the count stops at 3 | {"200":1,"404 not_found":41,"409 transfer_limit_reached":8}, transfer_count 3
+PASS S6.c5    50 staggered transfers by four users in a ring at the 3rd step: the count stops at 3 | {"200":1,"404 not_found":42,"409 transfer_limit_reached":6,"400 validation_error":1}, transfer_count 3
+PASS S6.c6    50 staggered transfers by four users in a ring at the 3rd step: the count stops at 3 | {"200":1,"404 not_found":44,"400 validation_error":1,"409 transfer_limit_reached":4}, transfer_count 3
+PASS S6.d1    120 ping-pong transfers between two users from zero: successes equal the count, never above 3 | {"200":3,"404 not_found":88,"409 transfer_limit_reached":29}, transfer_count 3
+PASS S6.d2    120 ping-pong transfers between two users from zero: successes equal the count, never above 3 | {"200":3,"404 not_found":84,"409 transfer_limit_reached":33}, transfer_count 3
+PASS S6.d3    120 ping-pong transfers between two users from zero: successes equal the count, never above 3 | {"200":3,"404 not_found":102,"409 transfer_limit_reached":15}, transfer_count 3
+PASS S6.d4    120 ping-pong transfers between two users from zero: successes equal the count, never above 3 | {"200":3,"404 not_found":108,"409 transfer_limit_reached":9}, transfer_count 3
+PASS S6.d5    120 ping-pong transfers between two users from zero: successes equal the count, never above 3 | {"200":3,"404 not_found":85,"409 transfer_limit_reached":32}, transfer_count 3
+PASS S6.d6    120 ping-pong transfers between two users from zero: successes equal the count, never above 3 | {"200":3,"404 not_found":86,"409 transfer_limit_reached":31}, transfer_count 3
+PASS S6.all   no ticket of the event has a transfer_count above 3 | tickets 18, max transfer_count 3, above 3: 0
+PASS S6.sum   the sum of transfer_count equals the number of 200 answers (no lost or extra transfer) | sum 54, 200 answers 54
+PASS S6.codes every ticket still has its own code | tickets 18, distinct codes 18
+PASS S6.hook  one ticket.transferred event per successful transfer in the delivery history | distinct events 54, 200 answers 54
+
+transfers-race: 28 pass, 0 fail, 0 info

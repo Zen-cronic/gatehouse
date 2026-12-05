@@ -1,0 +1,326 @@
+PASS   a    owner music event detail -> 200 (want 200), 0 foreign markers
+PASS   a    owner music promo list -> 200 (want 200), 0 foreign markers
+PASS   a    owner music promo create (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    owner music promo edit (field that cannot change) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    owner music attendees -> 200 (want 200), 0 foreign markers
+PASS   a    owner music attendees.csv -> 200 (want 200), 0 foreign markers
+PASS   a    owner music check-in (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    owner music ticket type create (no fields) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    owner music event edit fee-bearing tax rate out of range -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    owner music order detail -> 200 (want 200), 0 foreign markers
+PASS   a    owner music refund (empty ticket list) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    owner sports event detail -> 200 (want 200), 0 foreign markers
+PASS   a    owner sports promo list -> 200 (want 200), 0 foreign markers
+PASS   a    owner sports promo create (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    owner sports promo edit (field that cannot change) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    owner sports attendees -> 200 (want 200), 0 foreign markers
+PASS   a    owner sports attendees.csv -> 200 (want 200), 0 foreign markers
+PASS   a    owner sports check-in (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    owner sports ticket type create (no fields) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    owner sports event edit fee-bearing tax rate out of range -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    owner sports order detail -> 200 (want 200), 0 foreign markers
+PASS   a    owner sports refund (empty ticket list) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    owner none event detail -> 200 (want 200), 0 foreign markers
+PASS   a    owner none promo list -> 200 (want 200), 0 foreign markers
+PASS   a    owner none promo create (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    owner none promo edit (field that cannot change) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    owner none attendees -> 200 (want 200), 0 foreign markers
+PASS   a    owner none attendees.csv -> 200 (want 200), 0 foreign markers
+PASS   a    owner none check-in (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    owner none ticket type create (no fields) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    owner none event edit fee-bearing tax rate out of range -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    owner none order detail -> 200 (want 200), 0 foreign markers
+PASS   a    owner none refund (empty ticket list) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    owner org B promo list -> 404 not_found (want 404), 0 foreign markers
+PASS   a    owner org B promo via org A path -> 404 not_found (want 404), 0 foreign markers
+PASS   a    owner org B promo id under org A event -> 404 not_found (want 404), 0 foreign markers
+PASS   a    owner org event and order lists hold exactly music, sports, none (0 foreign markers)
+PASS   a    owner ledger: 6 entries, 0 outside their events, summary gross 32008/32008 refunded 7593/7593 fees 1636/1636 tax 1776/1776
+PASS   a    owner webhook list -> 200, 4 hooks
+PASS   a    leadMusic music event detail -> 200 (want 200), 0 foreign markers
+PASS   a    leadMusic music promo list -> 200 (want 200), 0 foreign markers
+PASS   a    leadMusic music promo create (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadMusic music promo edit (field that cannot change) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadMusic music attendees -> 200 (want 200), 0 foreign markers
+PASS   a    leadMusic music attendees.csv -> 200 (want 200), 0 foreign markers
+PASS   a    leadMusic music check-in (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadMusic music ticket type create (no fields) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadMusic music event edit fee-bearing tax rate out of range -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadMusic music order detail -> 200 (want 200), 0 foreign markers
+PASS   a    leadMusic music refund (empty ticket list) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadMusic sports event detail -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadMusic sports promo list -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadMusic sports promo create (empty body) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadMusic sports promo edit (field that cannot change) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadMusic sports attendees -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadMusic sports attendees.csv -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadMusic sports check-in (empty body) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadMusic sports ticket type create (no fields) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadMusic sports event edit fee-bearing tax rate out of range -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadMusic sports order detail -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadMusic sports refund (empty ticket list) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadMusic none event detail -> 200 (want 200), 0 foreign markers
+PASS   a    leadMusic none promo list -> 200 (want 200), 0 foreign markers
+PASS   a    leadMusic none promo create (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadMusic none promo edit (field that cannot change) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadMusic none attendees -> 200 (want 200), 0 foreign markers
+PASS   a    leadMusic none attendees.csv -> 200 (want 200), 0 foreign markers
+PASS   a    leadMusic none check-in (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadMusic none ticket type create (no fields) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadMusic none event edit fee-bearing tax rate out of range -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadMusic none order detail -> 200 (want 200), 0 foreign markers
+PASS   a    leadMusic none refund (empty ticket list) -> 403 forbidden (want 403), 0 foreign markers
+PASS   a    leadMusic org B promo list -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadMusic org B promo via org A path -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadMusic org B promo id under org A event -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadMusic org event and order lists hold exactly music, none (0 foreign markers)
+PASS   a    leadMusic ledger: 2 entries, 0 outside their events, summary gross 7588/7588 refunded 1764/1764 fees 532/532 tax 654/654
+PASS   a    leadMusic webhook list holds only their own (1)
+PASS   a    memberMusic music event detail -> 200 (want 200), 0 foreign markers
+PASS   a    memberMusic music promo list -> 200 (want 200), 0 foreign markers
+PASS   a    memberMusic music promo create (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    memberMusic music promo edit (field that cannot change) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    memberMusic music attendees -> 200 (want 200), 0 foreign markers
+PASS   a    memberMusic music attendees.csv -> 200 (want 200), 0 foreign markers
+PASS   a    memberMusic music check-in (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    memberMusic music ticket type create (no fields) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    memberMusic music event edit fee-bearing tax rate out of range -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    memberMusic music order detail -> 200 (want 200), 0 foreign markers
+PASS   a    memberMusic music refund (empty ticket list) -> 403 forbidden (want 403), 0 foreign markers
+PASS   a    memberMusic sports event detail -> 404 not_found (want 404), 0 foreign markers
+PASS   a    memberMusic sports promo list -> 404 not_found (want 404), 0 foreign markers
+PASS   a    memberMusic sports promo create (empty body) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    memberMusic sports promo edit (field that cannot change) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    memberMusic sports attendees -> 404 not_found (want 404), 0 foreign markers
+PASS   a    memberMusic sports attendees.csv -> 404 not_found (want 404), 0 foreign markers
+PASS   a    memberMusic sports check-in (empty body) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    memberMusic sports ticket type create (no fields) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    memberMusic sports event edit fee-bearing tax rate out of range -> 404 not_found (want 404), 0 foreign markers
+PASS   a    memberMusic sports order detail -> 404 not_found (want 404), 0 foreign markers
+PASS   a    memberMusic sports refund (empty ticket list) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    memberMusic none event detail -> 200 (want 200), 0 foreign markers
+PASS   a    memberMusic none promo list -> 200 (want 200), 0 foreign markers
+PASS   a    memberMusic none promo create (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    memberMusic none promo edit (field that cannot change) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    memberMusic none attendees -> 200 (want 200), 0 foreign markers
+PASS   a    memberMusic none attendees.csv -> 200 (want 200), 0 foreign markers
+PASS   a    memberMusic none check-in (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    memberMusic none ticket type create (no fields) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    memberMusic none event edit fee-bearing tax rate out of range -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    memberMusic none order detail -> 200 (want 200), 0 foreign markers
+PASS   a    memberMusic none refund (empty ticket list) -> 403 forbidden (want 403), 0 foreign markers
+PASS   a    memberMusic org B promo list -> 404 not_found (want 404), 0 foreign markers
+PASS   a    memberMusic org B promo via org A path -> 404 not_found (want 404), 0 foreign markers
+PASS   a    memberMusic org B promo id under org A event -> 404 not_found (want 404), 0 foreign markers
+PASS   a    memberMusic org event and order lists hold exactly music, none (0 foreign markers)
+PASS   a    memberMusic ledger -> 403 (want 403)
+PASS   a    memberMusic webhook list -> 403 forbidden (want 403)
+PASS   a    staffSports music event detail -> 404 not_found (want 404), 0 foreign markers
+PASS   a    staffSports music promo list -> 404 not_found (want 404), 0 foreign markers
+PASS   a    staffSports music promo create (empty body) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    staffSports music promo edit (field that cannot change) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    staffSports music attendees -> 404 not_found (want 404), 0 foreign markers
+PASS   a    staffSports music attendees.csv -> 404 not_found (want 404), 0 foreign markers
+PASS   a    staffSports music check-in (empty body) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    staffSports music ticket type create (no fields) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    staffSports music event edit fee-bearing tax rate out of range -> 404 not_found (want 404), 0 foreign markers
+PASS   a    staffSports music order detail -> 404 not_found (want 404), 0 foreign markers
+PASS   a    staffSports music refund (empty ticket list) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    staffSports sports event detail -> 200 (want 200), 0 foreign markers
+PASS   a    staffSports sports promo list -> 200 (want 200), 0 foreign markers
+PASS   a    staffSports sports promo create (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffSports sports promo edit (field that cannot change) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffSports sports attendees -> 200 (want 200), 0 foreign markers
+PASS   a    staffSports sports attendees.csv -> 200 (want 200), 0 foreign markers
+PASS   a    staffSports sports check-in (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffSports sports ticket type create (no fields) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffSports sports event edit fee-bearing tax rate out of range -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffSports sports order detail -> 200 (want 200), 0 foreign markers
+PASS   a    staffSports sports refund (empty ticket list) -> 403 forbidden (want 403), 0 foreign markers
+PASS   a    staffSports none event detail -> 200 (want 200), 0 foreign markers
+PASS   a    staffSports none promo list -> 200 (want 200), 0 foreign markers
+PASS   a    staffSports none promo create (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffSports none promo edit (field that cannot change) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffSports none attendees -> 200 (want 200), 0 foreign markers
+PASS   a    staffSports none attendees.csv -> 200 (want 200), 0 foreign markers
+PASS   a    staffSports none check-in (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffSports none ticket type create (no fields) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffSports none event edit fee-bearing tax rate out of range -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffSports none order detail -> 200 (want 200), 0 foreign markers
+PASS   a    staffSports none refund (empty ticket list) -> 403 forbidden (want 403), 0 foreign markers
+PASS   a    staffSports org B promo list -> 404 not_found (want 404), 0 foreign markers
+PASS   a    staffSports org B promo via org A path -> 404 not_found (want 404), 0 foreign markers
+PASS   a    staffSports org B promo id under org A event -> 404 not_found (want 404), 0 foreign markers
+PASS   a    staffSports org event and order lists hold exactly sports, none (0 foreign markers)
+PASS   a    staffSports ledger -> 403 (want 403)
+PASS   a    staffSports webhook list -> 403 forbidden (want 403)
+PASS   a    leadSports music event detail -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadSports music promo list -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadSports music promo create (empty body) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadSports music promo edit (field that cannot change) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadSports music attendees -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadSports music attendees.csv -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadSports music check-in (empty body) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadSports music ticket type create (no fields) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadSports music event edit fee-bearing tax rate out of range -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadSports music order detail -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadSports music refund (empty ticket list) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadSports sports event detail -> 200 (want 200), 0 foreign markers
+PASS   a    leadSports sports promo list -> 200 (want 200), 0 foreign markers
+PASS   a    leadSports sports promo create (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadSports sports promo edit (field that cannot change) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadSports sports attendees -> 200 (want 200), 0 foreign markers
+PASS   a    leadSports sports attendees.csv -> 200 (want 200), 0 foreign markers
+PASS   a    leadSports sports check-in (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadSports sports ticket type create (no fields) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadSports sports event edit fee-bearing tax rate out of range -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadSports sports order detail -> 200 (want 200), 0 foreign markers
+PASS   a    leadSports sports refund (empty ticket list) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadSports none event detail -> 200 (want 200), 0 foreign markers
+PASS   a    leadSports none promo list -> 200 (want 200), 0 foreign markers
+PASS   a    leadSports none promo create (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadSports none promo edit (field that cannot change) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadSports none attendees -> 200 (want 200), 0 foreign markers
+PASS   a    leadSports none attendees.csv -> 200 (want 200), 0 foreign markers
+PASS   a    leadSports none check-in (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadSports none ticket type create (no fields) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadSports none event edit fee-bearing tax rate out of range -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    leadSports none order detail -> 200 (want 200), 0 foreign markers
+PASS   a    leadSports none refund (empty ticket list) -> 403 forbidden (want 403), 0 foreign markers
+PASS   a    leadSports org B promo list -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadSports org B promo via org A path -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadSports org B promo id under org A event -> 404 not_found (want 404), 0 foreign markers
+PASS   a    leadSports org event and order lists hold exactly sports, none (0 foreign markers)
+PASS   a    leadSports ledger: 2 entries, 0 outside their events, summary gross 11820/11820 refunded 2778/2778 fees 708/708 tax 423/423
+PASS   a    leadSports webhook list holds only their own (1)
+PASS   a    staffNoTeam music event detail -> 200 (want 200), 0 foreign markers
+PASS   a    staffNoTeam music promo list -> 200 (want 200), 0 foreign markers
+PASS   a    staffNoTeam music promo create (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffNoTeam music promo edit (field that cannot change) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffNoTeam music attendees -> 200 (want 200), 0 foreign markers
+PASS   a    staffNoTeam music attendees.csv -> 200 (want 200), 0 foreign markers
+PASS   a    staffNoTeam music check-in (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffNoTeam music ticket type create (no fields) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffNoTeam music event edit fee-bearing tax rate out of range -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffNoTeam music order detail -> 200 (want 200), 0 foreign markers
+PASS   a    staffNoTeam music refund (empty ticket list) -> 403 forbidden (want 403), 0 foreign markers
+PASS   a    staffNoTeam sports event detail -> 200 (want 200), 0 foreign markers
+PASS   a    staffNoTeam sports promo list -> 200 (want 200), 0 foreign markers
+PASS   a    staffNoTeam sports promo create (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffNoTeam sports promo edit (field that cannot change) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffNoTeam sports attendees -> 200 (want 200), 0 foreign markers
+PASS   a    staffNoTeam sports attendees.csv -> 200 (want 200), 0 foreign markers
+PASS   a    staffNoTeam sports check-in (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffNoTeam sports ticket type create (no fields) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffNoTeam sports event edit fee-bearing tax rate out of range -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffNoTeam sports order detail -> 200 (want 200), 0 foreign markers
+PASS   a    staffNoTeam sports refund (empty ticket list) -> 403 forbidden (want 403), 0 foreign markers
+PASS   a    staffNoTeam none event detail -> 200 (want 200), 0 foreign markers
+PASS   a    staffNoTeam none promo list -> 200 (want 200), 0 foreign markers
+PASS   a    staffNoTeam none promo create (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffNoTeam none promo edit (field that cannot change) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffNoTeam none attendees -> 200 (want 200), 0 foreign markers
+PASS   a    staffNoTeam none attendees.csv -> 200 (want 200), 0 foreign markers
+PASS   a    staffNoTeam none check-in (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffNoTeam none ticket type create (no fields) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffNoTeam none event edit fee-bearing tax rate out of range -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    staffNoTeam none order detail -> 200 (want 200), 0 foreign markers
+PASS   a    staffNoTeam none refund (empty ticket list) -> 403 forbidden (want 403), 0 foreign markers
+PASS   a    staffNoTeam org B promo list -> 404 not_found (want 404), 0 foreign markers
+PASS   a    staffNoTeam org B promo via org A path -> 404 not_found (want 404), 0 foreign markers
+PASS   a    staffNoTeam org B promo id under org A event -> 404 not_found (want 404), 0 foreign markers
+PASS   a    staffNoTeam org event and order lists hold exactly music, sports, none (0 foreign markers)
+PASS   a    staffNoTeam ledger -> 403 (want 403)
+PASS   a    staffNoTeam webhook list -> 403 forbidden (want 403)
+PASS   a    formerLead music event detail -> 404 not_found (want 404), 0 foreign markers
+PASS   a    formerLead music promo list -> 404 not_found (want 404), 0 foreign markers
+PASS   a    formerLead music promo create (empty body) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    formerLead music promo edit (field that cannot change) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    formerLead music attendees -> 404 not_found (want 404), 0 foreign markers
+PASS   a    formerLead music attendees.csv -> 404 not_found (want 404), 0 foreign markers
+PASS   a    formerLead music check-in (empty body) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    formerLead music ticket type create (no fields) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    formerLead music event edit fee-bearing tax rate out of range -> 404 not_found (want 404), 0 foreign markers
+PASS   a    formerLead music order detail -> 404 not_found (want 404), 0 foreign markers
+PASS   a    formerLead music refund (empty ticket list) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    formerLead sports event detail -> 200 (want 200), 0 foreign markers
+PASS   a    formerLead sports promo list -> 200 (want 200), 0 foreign markers
+PASS   a    formerLead sports promo create (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    formerLead sports promo edit (field that cannot change) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    formerLead sports attendees -> 200 (want 200), 0 foreign markers
+PASS   a    formerLead sports attendees.csv -> 200 (want 200), 0 foreign markers
+PASS   a    formerLead sports check-in (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    formerLead sports ticket type create (no fields) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    formerLead sports event edit fee-bearing tax rate out of range -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    formerLead sports order detail -> 200 (want 200), 0 foreign markers
+PASS   a    formerLead sports refund (empty ticket list) -> 403 forbidden (want 403), 0 foreign markers
+PASS   a    formerLead none event detail -> 200 (want 200), 0 foreign markers
+PASS   a    formerLead none promo list -> 200 (want 200), 0 foreign markers
+PASS   a    formerLead none promo create (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    formerLead none promo edit (field that cannot change) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    formerLead none attendees -> 200 (want 200), 0 foreign markers
+PASS   a    formerLead none attendees.csv -> 200 (want 200), 0 foreign markers
+PASS   a    formerLead none check-in (empty body) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    formerLead none ticket type create (no fields) -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    formerLead none event edit fee-bearing tax rate out of range -> 400 validation_error (want 400), 0 foreign markers
+PASS   a    formerLead none order detail -> 200 (want 200), 0 foreign markers
+PASS   a    formerLead none refund (empty ticket list) -> 403 forbidden (want 403), 0 foreign markers
+PASS   a    formerLead org B promo list -> 404 not_found (want 404), 0 foreign markers
+PASS   a    formerLead org B promo via org A path -> 404 not_found (want 404), 0 foreign markers
+PASS   a    formerLead org B promo id under org A event -> 404 not_found (want 404), 0 foreign markers
+PASS   a    formerLead org event and order lists hold exactly sports, none (0 foreign markers)
+PASS   a    formerLead ledger -> 403 (want 403)
+PASS   a    formerLead webhook list -> 403 forbidden, 0 hooks, none of anyone else
+PASS   a    ownerB music event detail -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB music promo list -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB music promo create (empty body) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB music promo edit (field that cannot change) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB music attendees -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB music attendees.csv -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB music check-in (empty body) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB music ticket type create (no fields) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB music event edit fee-bearing tax rate out of range -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB music order detail -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB music refund (empty ticket list) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB sports event detail -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB sports promo list -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB sports promo create (empty body) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB sports promo edit (field that cannot change) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB sports attendees -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB sports attendees.csv -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB sports check-in (empty body) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB sports ticket type create (no fields) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB sports event edit fee-bearing tax rate out of range -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB sports order detail -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB sports refund (empty ticket list) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB none event detail -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB none promo list -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB none promo create (empty body) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB none promo edit (field that cannot change) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB none attendees -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB none attendees.csv -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB none check-in (empty body) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB none ticket type create (no fields) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB none event edit fee-bearing tax rate out of range -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB none order detail -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB none refund (empty ticket list) -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB org B promo list -> 200 (want 200), 0 foreign markers
+PASS   a    ownerB org B promo via org A path -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB org B promo id under org A event -> 404 not_found (want 404), 0 foreign markers
+PASS   a    ownerB org A lists -> 404, 404 (want 404)
+PASS   a    ownerB org A ledger -> 404 (want 404)
+PASS   a    ownerB org A webhooks -> 404 not_found (want 404)
+PASS   a    owner webhook received 12 deliveries (order.paid, order.refunded, ticket.checked_in, ticket.transferred), 0 of events outside their scope, 0 carrying a ticket code
+PASS   a    leadMusic webhook received 4 deliveries (order.paid, order.refunded, ticket.checked_in, ticket.transferred), 0 of events outside their scope, 0 carrying a ticket code
+PASS   a    leadSports webhook received 4 deliveries (order.paid, order.refunded, ticket.checked_in, ticket.transferred), 0 of events outside their scope, 0 carrying a ticket code
+PASS   a    formerLead webhook received 0 deliveries (), 0 of events outside their scope, 0 carrying a ticket code
+PASS   a    ownerB webhook received 4 deliveries (order.paid, order.refunded, ticket.checked_in, ticket.transferred), 0 of events outside their scope, 0 carrying a ticket code
+PASS   a    owner received 3 ticket.transferred deliveries with from_email and to_email and no code (3)
+PASS   a    leadMusic reads the owner's webhook deliveries -> 404 (want 404 or 403)
+PASS   a    leadSports reads the owner's webhook deliveries -> 404 (want 404 or 403)
+PASS   a    formerLead reads the owner's webhook deliveries -> 403 (want 404 or 403)
+NOTRUN a    seated ticket types and the seat map: not built on this stack (probe answered 400 validation_error)
+
+325 assertions over 8 callers
+
+combined (a) team rules on Addendum B: 321 pass, 0 fail, 0 info, 1 not run

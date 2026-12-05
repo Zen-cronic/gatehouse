@@ -1,0 +1,136 @@
+Schemathesis v4.35.0
+━━━━━━━━━━━━━━━━━━━━
+
+ ✅  Loaded specification from docs/openapi.yaml (in 0.75s)
+
+     Base URL:         http://localhost:8187
+     Specification:    Open API 3.1.0
+     Operations:       53 selected / 54 total
+     Configuration:    security/schemathesis.toml
+
+
+ ✅  API capabilities:
+
+     Supports NULL byte in headers:                            ✘
+     Accepts backslash and control characters in URL paths:    ✓
+
+ ✅  Examples (in 0.18s)
+
+     ✅  3 passed  ⏭  50 skipped
+
+ ✅  Coverage (in 4.69s)
+
+     ✅ 53 passed
+
+ ✅  Fuzzing (in 183.16s)
+
+     ✅ 53 passed
+
+ ❌  Stateful (in 111.85s)
+
+     Scenarios:    2079
+     API Links:    245 covered / 990 selected / 990 total
+
+     ✅ 2078 passed  ❌ 1 failed
+
+=================================== FAILURES ===================================
+________________________________ Stateful tests ________________________________
+1. Test Case ID: Vo78T6
+
+- ST302 Created resource not found
+
+    The API returned `404 Not Found` for a resource that was just created.
+
+    Created with      : `POST /api/orgs/{orgId}/members`
+    Not available with: `DELETE /api/orgs/{orgId}/members/{userId}`
+
+[404] Not Found:
+
+    `{"error":{"code":"not_found","message":"Not found"}}`
+
+Identity: tenantB (reproduce with --auth-wfc-user tenantB)
+
+Reproduce with:
+
+    curl -X POST -H 'Authorization: [Filtered]' -H 'Content-Type: application/json' -d '{"role": "staff", "email": "generated-address-redacted"}' http://localhost:8187/api/orgs/73417077-9f11-4c36-9577-26b7768811f2/members
+    curl -X DELETE -H 'Authorization: [Filtered]' http://localhost:8187/api/orgs/73417077-9f11-4c36-9577-26b7768811f2/members/6b5e7a06-be77-403b-b59b-1b8179bdc6cc
+
+    st replay Vo78T6
+
+=================================== WARNINGS ===================================
+
+Authentication failed: 1 operation returned only 401/403 responses
+
+401 Unauthorized (1 operation):
+  - POST /api/auth/login
+
+💡 Ensure valid authentication credentials are set via `--auth` or `-H`
+
+Rate limited: 1 operation mostly returned 429 Too Many Requests, leaving the logic behind them untested
+
+  - POST /api/auth/login
+
+💡 Send requests no faster than the API allows with `--rate-limit`, e.g. `--rate-limit=100/m`
+
+Missing test data: 13 operations repeatedly returned 404 Not Found, preventing tests from reaching your API's core logic
+
+  - DELETE /api/events/{eventId}/ticket-types/{ttId}/waitlist
+  - DELETE /api/orgs/{orgId}/members/{userId}
+  - GET /api/events/{eventId}/ticket-types/{ttId}/waitlist/me
+  - GET /api/orders/{orderId}
+  - POST /api/events/{eventId}/orders
+  - POST /api/events/{eventId}/ticket-types/{ttId}/waitlist
+  - POST /api/orders/{orderId}/cancel
+  - POST /api/orders/{orderId}/pay
+  - POST /api/orgs/{orgId}/events/{eventId}/attendees/import
+  - POST /api/orgs/{orgId}/events/{eventId}/cancel
+  - POST /api/orgs/{orgId}/events/{eventId}/check-in
+  - POST /api/orgs/{orgId}/orders/{orderId}/refunds
+  - PUT /api/orgs/{orgId}/events/{eventId}/cover
+
+💡 Check the operations that create this data - their responses do not yield usable identifiers
+
+Schema validation mismatch: 5 operations mostly rejected generated data due to validation errors, indicating schema constraints don't match API validation
+
+  - POST /api/auth/login
+  - POST /api/events/{eventId}/orders
+  - POST /api/orgs/{orgId}/events
+  - POST /api/orgs/{orgId}/events/{eventId}/attendees/import
+  - PUT /api/orgs/{orgId}/events/{eventId}/cover
+
+💡 Check your schema constraints - API validation may be stricter than documented
+
+=================================== SUMMARY ====================================
+
+API Operations:
+  Selected: 53/54
+  Tested: 53
+
+Test Phases:
+  ✅ Examples
+  ✅ Coverage
+  ✅ Fuzzing
+  ❌ Stateful
+
+Failures:
+  ❌ ST302 Created resource not found: 1
+
+For more information, run `st explain ST302`.
+
+Warnings:
+  ⚠️ Authentication failed: 1 operation returned only 401/403 responses
+  ⚠️ Rate limited: 1 operation mostly returned 429 responses
+  ⚠️ Missing test data: 13 operations repeatedly returned 404 responses
+  ⚠️ Schema validation mismatch: 5 operations mostly rejected generated data
+
+Test cases:
+  35161 generated, 1 found 1 unique failure
+
+Reports:
+  - JUnit: reports/security/schemathesis/junit-20261205T151903Z.xml
+  - JSON: reports/security/schemathesis/json-20261205T151903Z.json
+
+Seed: 20261207
+
+======================= 1 failure, 4 warnings in 300.03s =======================
+exit 1

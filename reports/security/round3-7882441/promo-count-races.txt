@@ -1,0 +1,41 @@
+
+== S-P6 redemption count races
+PASS  a) 25 concurrent cancels: exactly one 200, rest 409 invalid_order_state  [200s 1]
+PASS  a) after concurrent cancels: redemptions 0 == holding orders 0, and >= 0
+PASS  b) 12 orders with the code created
+PASS  b) redemptions 12 while pending
+PASS  b) count never read below 0 during expiry + cancel  [min 0]
+PASS  b) after expiry + cancel at the same moment: redemptions 0 == holding orders 0, and >= 0
+PASS  b) every order ended cancelled or expired  [expired,expired,expired,expired,expired,expired,expired,expired,cancelled,expired,expired,expired]
+PASS  b) released: the same user can use the code again  [POST /api/events/6320bf7e-ccf4-45a7-9d1c-801ed3f1af42/orders status 201]
+PASS  c) 25 replays of one key: one order  [distinct orders 1; statuses 201]
+PASS  c) after 25 replays: redemptions 1 == holding orders 1, and >= 0
+PASS  c) later replay returns 201 and counts nothing
+PASS  c) same key without the code is 409 idempotency_conflict  [POST /api/events/6320bf7e-ccf4-45a7-9d1c-801ed3f1af42/orders status 409 idempotency_conflict (This Idempotency-Key was used for a different request)]
+PASS  c) replays after cancel return the cancelled order, count stays 0
+PASS  d) every order ended paid xor cancelled
+PASS  d) paid orders have tickets, cancelled have none valid
+  d) paid 3, cancelled 17
+PASS  d) after pay vs cancel: redemptions 3 == holding orders 3, and >= 0
+PASS  e) 6 paid orders with the code  [paid 6]
+PASS  e) 12 concurrent refunds (6 duplicated): exactly 6 succeed  [201s 6]
+PASS  e) redemptions unchanged by refunds (6 -> 6) and equal to holding orders
+PASS  e) buyer of a refunded order cannot reuse the code (409 promo_code_already_used)  [POST /api/events/6320bf7e-ccf4-45a7-9d1c-801ed3f1af42/orders status 409 promo_code_already_used (You have already used this promo code)]
+PASS  e) buyer of a partially refunded order cannot reuse the code  [POST /api/events/6320bf7e-ccf4-45a7-9d1c-801ed3f1af42/orders status 409 promo_code_already_used (You have already used this promo code)]
+PASS  e) cancel of a refunded order is 409, count unchanged
+PASS  f) 25 buyers at once on max_redemptions 3: exactly 3 orders  [201s 3]
+PASS  f) the rest are 409 promo_code_exhausted
+PASS  f) after burst: redemptions 3 == holding orders 3, and >= 0
+PASS  f) one user, 15 keys at once: exactly one order  [201s 1]
+PASS  f) the rest are 409 promo_code_already_used
+PASS  f) after one-user burst: redemptions 1 == holding orders 1, and >= 0
+PASS  f) lowering max_redemptions below used is 409 max_redemptions_below_used  [PATCH /api/orgs/cfa3b66a-cad8-4695-a8af-27c771ce8d46/events/6320bf7e-ccf4-45a7-9d1c-801ed3f1af42/promo-codes/bc880582-2bf1-4f15-ad5e-43ca20eca6d7 status 409 max_redemptions_below_used (max_redemptions is below the number of redemptions)]
+PASS  f) one cancel frees exactly one slot under a burst (<= 1 new order)  [new 1]
+PASS  f) after cancel vs burst: redemptions 3 == holding orders 3, and >= 0
+PASS  f) never above max_redemptions 3
+PASS  g) after expiry, late pay + cancel + reads: count 0, not negative  [redemptions 0]
+PASS  g) every order expired (late pay/cancel refused)  [expired,expired,expired,expired,expired,expired,expired,expired]
+
+== Summary
+S-P6 redemption count races: PASS 34, FAIL 0, NOT OBSERVABLE 0
+TOTAL: 34 checks, 0 FAIL

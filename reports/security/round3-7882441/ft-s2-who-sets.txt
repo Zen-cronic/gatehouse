@@ -1,0 +1,30 @@
+PASS no token: PATCH event tax_rate_bps -- status 401
+PASS no token: PATCH ticket type fee_cents -- status 401
+PASS no token: POST ticket type with fee_cents -- status 401
+PASS no token: nothing changed -- {"tax":500,"fee":100}
+PASS no token: POST event in the org -- status 401
+PASS buyer with no org: PATCH event tax_rate_bps -- status 404
+PASS buyer with no org: PATCH ticket type fee_cents -- status 404
+PASS buyer with no org: POST ticket type with fee_cents -- status 404
+PASS buyer with no org: nothing changed -- {"tax":500,"fee":100}
+PASS buyer with no org: POST event in the org -- status 404
+PASS owner of another org: PATCH event tax_rate_bps -- status 404
+PASS owner of another org: PATCH ticket type fee_cents -- status 404
+PASS owner of another org: POST ticket type with fee_cents -- status 404
+PASS owner of another org: nothing changed -- {"tax":500,"fee":100}
+PASS owner of another org: POST event in the org -- status 404
+PASS staff in a team that does not cover the event: PATCH event tax_rate_bps -- status 404
+PASS staff in a team that does not cover the event: PATCH ticket type fee_cents -- status 404
+PASS staff in a team that does not cover the event: POST ticket type with fee_cents -- status 404
+PASS staff in a team that does not cover the event: nothing changed -- {"tax":500,"fee":100}
+PASS staff in Beta: create event in Alpha refused -- status 403
+PASS public event route does not take PATCH -- status 404
+PASS member of the event team: may set tax and fee (Addendum A rule 6 / base permissions) -- status 200/200 now {"tax":700,"fee":111}
+PASS lead of the event team: may set tax and fee (Addendum A rule 6 / base permissions) -- status 200/200 now {"tax":800,"fee":222}
+PASS staff in no team: may set tax and fee (Addendum A rule 6 / base permissions) -- status 200/200 now {"tax":900,"fee":333}
+PASS owner: may set tax and fee (Addendum A rule 6 / base permissions) -- status 200/200 now {"tax":1000,"fee":444}
+PASS removed member: PATCH refused with 404 -- status 404
+PASS cancelled event: tax edit is 409 event_cancelled -- status 409
+PASS cancelled event: fee edit is 409 event_cancelled -- status 409
+
+FT-S2 who sets fee and tax: 28 passed, 0 failed

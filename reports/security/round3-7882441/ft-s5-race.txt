@@ -1,0 +1,21 @@
+PASS round 1 (cancel after 0 ms): no 5xx, cancel 200 -- [409,409,409,409,409,409,200]
+PASS round 1: each ticket void with the winner's amount; refund entries per order match the winner; refunded <= paid -- refund 201s 0/6, entries 44226, tickets 44226, paid 44226
+PASS round 2 (cancel after 4 ms): no 5xx, cancel 200 -- [201,201,201,201,201,201,200]
+PASS round 2: each ticket void with the winner's amount; refund entries per order match the winner; refunded <= paid -- refund 201s 6/6, entries 42126, tickets 42126, paid 44226
+PASS round 3 (cancel after 8 ms): no 5xx, cancel 200 -- [201,409,409,201,201,201,200]
+PASS round 3: each ticket void with the winner's amount; refund entries per order match the winner; refunded <= paid -- refund 201s 4/6, entries 42826, tickets 42826, paid 44226
+PASS round 4 (cancel after 12 ms): no 5xx, cancel 200 -- [201,201,201,201,201,201,200]
+PASS round 4: each ticket void with the winner's amount; refund entries per order match the winner; refunded <= paid -- refund 201s 6/6, entries 42126, tickets 42126, paid 44226
+PASS round 5 (cancel after 16 ms): no 5xx, cancel 200 -- [201,201,201,201,201,201,200]
+PASS round 5: each ticket void with the winner's amount; refund entries per order match the winner; refunded <= paid -- refund 201s 6/6, entries 42126, tickets 42126, paid 44226
+PASS round 6 (cancel after 20 ms): no 5xx, cancel 200 -- [201,201,201,201,201,201,200]
+PASS round 6: each ticket void with the winner's amount; refund entries per order match the winner; refunded <= paid -- refund 201s 6/6, entries 42126, tickets 42126, paid 44226
+PASS round 7 (cancel after 24 ms): no 5xx, cancel 200 -- [201,201,201,201,201,201,200]
+PASS round 7: each ticket void with the winner's amount; refund entries per order match the winner; refunded <= paid -- refund 201s 6/6, entries 42126, tickets 42126, paid 44226
+PASS round 8 (cancel after 28 ms): no 5xx, cancel 200 -- [201,201,201,201,201,201,200]
+PASS round 8: each ticket void with the winner's amount; refund entries per order match the winner; refunded <= paid -- refund 201s 6/6, entries 42126, tickets 42126, paid 44226
+PASS summary non-negative and net = gross - refunded -- {"gross_cents":353808,"refunded_cents":339808,"net_cents":14000,"fees_cents":14000,"tax_cents":0}
+refunds that won the race: 40, lost: 8
+PASS both orders of the race were exercised -- 40 won, 8 lost
+
+FT-S5 refund vs cancellation race: 18 passed, 0 failed

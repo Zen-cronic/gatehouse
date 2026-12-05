@@ -1,0 +1,12 @@
+PASS   f    promo code on an order: 6 cases answer alike (400 invalid_promo_code)
+PASS   f    no order was created or held by the refused codes
+PASS   f    ticket code at check-in: 6 cases answer alike (404 not_found)
+PASS   f    ticket id read by a holder of other tickets: 4 cases answer alike (404 not_found)
+PASS   f    ticket id transfer by a non-holder: 4 cases answer alike (404 not_found)
+PASS   f    order id read by a stranger: 3 cases answer alike (404 not_found)
+PASS   f    promo id in an edit path: 3 cases answer alike (404 not_found)
+PASS   f    a team event that the caller cannot see, against an unknown event: 2 cases answer alike (404 not_found)
+
+7 groups compared
+
+combined (f) guessing: 8 pass, 0 fail, 0 info, 0 not run

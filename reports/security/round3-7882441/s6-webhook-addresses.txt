@@ -1,0 +1,14 @@
+PASS S6 192 of 192 blocked URL forms refused with 400 validation_error
+PASS S6 the allowed host itself registers (got 201)
+PASS S6 the allowed host in other letter case registers (got 201)
+PASS S6 a host that does not resolve is accepted at registration, as D40 says (got 201)
+PASS S6 a webhook that answers with a redirect to the metadata address registers (got 201)
+PASS S6 a webhook that answers with a redirect to the allowed host registers (got 201)
+PASS S6 the redirecting receivers were called 10 times (each attempt counts as a failure and is retried)
+PASS S6 the redirect target on the allowed host was never requested (receiver saw: /redirect, /redirect)
+PASS S6 the receiver saw no request on any path but the redirecting ones (0 others)
+PASS S6 deliveries to the unresolved host: 5 attempts, none got a response (blocked at delivery)
+PASS S6 deliveries of http://host.docker.internal:51479/redirect-...: 5 attempts, status codes 302 (a redirect is a failed attempt)
+PASS S6 deliveries of http://host.docker.internal:51479/redirect-...: 5 attempts, status codes 302 (a redirect is a failed attempt)
+
+12 passed, 0 failed (192 URL forms)

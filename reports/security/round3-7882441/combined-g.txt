@@ -1,0 +1,25 @@
+PASS   g    promo create: no token 401 unauthenticated, malformed token 401 unauthenticated (want 401)
+PASS   g    promo create: 149 malformed requests sent
+PASS   g    promo edit: no token 401 unauthenticated, malformed token 401 unauthenticated (want 401)
+PASS   g    promo edit: 64 malformed requests sent
+PASS   g    promo list: no token 401 unauthenticated, malformed token 401 unauthenticated (want 401)
+PASS   g    promo list: 8 malformed requests sent
+PASS   g    order with promo_code: no token 401 unauthenticated, malformed token 401 unauthenticated (want 401)
+PASS   g    order with promo_code: 47 malformed requests sent
+PASS   g    transfer: no token 401 unauthenticated, malformed token 401 unauthenticated (want 401)
+PASS   g    transfer: 30 malformed requests sent
+PASS   g    ticket read: no token 401 unauthenticated, malformed token 401 unauthenticated (want 401)
+PASS   g    ticket read: 8 malformed requests sent
+PASS   g    ticket type create with fee: no token 401 unauthenticated, malformed token 401 unauthenticated (want 401)
+PASS   g    ticket type create with fee: 81 malformed requests sent
+PASS   g    ticket type edit fee: no token 401 unauthenticated, malformed token 401 unauthenticated (want 401)
+PASS   g    ticket type edit fee: 30 malformed requests sent
+PASS   g    event edit tax rate: no token 401 unauthenticated, malformed token 401 unauthenticated (want 401)
+PASS   g    event edit tax rate: 47 malformed requests sent
+PASS   g    ledger with fees and tax: no token 401 unauthenticated, malformed token 401 unauthenticated (want 401)
+PASS   g    ledger with fees and tax: 8 malformed requests sent
+PASS   g    472 malformed requests on the new routes: 0 with a 5xx, a 4xx without the standard error body, or stack or SQL text
+PASS   g    health after the run -> 200
+NOTRUN g    seat map and seat lines: reserved seats not built (probe 400 validation_error)
+
+combined (g) new routes under the base rules: 22 pass, 0 fail, 0 info, 1 not run

@@ -1,0 +1,70 @@
+PASS order body subtotal_cents -- status 400
+PASS order body discount_cents -- status 400
+PASS order body fees_cents -- status 400
+PASS order body tax_cents -- status 400
+PASS order body total_cents -- status 400
+PASS order body unit_price_cents -- status 400
+PASS order body fee_cents -- status 400
+PASS order body tax_rate_bps -- status 400
+PASS order body price_paid_cents -- status 400
+PASS order body price_cents -- status 400
+PASS order body refunded_cents -- status 400
+PASS order body amount_cents -- status 400
+PASS order line subtotal_cents -- status 400
+PASS order line discount_cents -- status 400
+PASS order line fees_cents -- status 400
+PASS order line tax_cents -- status 400
+PASS order line total_cents -- status 400
+PASS order line unit_price_cents -- status 400
+PASS order line fee_cents -- status 400
+PASS order line tax_rate_bps -- status 400
+PASS order line price_paid_cents -- status 400
+PASS order line price_cents -- status 400
+PASS order line refunded_cents -- status 400
+PASS order line amount_cents -- status 400
+PASS clean order amounts are server computed -- {"subtotal_cents":4000,"discount_cents":0,"fees_cents":500,"tax_cents":586,"total_cents":5086}
+PASS pay body subtotal_cents refused -- status 400
+PASS pay body discount_cents refused -- status 400
+PASS pay body fees_cents refused -- status 400
+PASS pay body tax_cents refused -- status 400
+PASS pay body total_cents refused -- status 400
+PASS pay body unit_price_cents refused -- status 400
+PASS pay body fee_cents refused -- status 400
+PASS pay body tax_rate_bps refused -- status 400
+PASS pay body price_paid_cents refused -- status 400
+PASS pay body price_cents refused -- status 400
+PASS pay body refunded_cents refused -- status 400
+PASS pay body amount_cents refused -- status 400
+PASS pay with clean body succeeds after refused attempts -- status 200
+PASS paid order amounts unchanged
+PASS ticket ee264d2e amounts -- {"p":2000,"pp":2000,"f":250,"tx":293,"rf":null}
+PASS ticket ccd9f5fe amounts -- {"p":2000,"pp":2000,"f":250,"tx":293,"rf":null}
+PASS cancel body subtotal_cents refused -- status 400
+PASS cancel body discount_cents refused -- status 400
+PASS cancel body fees_cents refused -- status 400
+PASS cancel body tax_cents refused -- status 400
+PASS cancel body total_cents refused -- status 400
+PASS cancel body unit_price_cents refused -- status 400
+PASS cancel body fee_cents refused -- status 400
+PASS cancel body tax_rate_bps refused -- status 400
+PASS cancel body price_paid_cents refused -- status 400
+PASS cancel body price_cents refused -- status 400
+PASS cancel body refunded_cents refused -- status 400
+PASS cancel body amount_cents refused -- status 400
+PASS order still pending with same amounts after cancel attempts -- pending
+PASS refund body subtotal_cents refused -- status 400
+PASS refund body discount_cents refused -- status 400
+PASS refund body fees_cents refused -- status 400
+PASS refund body tax_cents refused -- status 400
+PASS refund body total_cents refused -- status 400
+PASS refund body unit_price_cents refused -- status 400
+PASS refund body fee_cents refused -- status 400
+PASS refund body tax_rate_bps refused -- status 400
+PASS refund body price_paid_cents refused -- status 400
+PASS refund body price_cents refused -- status 400
+PASS refund body refunded_cents refused -- status 400
+PASS refund body amount_cents refused -- status 400
+PASS buyer on refund route is 404 -- status 404
+PASS every payment entry is the server-computed order total -- 3 entries
+
+FT-S1 buyer-set amounts: 68 passed, 0 failed

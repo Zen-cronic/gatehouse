@@ -1,0 +1,95 @@
+PASS S2.wh0   webhook for ticket.transferred can be registered | 201
+PASS S1.base  unknown ticket id is 404 on both routes | GET 404 not_found, POST 404 not_found
+PASS S1.g1    GET ticket as buyer after the transfer is 404 | 404 not_found, body equals unknown-id body: true
+PASS S1.p1    POST transfer as buyer after the transfer is 404 | 404 not_found, body equals unknown-id body: true
+PASS S1.o1    invalid body as buyer after the transfer is still 404 (no existence oracle) | existing 404 not_found, unknown 404 not_found
+PASS S1.g2    GET ticket as former holder is 404 | 404 not_found, body equals unknown-id body: true
+PASS S1.p2    POST transfer as former holder is 404 | 404 not_found, body equals unknown-id body: true
+PASS S1.o2    invalid body as former holder is still 404 (no existence oracle) | existing 404 not_found, unknown 404 not_found
+PASS S1.g3    GET ticket as org owner (not holder) is 404 | 404 not_found, body equals unknown-id body: true
+PASS S1.p3    POST transfer as org owner (not holder) is 404 | 404 not_found, body equals unknown-id body: true
+PASS S1.o3    invalid body as org owner (not holder) is still 404 (no existence oracle) | existing 404 not_found, unknown 404 not_found
+PASS S1.g4    GET ticket as second org owner (not holder) is 404 | 404 not_found, body equals unknown-id body: true
+PASS S1.p4    POST transfer as second org owner (not holder) is 404 | 404 not_found, body equals unknown-id body: true
+PASS S1.o4    invalid body as second org owner (not holder) is still 404 (no existence oracle) | existing 404 not_found, unknown 404 not_found
+PASS S1.g5    GET ticket as org staff in no team (not holder) is 404 | 404 not_found, body equals unknown-id body: true
+PASS S1.p5    POST transfer as org staff in no team (not holder) is 404 | 404 not_found, body equals unknown-id body: true
+PASS S1.o5    invalid body as org staff in no team (not holder) is still 404 (no existence oracle) | existing 404 not_found, unknown 404 not_found
+PASS S1.g6    GET ticket as org staff in the event team (not holder) is 404 | 404 not_found, body equals unknown-id body: true
+PASS S1.p6    POST transfer as org staff in the event team (not holder) is 404 | 404 not_found, body equals unknown-id body: true
+PASS S1.o6    invalid body as org staff in the event team (not holder) is still 404 (no existence oracle) | existing 404 not_found, unknown 404 not_found
+PASS S1.g7    GET ticket as member of another team is 404 | 404 not_found, body equals unknown-id body: true
+PASS S1.p7    POST transfer as member of another team is 404 | 404 not_found, body equals unknown-id body: true
+PASS S1.o7    invalid body as member of another team is still 404 (no existence oracle) | existing 404 not_found, unknown 404 not_found
+PASS S1.g8    GET ticket as lead of another team is 404 | 404 not_found, body equals unknown-id body: true
+PASS S1.p8    POST transfer as lead of another team is 404 | 404 not_found, body equals unknown-id body: true
+PASS S1.o8    invalid body as lead of another team is still 404 (no existence oracle) | existing 404 not_found, unknown 404 not_found
+PASS S1.g9    GET ticket as another org's owner is 404 | 404 not_found, body equals unknown-id body: true
+PASS S1.p9    POST transfer as another org's owner is 404 | 404 not_found, body equals unknown-id body: true
+PASS S1.o9    invalid body as another org's owner is still 404 (no existence oracle) | existing 404 not_found, unknown 404 not_found
+PASS S1.g10   GET ticket as stranger is 404 | 404 not_found, body equals unknown-id body: true
+PASS S1.p10   POST transfer as stranger is 404 | 404 not_found, body equals unknown-id body: true
+PASS S1.o10   invalid body as stranger is still 404 (no existence oracle) | existing 404 not_found, unknown 404 not_found
+PASS S1.anon  no token is 401 on both routes | GET 401 unauthenticated, POST 401 unauthenticated
+PASS S1.badtok a made-up token is 401 | 401 unauthenticated
+PASS S1.id    odd ticket id (not a uuid) is a 4xx, never a 500 | GET 404 not_found, POST 404 not_found
+PASS S1.id    odd ticket id (sql-ish) is a 4xx, never a 500 | GET 404 not_found, POST 404 not_found
+PASS S1.id    odd ticket id (long) is a 4xx, never a 500 | GET 404 not_found, POST 404 not_found
+PASS S1.id    odd ticket id (encoded slash) is a 4xx, never a 500 | GET 404 not_found, POST 404 not_found
+PASS S1.same  the ticket is unchanged after every refused attempt | holder unchanged: true, code unchanged: true, transfer_count 2
+PASS S1.holder the current holder reads the ticket with its code | 200
+PASS S1.order the current holder (not the buyer) cannot read the order | 404 not_found
+PASS S2.resp  POST transfer response to the sender (now the former holder) carries no new code | code present in response: false
+PASS S2.order GET /api/orders/{id} as buyer: transferred ticket has no code, shows holder_email | 200, code key: false, holder shown: true
+PASS S2.order2 the buyer still sees the code of a ticket they hold | code key: true
+PASS S2.meord GET /api/me/orders as buyer holds no live code of a transferred ticket | 200, any "code" key: true
+PASS S2.metix GET /api/me/tickets as buyer: ticket not listed | 200, listed: false
+PASS S2.metix GET /api/me/tickets as former holder: ticket not listed | 200, listed: false
+PASS S2.metix GET /api/me/tickets as current holder: ticket listed | 200, listed: true
+PASS S2.metix GET /api/me/tickets as stranger: ticket not listed | 200, listed: false
+PASS S2.att   attendees and CSV as owner: 200 | list 200, csv 200
+PASS S2.att2  attendee list shows the current holder | holder is current: true
+PASS S2.csv   CSV shows the current holder and holds no ticket code (old or new) | header: ticket_id,email,name,ticket_type,status,checked_in_at
+PASS S2.att   attendees and CSV as staff in no team: 200 | list 200, csv 200
+PASS S2.att   attendees and CSV as staff in the event team: 200 | list 200, csv 200
+PASS S2.att   attendees and CSV as member of another team: 404 | list 404 not_found, csv 404 not_found
+PASS S2.att   attendees and CSV as lead of another team: 404 | list 404 not_found, csv 404 not_found
+PASS S2.att   attendees and CSV as buyer: 404 | list 404 not_found, csv 404 not_found
+PASS S2.att   attendees and CSV as former holder: 404 | list 404 not_found, csv 404 not_found
+PASS S2.att   attendees and CSV as current holder: 404 | list 404 not_found, csv 404 not_found
+PASS S2.att   attendees and CSV as another org's owner: 404 | list 404 not_found, csv 404 not_found
+PASS S2.att   attendees and CSV as stranger: 404 | list 404 not_found, csv 404 not_found
+PASS S2.ord3  GET /api/orders/{id} as member of another team: 404 | 404 not_found
+PASS S2.ord3  GET /api/orders/{id} as lead of another team: 404 | 404 not_found
+PASS S2.ord3  GET /api/orders/{id} as former holder: 404 | 404 not_found
+PASS S2.ord3  GET /api/orders/{id} as another org's owner: 404 | 404 not_found
+PASS S2.ord3  GET /api/orders/{id} as stranger: 404 | 404 not_found
+PASS S2.ord4  org order list as a member of another team does not hold the order | 200
+PASS S2.name  the ticket shown to the new holder does not carry the name of the buyer or of an earlier holder | holder_name is the buyer's name: false, the previous holder's: false, the new holder's own: true, null: false; keys id,order_id,event_id,ticket_type_id,holder_email,holder_name,code,status,price_cents,price_paid_cents,fee_cents,tax_cents,refunded_cents,checked_in_at,transfer_count,created_at
+PASS S2.prev  the ticket shown to the new holder holds no earlier holder email | earlier emails present: 0
+PASS S2.teamb a buyer who is staff of the org, in a team that does not cover the event, gets no code for the ticket they passed on | 200, code key: false
+PASS S2.teamb2 and cannot read the ticket any more | 404 not_found
+PASS S1.verbs PATCH, PUT, DELETE and list on the ticket routes do nothing and return no code | PATCH /api/tickets/{id} 404; PUT /api/tickets/{id} 404; DELETE /api/tickets/{id} 404; GET /api/tickets/{id}/transfer 404; PUT /api/tickets/{id}/transfer 404; GET /api/tickets 404; ticket unchanged: true
+PASS S2.replay replay of the order request (same Idempotency-Key) after a transfer does not return the live code | 201, live code in replay: false, dead original code in replay: true
+PASS S2.pay   paying the order again returns no live code | 409 invalid_order_state
+PASS S2.err   error body for "self transfer" holds no ticket code | 400 validation_error, message: "to_email must be another person's email"
+PASS S2.err   error body for "bad email" holds no ticket code | 400 validation_error, message: "to_email must be an email address in ASCII characters"
+PASS S2.err   error body for "empty body" holds no ticket code | 400 validation_error, message: "to_email is required"
+PASS S2.err   error body for "broken json" holds no ticket code | 400 validation_error, message: "The body is not valid JSON"
+PASS S2.err   error body for "old code check-in" holds no ticket code | 404 not_found, message: "Not found"
+PASS S2.err   error body for "former holder read" holds no ticket code | 404 not_found, message: "Not found"
+PASS S2.wh1   ticket.transferred deliveries are recorded for each transfer | 200, attempts 16, distinct events 4, types ticket.transferred, keys id,webhook_id,event_id,event_type,attempt,status_code,created_at
+PASS S2.wh2   delivery history holds no ticket code | any "code" key: false; payload body is not exposed in the history
+PASS S2.wh3   webhook list holds no ticket code | 200
+PASS S3.dead  check-in with the old code right after the transfer is 404, same body as an unknown code | transfer 200, old code 404 not_found, unknown code 404 not_found
+PASS S3.var   old code variant (upper case) does not check in | 404 not_found
+PASS S3.var   old code variant (lower case) does not check in | 404 not_found
+PASS S3.var   old code variant (trailing space) does not check in | 404 not_found
+PASS S3.var   old code variant (leading space) does not check in | 404 not_found
+PASS S3.chain after a second transfer both earlier codes are dead | first code 404 not_found, second code 404 not_found
+PASS S3.fresh each transfer issues a new code of the same strength | lengths 32/32/32, all different: true
+PASS S3.new   the newest code checks in | 200
+PASS S3.late  a checked-in ticket cannot be transferred | 409 ticket_checked_in
+PASS S3.race  transfer racing a check-in with the old code on 24 tickets: exactly one wins each time | {"transfer 200 / check-in 404 not_found":17,"transfer 409 ticket_checked_in / check-in 200":7}
+
+transfers-access: 93 pass, 0 fail, 0 info

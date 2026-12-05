@@ -1,0 +1,78 @@
+
+== S-P1 cross-event and cross-org
+PASS  A1 code on an order for A2 (same org) is 400 invalid_promo_code  [expected 400 invalid_promo_code, got POST /api/events/f9a2b04b-60ea-411c-bd47-501da2c3e66f/orders status 400 invalid_promo_code (The promo code is not valid for this order)]
+PASS  org A code on an order for org B event is 400 invalid_promo_code  [expected 400 invalid_promo_code, got POST /api/events/05a6c221-9cad-4321-b3ee-a2ded047ca7e/orders status 400 invalid_promo_code (The promo code is not valid for this order)]
+PASS  org B code on an order for org A event is 400 invalid_promo_code  [expected 400 invalid_promo_code, got POST /api/events/c5c9705e-5863-473e-b7e7-65d1c1488cdc/orders status 400 invalid_promo_code (The promo code is not valid for this order)]
+PASS  refused cross-event orders held nothing
+PASS  refused cross-event orders counted no redemption
+PASS  owner A: list via org A path with org B event id is 404  [expected 404 not_found, got GET /api/orgs/ce4f44a6-1363-47b8-a9be-da87a5f7502c/events/05a6c221-9cad-4321-b3ee-a2ded047ca7e/promo-codes status 404 not_found (Not found)]
+PASS  owner A: create via org A path with org B event id is 404  [expected 404 not_found, got POST /api/orgs/ce4f44a6-1363-47b8-a9be-da87a5f7502c/events/05a6c221-9cad-4321-b3ee-a2ded047ca7e/promo-codes status 404 not_found (Not found)]
+PASS  owner A: patch org B promo via org A path + org B event is 404  [expected 404 not_found, got PATCH /api/orgs/ce4f44a6-1363-47b8-a9be-da87a5f7502c/events/05a6c221-9cad-4321-b3ee-a2ded047ca7e/promo-codes/5149d3cc-657e-4d06-8f14-f27feb3cda9b status 404 not_found (Not found)]
+PASS  owner A: patch org B promo id via org A path + A1 event is 404  [expected 404 not_found, got PATCH /api/orgs/ce4f44a6-1363-47b8-a9be-da87a5f7502c/events/c5c9705e-5863-473e-b7e7-65d1c1488cdc/promo-codes/5149d3cc-657e-4d06-8f14-f27feb3cda9b status 404 not_found (Not found)]
+PASS  owner A: patch A1 promo via A2 event path (same org) is 404  [expected 404 not_found, got PATCH /api/orgs/ce4f44a6-1363-47b8-a9be-da87a5f7502c/events/f9a2b04b-60ea-411c-bd47-501da2c3e66f/promo-codes/6ce4094c-de21-409f-b0ff-6b44d03bf574 status 404 not_found (Not found)]
+PASS  owner A: list via org B path is 404  [expected 404 not_found, got GET /api/orgs/dbd95417-32a7-47c9-a6c3-8b20e9503ce2/events/05a6c221-9cad-4321-b3ee-a2ded047ca7e/promo-codes status 404 not_found (Not found)]
+PASS  owner A: create via org B path is 404  [expected 404 not_found, got POST /api/orgs/dbd95417-32a7-47c9-a6c3-8b20e9503ce2/events/05a6c221-9cad-4321-b3ee-a2ded047ca7e/promo-codes status 404 not_found (Not found)]
+PASS  owner A: patch via org B path is 404  [expected 404 not_found, got PATCH /api/orgs/dbd95417-32a7-47c9-a6c3-8b20e9503ce2/events/05a6c221-9cad-4321-b3ee-a2ded047ca7e/promo-codes/5149d3cc-657e-4d06-8f14-f27feb3cda9b status 404 not_found (Not found)]
+PASS  owner A: patch own promo via org B path is 404  [expected 404 not_found, got PATCH /api/orgs/dbd95417-32a7-47c9-a6c3-8b20e9503ce2/events/c5c9705e-5863-473e-b7e7-65d1c1488cdc/promo-codes/6ce4094c-de21-409f-b0ff-6b44d03bf574 status 404 not_found (Not found)]
+PASS  staff A: list via org A path with org B event id is 404  [expected 404 not_found, got GET /api/orgs/ce4f44a6-1363-47b8-a9be-da87a5f7502c/events/05a6c221-9cad-4321-b3ee-a2ded047ca7e/promo-codes status 404 not_found (Not found)]
+PASS  staff A: patch org B promo id via A1 path is 404  [expected 404 not_found, got PATCH /api/orgs/ce4f44a6-1363-47b8-a9be-da87a5f7502c/events/c5c9705e-5863-473e-b7e7-65d1c1488cdc/promo-codes/5149d3cc-657e-4d06-8f14-f27feb3cda9b status 404 not_found (Not found)]
+PASS  owner B: list via org B path with org A event id is 404  [expected 404 not_found, got GET /api/orgs/dbd95417-32a7-47c9-a6c3-8b20e9503ce2/events/c5c9705e-5863-473e-b7e7-65d1c1488cdc/promo-codes status 404 not_found (Not found)]
+PASS  owner B: create via org B path with org A event id is 404  [expected 404 not_found, got POST /api/orgs/dbd95417-32a7-47c9-a6c3-8b20e9503ce2/events/c5c9705e-5863-473e-b7e7-65d1c1488cdc/promo-codes status 404 not_found (Not found)]
+PASS  owner B: patch org A promo id via own B1 path is 404  [expected 404 not_found, got PATCH /api/orgs/dbd95417-32a7-47c9-a6c3-8b20e9503ce2/events/05a6c221-9cad-4321-b3ee-a2ded047ca7e/promo-codes/6ce4094c-de21-409f-b0ff-6b44d03bf574 status 404 not_found (Not found)]
+PASS  owner B: patch org A promo via org B path + A1 is 404  [expected 404 not_found, got PATCH /api/orgs/dbd95417-32a7-47c9-a6c3-8b20e9503ce2/events/c5c9705e-5863-473e-b7e7-65d1c1488cdc/promo-codes/6ce4094c-de21-409f-b0ff-6b44d03bf574 status 404 not_found (Not found)]
+PASS  owner B: list via org A path is 404  [expected 404 not_found, got GET /api/orgs/ce4f44a6-1363-47b8-a9be-da87a5f7502c/events/c5c9705e-5863-473e-b7e7-65d1c1488cdc/promo-codes status 404 not_found (Not found)]
+PASS  owner B: patch via org A path is 404  [expected 404 not_found, got PATCH /api/orgs/ce4f44a6-1363-47b8-a9be-da87a5f7502c/events/c5c9705e-5863-473e-b7e7-65d1c1488cdc/promo-codes/6ce4094c-de21-409f-b0ff-6b44d03bf574 status 404 not_found (Not found)]
+PASS  buyer: list as a non-member is 404  [expected 404 not_found, got GET /api/orgs/ce4f44a6-1363-47b8-a9be-da87a5f7502c/events/c5c9705e-5863-473e-b7e7-65d1c1488cdc/promo-codes status 404 not_found (Not found)]
+PASS  buyer: create as a non-member is 404  [expected 404 not_found, got POST /api/orgs/ce4f44a6-1363-47b8-a9be-da87a5f7502c/events/c5c9705e-5863-473e-b7e7-65d1c1488cdc/promo-codes status 404 not_found (Not found)]
+PASS  buyer: patch as a non-member is 404  [expected 404 not_found, got PATCH /api/orgs/ce4f44a6-1363-47b8-a9be-da87a5f7502c/events/c5c9705e-5863-473e-b7e7-65d1c1488cdc/promo-codes/6ce4094c-de21-409f-b0ff-6b44d03bf574 status 404 not_found (Not found)]
+PASS  owner A: patch unknown promo id is 404  [expected 404 not_found, got PATCH /api/orgs/ce4f44a6-1363-47b8-a9be-da87a5f7502c/events/c5c9705e-5863-473e-b7e7-65d1c1488cdc/promo-codes/00000000-0000-4000-8000-000000000000 status 404 not_found (Not found)]
+PASS  owner A: list unknown event id is 404  [expected 404 not_found, got GET /api/orgs/ce4f44a6-1363-47b8-a9be-da87a5f7502c/events/00000000-0000-4000-8000-000000000000/promo-codes status 404 not_found (Not found)]
+PASS  owner A: bad body on org B event via org A path is 404 (not 400)  [expected 404 not_found, got POST /api/orgs/ce4f44a6-1363-47b8-a9be-da87a5f7502c/events/05a6c221-9cad-4321-b3ee-a2ded047ca7e/promo-codes status 404 not_found (Not found)]
+PASS  owner A: forbidden field on org B promo id is 404 (not 400)  [expected 404 not_found, got PATCH /api/orgs/ce4f44a6-1363-47b8-a9be-da87a5f7502c/events/c5c9705e-5863-473e-b7e7-65d1c1488cdc/promo-codes/5149d3cc-657e-4d06-8f14-f27feb3cda9b status 404 not_found (Not found)]
+PASS  no promo changed after the cross-tenant probes
+PASS  A1 list holds only A1 promo codes
+PASS  B1 list holds only B1 promo codes (no cross-org creation landed)
+PASS  A1 promo limited to an org B ticket type is 400  [expected 400, got POST /api/orgs/ce4f44a6-1363-47b8-a9be-da87a5f7502c/events/c5c9705e-5863-473e-b7e7-65d1c1488cdc/promo-codes status 400 validation_error (ticket_type_ids names a ticket type that is not part of this event)]
+PASS  A1 promo limited to an A2 ticket type is 400  [expected 400, got POST /api/orgs/ce4f44a6-1363-47b8-a9be-da87a5f7502c/events/c5c9705e-5863-473e-b7e7-65d1c1488cdc/promo-codes status 400 validation_error (ticket_type_ids names a ticket type that is not part of this event)]
+PASS  staff of org A (no teams) can create on A1  [got 201]
+
+== S-P2 team rules
+PASS  staff in Music: list Sports event promos is 404  [expected 404 not_found, got GET /api/orgs/eb975974-115c-420d-8e54-b4e23d3ca0a7/events/385042e0-9448-4984-874e-2553ea3ab116/promo-codes status 404 not_found (Not found)]
+PASS  staff in Music: create on Sports event is 404  [expected 404 not_found, got POST /api/orgs/eb975974-115c-420d-8e54-b4e23d3ca0a7/events/385042e0-9448-4984-874e-2553ea3ab116/promo-codes status 404 not_found (Not found)]
+PASS  staff in Music: patch Sports promo is 404  [expected 404 not_found, got PATCH /api/orgs/eb975974-115c-420d-8e54-b4e23d3ca0a7/events/385042e0-9448-4984-874e-2553ea3ab116/promo-codes/bf93d7c0-8f87-41da-a735-3ff076c975f0 status 404 not_found (Not found)]
+PASS  staff in Music: bad body create on Sports event is 404 not 400  [expected 404 not_found, got POST /api/orgs/eb975974-115c-420d-8e54-b4e23d3ca0a7/events/385042e0-9448-4984-874e-2553ea3ab116/promo-codes status 404 not_found (Not found)]
+PASS  staff in Music: bad body patch on Sports promo is 404 not 400  [expected 404 not_found, got PATCH /api/orgs/eb975974-115c-420d-8e54-b4e23d3ca0a7/events/385042e0-9448-4984-874e-2553ea3ab116/promo-codes/bf93d7c0-8f87-41da-a735-3ff076c975f0 status 404 not_found (Not found)]
+PASS  staff in Music: Sports promo id through Music event path is 404  [expected 404 not_found, got PATCH /api/orgs/eb975974-115c-420d-8e54-b4e23d3ca0a7/events/7a1a0527-ba96-4e5b-b7b9-9f65c9a37ccb/promo-codes/bf93d7c0-8f87-41da-a735-3ff076c975f0 status 404 not_found (Not found)]
+PASS  staff in Music: list Music event promos is 200  [got 200]
+PASS  staff in Music: create on Music event is 201  [got 201]
+PASS  staff in Music: patch Music promo is 200  [got 200]
+PASS  staff in Music: list no-team event promos is 200  [got 200]
+PASS  staff in Music: create on no-team event is 201  [got 201]
+PASS  staff in Music: patch no-team promo is 200  [got 200]
+PASS  lead of Music: list Sports event promos is 404  [expected 404 not_found, got GET /api/orgs/eb975974-115c-420d-8e54-b4e23d3ca0a7/events/385042e0-9448-4984-874e-2553ea3ab116/promo-codes status 404 not_found (Not found)]
+PASS  lead of Music: create on Sports event is 404  [expected 404 not_found, got POST /api/orgs/eb975974-115c-420d-8e54-b4e23d3ca0a7/events/385042e0-9448-4984-874e-2553ea3ab116/promo-codes status 404 not_found (Not found)]
+PASS  lead of Music: patch Sports promo is 404  [expected 404 not_found, got PATCH /api/orgs/eb975974-115c-420d-8e54-b4e23d3ca0a7/events/385042e0-9448-4984-874e-2553ea3ab116/promo-codes/bf93d7c0-8f87-41da-a735-3ff076c975f0 status 404 not_found (Not found)]
+PASS  lead of Music: bad body create on Sports event is 404 not 400  [expected 404 not_found, got POST /api/orgs/eb975974-115c-420d-8e54-b4e23d3ca0a7/events/385042e0-9448-4984-874e-2553ea3ab116/promo-codes status 404 not_found (Not found)]
+PASS  lead of Music: bad body patch on Sports promo is 404 not 400  [expected 404 not_found, got PATCH /api/orgs/eb975974-115c-420d-8e54-b4e23d3ca0a7/events/385042e0-9448-4984-874e-2553ea3ab116/promo-codes/bf93d7c0-8f87-41da-a735-3ff076c975f0 status 404 not_found (Not found)]
+PASS  lead of Music: Sports promo id through Music event path is 404  [expected 404 not_found, got PATCH /api/orgs/eb975974-115c-420d-8e54-b4e23d3ca0a7/events/7a1a0527-ba96-4e5b-b7b9-9f65c9a37ccb/promo-codes/bf93d7c0-8f87-41da-a735-3ff076c975f0 status 404 not_found (Not found)]
+PASS  lead of Music: list Music event promos is 200  [got 200]
+PASS  lead of Music: create on Music event is 201  [got 201]
+PASS  lead of Music: patch Music promo is 200  [got 200]
+PASS  lead of Music: list no-team event promos is 200  [got 200]
+PASS  lead of Music: create on no-team event is 201  [got 201]
+PASS  lead of Music: patch no-team promo is 200  [got 200]
+PASS  Sports promo unchanged after refused team probes
+PASS  no promo was created on the Sports event by Music staff
+PASS  staff in no team: list Sports promos is 200  [got 200]
+PASS  staff in no team: create on Sports is 201  [got 201]
+PASS  staff in no team: patch Sports promo is 200  [got 200]
+PASS  staff in no team: bad body on Sports is 400 (allowed caller)  [expected 400, got POST /api/orgs/eb975974-115c-420d-8e54-b4e23d3ca0a7/events/385042e0-9448-4984-874e-2553ea3ab116/promo-codes status 400 validation_error (code must be at least 4 characters)]
+PASS  owner: list Sports promos is 200  [got 200]
+PASS  owner: create on Sports is 201  [got 201]
+PASS  owner: patch Sports promo is 200  [got 200]
+PASS  owner: bad body on Sports is 400 (allowed caller)  [expected 400, got POST /api/orgs/eb975974-115c-420d-8e54-b4e23d3ca0a7/events/385042e0-9448-4984-874e-2553ea3ab116/promo-codes status 400 validation_error (code must be at least 4 characters)]
+
+== Summary
+S-P1 cross-event and cross-org: PASS 35, FAIL 0, NOT OBSERVABLE 0
+S-P2 team rules: PASS 34, FAIL 0, NOT OBSERVABLE 0
+TOTAL: 69 checks, 0 FAIL

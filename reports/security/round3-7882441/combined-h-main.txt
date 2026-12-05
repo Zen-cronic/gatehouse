@@ -1,0 +1,81 @@
+PASS   h    control: eventDetail as owner -> 200, 1 markers found (detector works)
+PASS   h    control: eventList as owner -> 200, 1 markers found (detector works)
+PASS   h    control: orderList as owner -> 200, 2 markers found (detector works)
+PASS   h    control: orderDetail as owner -> 200, 8 markers found (detector works)
+PASS   h    control: attendees as owner -> 200, 8 markers found (detector works)
+PASS   h    control: csv as owner -> 200, 3 markers found (detector works)
+PASS   h    control: promoList as owner -> 200, 3 markers found (detector works)
+PASS   h    control: ledger as owner -> 200, 1 markers found (detector works)
+PASS   h    control: webhooks as owner -> 200, 1 markers found (detector works)
+PASS   h    control: ticket as owner -> 404 not_found (holder-only route, 404 for the owner)
+INFO   h    removeOrg: change answered {"204":150} over 150 rounds
+PASS   h    removeOrg eventDetail: 0 leaks, 0 5xx in 300 reads during the change (statuses {"404":300})
+PASS   h    removeOrg eventList: 0 leaks, 0 5xx in 300 reads during the change (statuses {"200":232,"404":68})
+PASS   h    removeOrg orderList: 0 leaks, 0 5xx in 300 reads during the change (statuses {"200":233,"404":67})
+PASS   h    removeOrg orderDetail: 0 leaks, 0 5xx in 300 reads during the change (statuses {"404":300})
+FAIL   h    removeOrg attendees: 12 leaks, 0 5xx in 300 reads during the change (statuses {"200":12,"404":288})
+PASS   h    removeOrg csv: 0 leaks, 0 5xx in 300 reads during the change (statuses {"404":300})
+FAIL   h    removeOrg promoList: 11 leaks, 0 5xx in 300 reads during the change (statuses {"200":11,"404":289})
+PASS   h    removeOrg ledger: 0 leaks, 0 5xx in 300 reads during the change (statuses {"200":205,"403":11,"404":84})
+PASS   h    removeOrg webhooks: 0 leaks, 0 5xx in 300 reads during the change (statuses {"200":221,"403":11,"404":68})
+PASS   h    removeOrg ticket: 0 leaks, 0 5xx in 150 reads during the change (statuses {"404":150})
+INFO   h    removeOrg example: round 2 attendees -> 200 carried 8 forbidden markers
+INFO   h    removeOrg example: round 2 promoList -> 200 carried 3 forbidden markers
+INFO   h    removeOrg example: round 3 promoList -> 200 carried 3 forbidden markers
+INFO   h    removeOrg example: round 7 promoList -> 200 carried 3 forbidden markers
+INFO   h    removeOrg example: round 7 attendees -> 200 carried 8 forbidden markers
+INFO   h    removeLastTeam: change answered {"204":150} over 150 rounds
+PASS   h    removeLastTeam eventDetail: 0 leaks, 0 5xx in 300 reads during the change (statuses {"200":61,"404":239})
+PASS   h    removeLastTeam eventList: 0 leaks, 0 5xx in 300 reads during the change (statuses {"200":300})
+PASS   h    removeLastTeam orderList: 0 leaks, 0 5xx in 300 reads during the change (statuses {"200":300})
+PASS   h    removeLastTeam orderDetail: 0 leaks, 0 5xx in 300 reads during the change (statuses {"200":73,"404":227})
+PASS   h    removeLastTeam attendees: 0 leaks, 0 5xx in 300 reads during the change (statuses {"200":57,"404":243})
+PASS   h    removeLastTeam csv: 0 leaks, 0 5xx in 300 reads during the change (statuses {"200":58,"404":242})
+PASS   h    removeLastTeam promoList: 0 leaks, 0 5xx in 300 reads during the change (statuses {"200":62,"404":238})
+PASS   h    removeLastTeam ledger: 0 leaks, 0 5xx in 300 reads during the change (statuses {"200":230,"403":70})
+PASS   h    removeLastTeam webhooks: 0 leaks, 0 5xx in 300 reads during the change (statuses {"200":240,"403":60})
+PASS   h    removeLastTeam ticket: 0 leaks, 0 5xx in 150 reads during the change (statuses {"404":150})
+INFO   h    ownerToStaff: change answered {"200":150} over 150 rounds
+PASS   h    ownerToStaff eventDetail: 0 leaks, 0 5xx in 300 reads during the change (statuses {"200":268,"404":32})
+PASS   h    ownerToStaff eventList: 0 leaks, 0 5xx in 300 reads during the change (statuses {"200":300})
+PASS   h    ownerToStaff orderList: 0 leaks, 0 5xx in 300 reads during the change (statuses {"200":300})
+PASS   h    ownerToStaff orderDetail: 0 leaks, 0 5xx in 300 reads during the change (statuses {"200":263,"404":37})
+PASS   h    ownerToStaff attendees: 0 leaks, 0 5xx in 300 reads during the change (statuses {"200":278,"404":22})
+PASS   h    ownerToStaff csv: 0 leaks, 0 5xx in 300 reads during the change (statuses {"200":207,"404":93})
+PASS   h    ownerToStaff promoList: 0 leaks, 0 5xx in 300 reads during the change (statuses {"200":277,"404":23})
+PASS   h    ownerToStaff ledger: 0 leaks, 0 5xx in 300 reads during the change (statuses {"200":300})
+PASS   h    ownerToStaff webhooks: 0 leaks, 0 5xx in 300 reads during the change (statuses {"200":300})
+PASS   h    ownerToStaff ticket: 0 leaks, 0 5xx in 150 reads during the change (statuses {"404":150})
+INFO   h    teamMoved: change answered {"200":150} over 150 rounds
+PASS   h    teamMoved eventDetail: 0 leaks, 0 5xx in 300 reads during the change (statuses {"404":300})
+PASS   h    teamMoved eventList: 0 leaks, 0 5xx in 300 reads during the change (statuses {"200":300})
+PASS   h    teamMoved orderList: 0 leaks, 0 5xx in 300 reads during the change (statuses {"200":300})
+PASS   h    teamMoved orderDetail: 0 leaks, 0 5xx in 300 reads during the change (statuses {"404":300})
+PASS   h    teamMoved attendees: 0 leaks, 0 5xx in 300 reads during the change (statuses {"404":300})
+PASS   h    teamMoved csv: 0 leaks, 0 5xx in 300 reads during the change (statuses {"404":300})
+PASS   h    teamMoved promoList: 0 leaks, 0 5xx in 300 reads during the change (statuses {"404":300})
+PASS   h    teamMoved ledger: 0 leaks, 0 5xx in 300 reads during the change (statuses {"200":300})
+PASS   h    teamMoved webhooks: 0 leaks, 0 5xx in 300 reads during the change (statuses {"200":300})
+PASS   h    teamMoved ticket: 0 leaks, 0 5xx in 150 reads during the change (statuses {"404":150})
+INFO   h    teamDeleted: change answered {"204":150} over 150 rounds
+PASS   h    teamDeleted eventDetail: 0 leaks, 0 5xx in 300 reads during the change (statuses {"404":300})
+PASS   h    teamDeleted eventList: 0 leaks, 0 5xx in 300 reads during the change (statuses {"200":300})
+PASS   h    teamDeleted orderList: 0 leaks, 0 5xx in 300 reads during the change (statuses {"200":300})
+PASS   h    teamDeleted orderDetail: 0 leaks, 0 5xx in 300 reads during the change (statuses {"404":300})
+PASS   h    teamDeleted attendees: 0 leaks, 0 5xx in 300 reads during the change (statuses {"404":300})
+PASS   h    teamDeleted csv: 0 leaks, 0 5xx in 300 reads during the change (statuses {"404":300})
+PASS   h    teamDeleted promoList: 0 leaks, 0 5xx in 300 reads during the change (statuses {"404":300})
+PASS   h    teamDeleted ledger: 0 leaks, 0 5xx in 300 reads during the change (statuses {"200":300})
+PASS   h    teamDeleted webhooks: 0 leaks, 0 5xx in 300 reads during the change (statuses {"200":300})
+PASS   h    teamDeleted ticket: 0 leaks, 0 5xx in 150 reads during the change (statuses {"404":150})
+NOTRUN h    seat map with holder data: the public seat map carries no holder data, and reserved seats are not on main at this commit
+
+removeOrg: 23 leaking answers, 0 5xx
+removeLastTeam: 0 leaking answers, 0 5xx
+ownerToStaff: 0 leaking answers, 0 5xx
+teamMoved: 0 leaking answers, 0 5xx
+teamDeleted: 0 leaking answers, 0 5xx
+
+combined (h) rights during a change: 58 pass, 2 fail, 10 info, 1 not run
+  FAIL h removeOrg attendees: 12 leaks, 0 5xx in 300 reads during the change (statuses {"200":12,"404":288})
+  FAIL h removeOrg promoList: 11 leaks, 0 5xx in 300 reads during the change (statuses {"200":11,"404":289})

@@ -1,0 +1,33 @@
+Finding A: a buyer who is org staff in a team that does not cover the event keeps the live code
+  event team: Mainstage; the buyer's only team: Studio (a sibling, no cover)
+┌─────────┬───────────────────────────────────┬────────────────┬──────────┬──────────────────┬────────────┬─────────────────┬──────────────────┐
+│ (index) │ buyer                             │ org event read │ transfer │ GET ticket after │ order read │ code in order   │ is the live code │
+├─────────┼───────────────────────────────────┼────────────────┼──────────┼──────────────────┼────────────┼─────────────────┼──────────────────┤
+│ 0       │ 'staff, member of a sibling team' │ 404            │ 200      │ 404              │ 200        │ 'absent'        │ false            │
+│ 1       │ 'staff, lead of a sibling team'   │ 404            │ 200      │ 404              │ 200        │ 'absent'        │ false            │
+│ 2       │ 'staff in the event team'         │ 200            │ 200      │ 404              │ 200        │ 'hx_n…(len 32)' │ true             │
+│ 3       │ 'staff in no team'                │ 200            │ 200      │ 404              │ 200        │ '0dsI…(len 32)' │ true             │
+│ 4       │ 'not a member of the org'         │ 404            │ 200      │ 404              │ 200        │ 'absent'        │ false            │
+└─────────┴───────────────────────────────────┴────────────────┴──────────┴──────────────────┴────────────┴─────────────────┴──────────────────┘
+
+Finding B: holder_name stays the buyer's name after a transfer
+┌─────────┬───────────────────────────────────────────┬────────┬──────────────┬─────────────────────┐
+│ (index) │ where                                     │ status │ holder_email │ holder_name         │
+├─────────┼───────────────────────────────────────────┼────────┼──────────────┼─────────────────────┤
+│ 0       │ 'POST transfer response (to the sender)'  │ 200    │ 'recipient'  │ 'Rosalba Nwachukwu' │
+│ 1       │ 'GET /api/tickets/{id} as the new holder' │ 200    │ 'recipient'  │ 'Rosalba Nwachukwu' │
+│ 2       │ 'GET /api/me/tickets as the new holder'   │ 200    │ 'recipient'  │ 'Rosalba Nwachukwu' │
+│ 3       │ 'attendee list as owner'                  │ 200    │ 'recipient'  │ 'Rosalba Nwachukwu' │
+│ 4       │ 'attendees.csv as owner'                  │ 200    │ 'recipient'  │ 'Rosalba Nwachukwu' │
+└─────────┴───────────────────────────────────────────┴────────┴──────────────┴─────────────────────┘
+  the new holder's account name is "Rosalba Nwachukwu"; the buyer's is "Leocadia Buyername-Private"
+  attendees?q=<buyer's surname> finds the ticket: false; attendees?q=<new holder's surname> finds it: true
+
+Finding C: markup characters are accepted in to_email and stored as sent
+┌─────────┬─────────────────────────────────────────┬────────────────────────┬────────────────┐
+│ (index) │ to_email                                │ status                 │ stored as sent │
+├─────────┼─────────────────────────────────────────┼────────────────────────┼────────────────┤
+│ 0       │ '<script>alert(1)</script>@example.org' │ '400 validation_error' │ false          │
+│ 1       │ 'ines@exa<b>mple.org'                   │ '400 validation_error' │ false          │
+│ 2       │ 'ines@[127.0.0.1]'                      │ '400 validation_error' │ false          │
+└─────────┴─────────────────────────────────────────┴────────────────────────┴────────────────┘

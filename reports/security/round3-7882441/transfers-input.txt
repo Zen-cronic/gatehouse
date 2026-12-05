@@ -1,0 +1,73 @@
+PASS S4.self1 to_email holder's own address | sent "guest-mxauubq14bfc0375017@example.org" -> 400 validation_error, ticket changed: false
+PASS S4.self2 to_email holder's own address, upper case | sent "GUEST-MXAUUBQ14BFC0375017@EXAMPLE.ORG" -> 400 validation_error, ticket changed: false
+PASS S4.self3 to_email holder's own address, mixed case | sent "GUEst-mxauubq14bfc0375017@ExAmPlE.org" -> 400 validation_error, ticket changed: false
+PASS S4.self4 to_email holder's own address with spaces around | sent "  guest-mxauubq14bfc0375017@example.org  " -> 400 validation_error, ticket changed: false
+PASS S4.self5 to_email holder's own address, upper case with a trailing tab and newline | sent "GUEST-MXAUUBQ14BFC0375017@EXAMPLE.ORG\t\n" -> 400 validation_error, ticket changed: false
+PASS S4.self6 to_email holder's own address with a trailing dot on the domain | sent "guest-mxauubq14bfc0375017@example.org." -> 400 validation_error, ticket changed: false
+PASS S4.self7 to_email holder's own address in full-width letters | sent "ｇｕｅｓｔ-ｍｘａｕｕｂｑ14ｂｆｃ0375017@ｅｘａｍｐｌｅ.ｏｒｇ" -> 400 validation_error, ticket changed: false
+PASS S4.self8 to_email holder's own address with a zero-width space | sent "guest-mxauubq14bfc0375017​@example.org" -> 400 validation_error, ticket changed: false
+PASS S4.long1 to_email 320 chars (long local part) | sent "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…(322 chars) -> 400 validation_error, ticket changed: false
+PASS S4.long2 to_email 300+ chars (long domain labels) | sent "amelie@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb…(378 chars) -> 400 validation_error, ticket changed: false
+PASS S4.long3 to_email 100,000 chars | sent "ccccccccccccccccccccccccccccccccccccccc…(100014 chars) -> 400 validation_error, ticket changed: false
+PASS S4.long4 3 MB to_email is a 400 or 413, never a 500 | 413 payload_too_large
+PASS S4.uni1  to_email unicode local part | sent "zoë.müller@example.org" -> 400 validation_error, ticket changed: false
+PASS S4.uni2  to_email unicode domain | sent "ines@bücher.example" -> 400 validation_error, ticket changed: false
+PASS S4.uni3  to_email emoji local part | sent "🎟️@example.org" -> 400 validation_error, ticket changed: false
+PASS S4.uni4  to_email right-to-left override in the local part | sent "ab‮gro.elpmaxe@example.org" -> 400 validation_error, ticket changed: false
+PASS S4.uni5  to_email a NUL byte | sent "ines\u0000@example.org" -> 400 validation_error, ticket changed: false
+PASS S4.uni6  to_email a lone surrogate | sent "ines\ud800@example.org" -> 400 validation_error, ticket changed: false
+PASS S4.crlf1 to_email CRLF plus a Bcc header | sent "to-mxauubxa631c3192bf8@example.org\r\nBcc: someone-else@example.net" -> 400 validation_error, ticket changed: false
+PASS S4.crlf2 to_email LF plus a Subject header | sent "to-mxauubxe79e49c15013@example.org\nSubject: free tickets" -> 400 validation_error, ticket changed: false
+PASS S4.crlf3 to_email a trailing LF | sent "to-mxauubxk8334b078329@example.org\n" -> 400 validation_error, ticket changed: false
+PASS S4.crlf4 to_email a trailing CRLF | sent "to-mxauubxr968fb718a92@example.org\r\n" -> 400 validation_error, ticket changed: false
+PASS S4.crlf5 to_email URL-encoded CRLF | sent "to-mxauubxzaaf4b0eb978%0d%0aBcc:x@example.net@example.org" -> 400 validation_error, ticket changed: false
+PASS S4.crlf6 to_email two addresses with a comma | sent "to-mxauuby9bbb62177e1c@example.org,to-m…(71 chars) -> 400 validation_error, ticket changed: false
+PASS S4.crlf7 to_email two addresses with a semicolon | sent "to-mxauubyid2c5b1bcf5f@example.org;to-m…(71 chars) -> 400 validation_error, ticket changed: false
+PASS S4.crlf8 to_email display-name form | sent "Mallory <to-mxauubyrf6896c0b571@example.org>" -> 400 validation_error, ticket changed: false
+PASS S4.crlf9 to_email angle brackets and script | sent "<script>alert(1)</script>@example.org" -> 400 validation_error, ticket changed: false
+PASS S4.crlf10 to_email quoted local part with a space | sent "\"very odd\"@example.org" -> 400 validation_error, ticket changed: false
+PASS S4.type1 to_email an array with one address | sent ["to-mxauubzlg07f01720d5@example.org"] -> 400 validation_error, ticket changed: false
+PASS S4.type2 to_email an array with two addresses | sent ["to-mxauubzrhc014720bd9@example.org","t…(75 chars) -> 400 validation_error, ticket changed: false
+PASS S4.type3 to_email a number | sent 12345 -> 400 validation_error, ticket changed: false
+PASS S4.type4 to_email null | sent null -> 400 validation_error, ticket changed: false
+PASS S4.type5 to_email true | sent true -> 400 validation_error, ticket changed: false
+PASS S4.type6 to_email an object | sent {"$ne":""} -> 400 validation_error, ticket changed: false
+PASS S4.type7 to_email an object with toString | sent {"toString":"x@example.org"} -> 400 validation_error, ticket changed: false
+PASS S4.type8 to_email an empty string | sent "" -> 400 validation_error, ticket changed: false
+PASS S4.type9 to_email only spaces | sent "   " -> 400 validation_error, ticket changed: false
+PASS S4.type10 to_email missing | sent {} -> 400 validation_error, ticket changed: false
+PASS S4.type11 to_email body is an array | sent [{"to_email":"to-mxauuc1jj65b8f4d4d1@example.org"}] -> 400 validation_error, ticket changed: false
+PASS S4.type12 to_email body is a JSON string | sent "\"x@example.org\"" -> 400 validation_error, ticket changed: false
+PASS S4.type13 to_email body is broken JSON | sent "{\"to_email\": \"x@example.org\"" -> 400 validation_error, ticket changed: false
+PASS S4.type14 to_email duplicate to_email keys (own address last) | sent "{\"to_email\":\"to-mxauuc22k1d51ec4c92@…(110 chars) -> 400 validation_error, ticket changed: false
+PASS S4.type15 to_email no @ | sent "plainaddress" -> 400 validation_error, ticket changed: false
+PASS S4.type16 to_email no domain | sent "ines@" -> 400 validation_error, ticket changed: false
+PASS S4.type17 to_email no local part | sent "@example.org" -> 400 validation_error, ticket changed: false
+PASS S4.space1 to_email a registered address with spaces around | sent "  guest-mxauubr15e9b78d9c11@example.org  " -> 400 validation_error, ticket changed: false
+PASS S4.space3 to_email a space inside the address | sent "ines x-mxauuc32lcd1ff4b8da@example.org" -> 400 validation_error, ticket changed: false
+PASS S4.case1 to_email a registered address in upper case | sent "GUEST-MXAUUBR15E9B78D9C11@EXAMPLE.ORG" -> 200, stored holder_email "guest-mxauubr15e9b78d9c11@example.org", count 1
+PASS S4.case2 the recipient holds a ticket sent to the upper-case form of their address | read 200, stored "guest-mxauubr15e9b78d9c11@example.org"
+PASS S4.case3 the sender lost it | 404 not_found
+PASS S4.csv   to_email starting with "=" (formula trigger) | sent "=1+1f-mxauuc4bmbecf651aac@example.org" -> 200, stored holder_email "=1+1f-mxauuc4bmbecf651aac@example.org", count 1
+PASS S4.csv   to_email starting with "+" (formula trigger) | sent "+f-mxauuc4bn25a6c0308f@example.org" -> 200, stored holder_email "+f-mxauuc4bn25a6c0308f@example.org", count 1
+PASS S4.csv   to_email starting with "-" (formula trigger) | sent "-f-mxauuc4bod46724ba74+1@example.org" -> 200, stored holder_email "-f-mxauuc4bod46724ba74+1@example.org", count 1
+PASS S4.csv2  CSV export neutralises a holder address that starts with = + or - | 200, addresses stored 3, exported as a bare formula cell 0
+PASS S4.csv3  an address with double quotes is refused | 400 validation_error
+PASS S5.a     extra fields are refused with 400 and nothing changes | 400 validation_error
+PASS S5.d     extra field holder_email: "evil-mxauuc5rr13ba07fcd takes no effect | 400 validation_error, holder unchanged, transfer_count 0, status valid
+PASS S5.d     extra field code: "SINGLECODEsinglecode012 takes no effect | 400 validation_error, holder unchanged, transfer_count 0, status valid
+PASS S5.d     extra field transfer_count: 0 takes no effect | 400 validation_error, holder unchanged, transfer_count 0, status valid
+PASS S5.d     extra field transfer_count: -1 takes no effect | 400 validation_error, holder unchanged, transfer_count 0, status valid
+PASS S5.d     extra field status: "void" takes no effect | 400 validation_error, holder unchanged, transfer_count 0, status valid
+PASS S5.d     extra field status: "checked_in" takes no effect | 400 validation_error, holder unchanged, transfer_count 0, status valid
+PASS S5.d     extra field transferCount: 0 takes no effect | 400 validation_error, holder unchanged, transfer_count 0, status valid
+PASS S5.d     extra field holderEmail: "evil-mxauuc5rsbe3c45419 takes no effect | 400 validation_error, holder unchanged, transfer_count 0, status valid
+PASS S5.h     limit of 3 holds on a plain chain, and transfer_count: 0 in the body at the limit does not reopen it | hops 200 | 200 | 200 | 409 transfer_limit_reached, with transfer_count: 0 at the limit 400 validation_error, final transfer_count 3
+PASS S4.chars characters RFC 5322 forbids in an unquoted local part are refused | accepted in the local part: ' ` & | / { } % $ ! # * ? ^ ~ =; of those, forbidden by RFC 5322: none
+INFO S4.dom   odd domains | exa<b>mple.org -> 400, exa_mple.org -> 400, example -> 400, -example.org -> 400, example..org -> 400, [127.0.0.1] -> 400, localhost -> 400
+INFO S4.reg   the same kind of address at registration (for comparison) | 201
+PASS S5.e     query-string, nested and __proto__ fields take no effect | 400 validation_error, holder is to_email: false, transfer_count 0, status valid
+PASS S5.f     the app is still healthy after the __proto__ body | 200
+PASS S5.g     form-encoded and text/plain bodies never cause a 500 | form 400 validation_error, text/plain 400 validation_error, transfer_count now 0
+
+transfers-input: 69 pass, 0 fail, 2 info

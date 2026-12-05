@@ -1,0 +1,91 @@
+
+== S-P5 discount bounds and totals
+PASS  create percent 0: 400  [POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 400 validation_error (discount_value must be between 1 and 9007199254740991)]
+PASS  create percent 101: 400  [POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 400 validation_error (discount_value must be between 1 and 100 for percent)]
+PASS  create percent -5: 400  [POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 400 validation_error (discount_value must be between 1 and 9007199254740991)]
+PASS  create percent 12.5: 400  [POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 400 validation_error (discount_value must be a whole number)]
+PASS  create percent "50" string: 400  [POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 400 validation_error (discount_value must be a whole number)]
+PASS  create percent 1e300: 400  [POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 400 validation_error (discount_value must be a whole number)]
+PASS  create amount 0: 400  [POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 400 validation_error (discount_value must be between 1 and 9007199254740991)]
+PASS  create amount -1: 400  [POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 400 validation_error (discount_value must be between 1 and 9007199254740991)]
+PASS  create amount 2^53+2 (unsafe integer): 400  [POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 400 validation_error (discount_value must be a whole number)]
+PASS  create amount 1e20: 400  [POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 400 validation_error (discount_value must be a whole number)]
+PASS  create discount_type "fixed": 400  [POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 400 validation_error (discount_type must be one of: percent, amount)]
+PASS  create discount_type missing: 400  [POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 400 validation_error (discount_type is required)]
+PASS  create discount_value missing: 400  [POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 400 validation_error (discount_value is required)]
+PASS  create discount_value null: 400  [POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 400 validation_error (discount_value must be a whole number)]
+PASS  create percent 100: 201  [POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 201]
+PASS  create amount 2^31: 201  [POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 201]
+  info: amount MAX_SAFE_INTEGER on create: POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 201
+PASS  percent 100 on a mixed order: order 201, total_cents 0 is a non-negative integer  [POST /api/events/9760a978-bf54-4b04-9deb-9f9355cd8362/orders status 201]
+PASS  amount 2^31 on a mixed order: order 201, total_cents 0 is a non-negative integer  [POST /api/events/9760a978-bf54-4b04-9deb-9f9355cd8362/orders status 201]
+PASS  50% limited to type 2, mixed order: order 201, total_cents 3500 is a non-negative integer  [POST /api/events/9760a978-bf54-4b04-9deb-9f9355cd8362/orders status 201]
+PASS  percent 100: total 0 == 0
+PASS  amount > price: total 0 == 0
+PASS  type-2-only 50%: total 3500 == 3500
+  info: totals observed [["percent 100 on a mixed order",201,0,"paid"],["amount 2^31 on a mixed order",201,0,"paid"],["50% limited to type 2, mixed order",201,3500,"pending"]]
+
+== S-P7 callers, code strings, cursors
+PASS  GET without a token is 401  [expected 401 unauthenticated, got GET /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 401 unauthenticated (A valid bearer token is required)]
+PASS  GET with a malformed token is 401  [expected 401 unauthenticated, got GET /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 401 unauthenticated (A valid bearer token is required)]
+PASS  GET by a non-member is 404  [expected 404 not_found, got GET /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 404 not_found (Not found)]
+PASS  POST without a token is 401  [expected 401 unauthenticated, got POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 401 unauthenticated (A valid bearer token is required)]
+PASS  POST with a malformed token is 401  [expected 401 unauthenticated, got POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 401 unauthenticated (A valid bearer token is required)]
+PASS  POST by a non-member is 404  [expected 404 not_found, got POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 404 not_found (Not found)]
+PASS  PATCH without a token is 401  [expected 401 unauthenticated, got PATCH /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes/caf92617-db2f-404d-8eb5-691843686874 status 401 unauthenticated (A valid bearer token is required)]
+PASS  PATCH with a malformed token is 401  [expected 401 unauthenticated, got PATCH /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes/caf92617-db2f-404d-8eb5-691843686874 status 401 unauthenticated (A valid bearer token is required)]
+PASS  PATCH by a non-member is 404  [expected 404 not_found, got PATCH /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes/caf92617-db2f-404d-8eb5-691843686874 status 404 not_found (Not found)]
+PASS  no token on an unknown org path is 401 (401 before 404)  [expected 401 unauthenticated, got GET /api/orgs/00000000-0000-4000-8000-000000000000/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 401 unauthenticated (A valid bearer token is required)]
+PASS  order with a code but no token is 401  [expected 401 unauthenticated, got POST /api/events/9760a978-bf54-4b04-9deb-9f9355cd8362/orders status 401 unauthenticated (A valid bearer token is required)]
+PASS  pct100 still active after refused callers
+PASS  create code 3 chars: 400  [POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 400 validation_error (code must be at least 4 characters) 3ms]
+PASS  create code 33 chars: 400  [POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 400 validation_error (code must be at most 32 characters) 4ms]
+PASS  create code underscore: 400  [POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 400 validation_error (code must be 4 to 32 letters, digits and hyphens) 3ms]
+PASS  create code percent sign: 400  [POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 400 validation_error (code must be 4 to 32 letters, digits and hyphens) 3ms]
+PASS  create code space inside: 400  [POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 400 validation_error (code must be 4 to 32 letters, digits and hyphens) 3ms]
+PASS  create code leading space: 400  [POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 400 validation_error (code must be 4 to 32 letters, digits and hyphens) 3ms]
+PASS  create code unicode letter: 400  [POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 400 validation_error (code must be 4 to 32 letters, digits and hyphens) 3ms]
+PASS  create code quote: 400  [POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 400 validation_error (code must be 4 to 32 letters, digits and hyphens) 3ms]
+PASS  create code NUL: 400  [POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 400 validation_error (code contains characters that are not allowed) 4ms]
+PASS  create code number: 400  [POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 400 validation_error (code must be a string) 4ms]
+PASS  create code array: 400  [POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 400 validation_error (code must be a string) 4ms]
+PASS  create code object: 400  [POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 400 validation_error (code must be a string) 3ms]
+PASS  create code null: 400  [POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 400 validation_error (code must be a string) 3ms]
+PASS  create code 100 KB string: 400  [POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 400 validation_error (code must be at most 32 characters) 3ms]
+PASS  create code 4 chars: 201 (returned AB-1)  [POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 201 6ms]
+PASS  create code 32 chars: 201 (returned ZBBBBBBB...)  [POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 201 6ms]
+PASS  same code in another case is 409 promo_code_taken  [expected 409 promo_code_taken, got POST /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 409 promo_code_taken (This event already has a promo code with this code)]
+PASS  same code on another event is allowed (201)  [POST /api/orgs/bca2cf15-f618-46a1-aeeb-a6564e0b8474/events/bf089c39-6d90-4fbc-bee2-80160d9fa5bd/promo-codes status 201]
+PASS  code is returned in upper case  [AB-1]
+PASS  order code exact lower case: 201  [POST /api/events/9760a978-bf54-4b04-9deb-9f9355cd8362/orders status 201 8ms]
+PASS  order code LIKE % wildcard: 400 invalid_promo_code  [POST /api/events/9760a978-bf54-4b04-9deb-9f9355cd8362/orders status 400 invalid_promo_code (The promo code is not valid for this order) 6ms]
+PASS  order code LIKE _ wildcard: 400 invalid_promo_code  [POST /api/events/9760a978-bf54-4b04-9deb-9f9355cd8362/orders status 400 invalid_promo_code (The promo code is not valid for this order) 3ms]
+PASS  order code regex .*: 400 invalid_promo_code  [POST /api/events/9760a978-bf54-4b04-9deb-9f9355cd8362/orders status 400 invalid_promo_code (The promo code is not valid for this order) 3ms]
+PASS  order code SQL ' OR '1'='1: 400  [POST /api/events/9760a978-bf54-4b04-9deb-9f9355cd8362/orders status 400 invalid_promo_code (The promo code is not valid for this order) 3ms]
+PASS  order code trailing space: 400  [POST /api/events/9760a978-bf54-4b04-9deb-9f9355cd8362/orders status 400 invalid_promo_code (The promo code is not valid for this order) 3ms]
+PASS  order code fullwidth letters: 400  [POST /api/events/9760a978-bf54-4b04-9deb-9f9355cd8362/orders status 400 invalid_promo_code (The promo code is not valid for this order) 4ms]
+PASS  order code number: 400  [POST /api/events/9760a978-bf54-4b04-9deb-9f9355cd8362/orders status 400 validation_error (promo_code must be a string) 3ms]
+PASS  order code object: 400  [POST /api/events/9760a978-bf54-4b04-9deb-9f9355cd8362/orders status 400 validation_error (promo_code must be a string) 3ms]
+PASS  order code array: 400  [POST /api/events/9760a978-bf54-4b04-9deb-9f9355cd8362/orders status 400 validation_error (promo_code must be a string) 3ms]
+PASS  order code boolean: 400  [POST /api/events/9760a978-bf54-4b04-9deb-9f9355cd8362/orders status 400 validation_error (promo_code must be a string) 3ms]
+PASS  order code empty string: 400  [POST /api/events/9760a978-bf54-4b04-9deb-9f9355cd8362/orders status 400 invalid_promo_code (The promo code is not valid for this order) 5ms]
+PASS  order code 100 KB string: 400  [POST /api/events/9760a978-bf54-4b04-9deb-9f9355cd8362/orders status 400 invalid_promo_code (The promo code is not valid for this order) 3ms]
+  info: promo_code null on order: POST /api/events/9760a978-bf54-4b04-9deb-9f9355cd8362/orders status 400 validation_error (promo_code must be a string)
+PASS  dotless i (\u0131) does not match B... code with i (no Unicode case folding into ASCII)  [POST /api/events/9760a978-bf54-4b04-9deb-9f9355cd8362/orders status 400 invalid_promo_code (The promo code is not valid for this order)]
+PASS  Kelvin sign (\u212A) is not folded to K  [POST /api/events/9760a978-bf54-4b04-9deb-9f9355cd8362/orders status 400 invalid_promo_code (The promo code is not valid for this order)]
+PASS  dotted capital I (\u0130) is not folded to I  [POST /api/events/9760a978-bf54-4b04-9deb-9f9355cd8362/orders status 400 invalid_promo_code (The promo code is not valid for this order)]
+PASS  list with limit=1 returns a cursor
+PASS  org B owner using org A cursor on their own event: 400 or no org A items  [GET /api/orgs/f7d33de1-3ea2-4b9a-9ccf-de914d2ddbab/events/04190b84-d573-40b2-b3e8-ecd34da3ad1b/promo-codes status 400 validation_error (cursor is not valid for this list) leaked false]
+  info: foreign cursor on another event answered 400
+PASS  cursor reused on another org event never returns the first event items  [GET /api/orgs/bca2cf15-f618-46a1-aeeb-a6564e0b8474/events/bf089c39-6d90-4fbc-bee2-80160d9fa5bd/promo-codes status 400 validation_error (cursor is not valid for this list)]
+PASS  non-member with a valid cursor is 404  [expected 404 not_found, got GET /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 404 not_found (Not found)]
+PASS  garbage cursor is 400  [expected 400, got GET /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 400 validation_error (cursor is not valid for this list)]
+PASS  cursor with SQL is 400  [expected 400, got GET /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 400 validation_error (cursor is not valid for this list)]
+PASS  limit=0 is 400  [expected 400, got GET /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 400 validation_error (limit must be a whole number from 1 up)]
+PASS  limit=100000 is treated as 100  [GET /api/orgs/d56cbb65-1cee-4485-be38-1da0cc92b427/events/9760a978-bf54-4b04-9deb-9f9355cd8362/promo-codes status 200]
+PASS  walking the list with limit=2 gives every code once, all of this event
+
+== Summary
+S-P5 discount bounds and totals: PASS 22, FAIL 0, NOT OBSERVABLE 0
+S-P7 callers, code strings, cursors: PASS 56, FAIL 0, NOT OBSERVABLE 0
+TOTAL: 78 checks, 0 FAIL

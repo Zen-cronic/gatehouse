@@ -1,0 +1,140 @@
+PASS S12 register email <- ascii: 400 validation_error, median 4.9 ms
+PASS S12 register email <- emailish: 400 validation_error, median 4.6 ms
+PASS S12 register email <- emailDots: 400 validation_error, median 4.3 ms
+PASS S12 register email <- astral: 400 validation_error, median 6.4 ms
+PASS S12 register email <- loneSurrogate: 400 validation_error, median 5.5 ms
+PASS S12 register email <- timestamp: 400 validation_error, median 4.7 ms
+PASS S12 register password <- ascii: 400 validation_error, median 5.4 ms
+PASS S12 register password <- emailish: 400 validation_error, median 5.7 ms
+PASS S12 register password <- emailDots: 400 validation_error, median 4.6 ms
+PASS S12 register password <- astral: 400 validation_error, median 5.8 ms
+PASS S12 register password <- loneSurrogate: 400 validation_error, median 5.6 ms
+PASS S12 register password <- timestamp: 400 validation_error, median 4.9 ms
+PASS S12 register name <- ascii: 400 validation_error, median 5.0 ms
+PASS S12 register name <- emailish: 400 validation_error, median 4.8 ms
+PASS S12 register name <- emailDots: 400 validation_error, median 4.4 ms
+PASS S12 register name <- astral: 400 validation_error, median 6.3 ms
+PASS S12 register name <- loneSurrogate: 400 validation_error, median 4.8 ms
+PASS S12 register name <- timestamp: 400 validation_error, median 4.6 ms
+PASS S12 login email <- ascii: 400 validation_error, median 4.8 ms
+PASS S12 login email <- emailish: 400 validation_error, median 5.3 ms
+PASS S12 login email <- emailDots: 400 validation_error, median 4.5 ms
+PASS S12 login email <- astral: 400 validation_error, median 6.5 ms
+PASS S12 login email <- loneSurrogate: 400 validation_error, median 4.7 ms
+PASS S12 login email <- timestamp: 400 validation_error, median 4.4 ms
+PASS S12 login password <- ascii: 400 validation_error, median 5.0 ms
+PASS S12 login password <- emailish: 400 validation_error, median 4.3 ms
+PASS S12 login password <- emailDots: 400 validation_error, median 4.3 ms
+PASS S12 login password <- astral: 400 validation_error, median 5.5 ms
+PASS S12 login password <- loneSurrogate: 400 validation_error, median 4.2 ms
+PASS S12 login password <- timestamp: 400 validation_error, median 4.0 ms
+PASS S12 org name <- ascii: 400 validation_error, median 4.2 ms
+PASS S12 org name <- emailish: 400 validation_error, median 4.3 ms
+PASS S12 org name <- emailDots: 400 validation_error, median 6.8 ms
+PASS S12 org name <- astral: 400 validation_error, median 6.4 ms
+PASS S12 org name <- loneSurrogate: 400 validation_error, median 6.1 ms
+PASS S12 org name <- timestamp: 400 validation_error, median 6.1 ms
+PASS S12 org slug <- ascii: 400 validation_error, median 5.8 ms
+PASS S12 org slug <- emailish: 400 validation_error, median 5.4 ms
+PASS S12 org slug <- emailDots: 400 validation_error, median 5.2 ms
+PASS S12 org slug <- astral: 400 validation_error, median 7.3 ms
+PASS S12 org slug <- loneSurrogate: 400 validation_error, median 6.1 ms
+PASS S12 org slug <- timestamp: 400 validation_error, median 5.7 ms
+PASS S12 member email <- ascii: 400 validation_error, median 6.0 ms
+PASS S12 member email <- emailish: 400 validation_error, median 7.9 ms
+PASS S12 member email <- emailDots: 400 validation_error, median 5.7 ms
+PASS S12 member email <- astral: 400 validation_error, median 6.9 ms
+PASS S12 member email <- loneSurrogate: 400 validation_error, median 5.2 ms
+PASS S12 member email <- timestamp: 400 validation_error, median 4.7 ms
+PASS S12 event title <- ascii: 400 validation_error, median 5.0 ms
+PASS S12 event title <- emailish: 400 validation_error, median 5.7 ms
+PASS S12 event title <- emailDots: 400 validation_error, median 4.4 ms
+PASS S12 event title <- astral: 400 validation_error, median 6.2 ms
+PASS S12 event title <- loneSurrogate: 400 validation_error, median 5.7 ms
+PASS S12 event title <- timestamp: 400 validation_error, median 4.8 ms
+PASS S12 event timezone <- ascii: 400 validation_error, median 4.4 ms
+PASS S12 event timezone <- emailish: 400 validation_error, median 4.4 ms
+PASS S12 event timezone <- emailDots: 400 validation_error, median 4.9 ms
+PASS S12 event timezone <- astral: 400 validation_error, median 6.7 ms
+PASS S12 event timezone <- loneSurrogate: 400 validation_error, median 5.3 ms
+PASS S12 event timezone <- timestamp: 400 validation_error, median 5.6 ms
+PASS S12 event starts_at_local <- ascii: 400 validation_error, median 4.8 ms
+PASS S12 event starts_at_local <- emailish: 400 validation_error, median 4.8 ms
+PASS S12 event starts_at_local <- emailDots: 400 validation_error, median 5.1 ms
+PASS S12 event starts_at_local <- astral: 400 validation_error, median 6.2 ms
+PASS S12 event starts_at_local <- loneSurrogate: 400 validation_error, median 4.8 ms
+PASS S12 event starts_at_local <- timestamp: 400 validation_error, median 4.3 ms
+PASS S12 event description (PATCH) <- ascii: 400 validation_error, median 6.3 ms
+PASS S12 event description (PATCH) <- emailish: 400 validation_error, median 6.0 ms
+PASS S12 event description (PATCH) <- emailDots: 400 validation_error, median 5.4 ms
+PASS S12 event description (PATCH) <- astral: 400 validation_error, median 7.8 ms
+PASS S12 event description (PATCH) <- loneSurrogate: 400 validation_error, median 4.8 ms
+PASS S12 event description (PATCH) <- timestamp: 400 validation_error, median 5.2 ms
+PASS S12 ticket type name <- ascii: 400 validation_error, median 4.9 ms
+PASS S12 ticket type name <- emailish: 400 validation_error, median 5.4 ms
+PASS S12 ticket type name <- emailDots: 400 validation_error, median 6.7 ms
+PASS S12 ticket type name <- astral: 400 validation_error, median 5.9 ms
+PASS S12 ticket type name <- loneSurrogate: 400 validation_error, median 6.3 ms
+PASS S12 ticket type name <- timestamp: 400 validation_error, median 4.5 ms
+PASS S12 ticket type sales_start <- ascii: 400 validation_error, median 5.1 ms
+PASS S12 ticket type sales_start <- emailish: 400 validation_error, median 4.5 ms
+PASS S12 ticket type sales_start <- emailDots: 400 validation_error, median 5.3 ms
+PASS S12 ticket type sales_start <- astral: 400 validation_error, median 6.7 ms
+PASS S12 ticket type sales_start <- loneSurrogate: 400 validation_error, median 5.2 ms
+PASS S12 ticket type sales_start <- timestamp: 400 validation_error, median 5.2 ms
+PASS S12 order ticket_type_id <- ascii: 400 validation_error, median 5.5 ms
+PASS S12 order ticket_type_id <- emailish: 400 validation_error, median 4.5 ms
+PASS S12 order ticket_type_id <- emailDots: 400 validation_error, median 4.4 ms
+PASS S12 order ticket_type_id <- astral: 400 validation_error, median 6.9 ms
+PASS S12 order ticket_type_id <- loneSurrogate: 400 validation_error, median 5.1 ms
+PASS S12 order ticket_type_id <- timestamp: 400 validation_error, median 4.5 ms
+PASS S12 pay card_number <- ascii: 400 invalid_card, median 5.2 ms
+PASS S12 pay card_number <- emailish: 400 invalid_card, median 4.9 ms
+PASS S12 pay card_number <- emailDots: 400 invalid_card, median 4.9 ms
+PASS S12 pay card_number <- astral: 400 invalid_card, median 7.7 ms
+PASS S12 pay card_number <- loneSurrogate: 400 invalid_card, median 4.9 ms
+PASS S12 pay card_number <- timestamp: 400 invalid_card, median 5.3 ms
+PASS S12 check-in code <- ascii: 400 validation_error, median 5.2 ms
+PASS S12 check-in code <- emailish: 400 validation_error, median 5.6 ms
+PASS S12 check-in code <- emailDots: 400 validation_error, median 5.6 ms
+PASS S12 check-in code <- astral: 400 validation_error, median 7.6 ms
+PASS S12 check-in code <- loneSurrogate: 400 validation_error, median 5.0 ms
+PASS S12 check-in code <- timestamp: 400 validation_error, median 5.2 ms
+PASS S12 webhook url <- ascii: 400 validation_error, median 4.7 ms
+PASS S12 webhook url <- emailish: 400 validation_error, median 5.1 ms
+PASS S12 webhook url <- emailDots: 400 validation_error, median 4.9 ms
+PASS S12 webhook url <- astral: 400 validation_error, median 5.7 ms
+PASS S12 webhook url <- loneSurrogate: 400 validation_error, median 4.3 ms
+PASS S12 webhook url <- timestamp: 400 validation_error, median 4.4 ms
+PASS S12 webhook url <- url: 400 validation_error, median 4.7 ms
+PASS S12 refund ticket_ids item <- ascii: 400 validation_error, median 6.2 ms
+PASS S12 refund ticket_ids item <- emailish: 400 validation_error, median 4.8 ms
+PASS S12 refund ticket_ids item <- emailDots: 400 validation_error, median 4.6 ms
+PASS S12 refund ticket_ids item <- astral: 400 validation_error, median 6.1 ms
+PASS S12 refund ticket_ids item <- loneSurrogate: 400 validation_error, median 5.8 ms
+PASS S12 refund ticket_ids item <- timestamp: 400 validation_error, median 6.4 ms
+PASS S12 refund ticket_ids: 25,000 unknown ids: 400 validation_error, median 46.4 ms
+PASS S12 refund ticket_ids: 25,000 copies of one id: 400 validation_error, median 16.9 ms
+PASS S12 order items: 20,000 lines: 413 payload_too_large, median 5.7 ms
+PASS S12 webhook events: 100,000 entries: 413 payload_too_large, median 4.9 ms
+PASS S12 JSON: 1 MB of nested arrays: 400 validation_error, median 29.6 ms
+PASS S12 JSON: 1 MB of nested objects: 400 validation_error, median 11.3 ms
+PASS S12 JSON: 1 MB of backslash escapes: 400 validation_error, median 5.7 ms
+PASS S12 JSON: 50,000 keys: 400 validation_error, median 64.2 ms
+PASS S12 JSON: one key repeated 60,000 times: 400 validation_error, median 9.1 ms
+PASS S12 attendees q of 60 KB of LIKE wildcards: 413 payload_too_large, median 3.9 ms
+PASS S12 cursor of 60 KB: 413 payload_too_large, median 2.5 ms
+PASS S12 Authorization header of 60 KB: 413 payload_too_large, median 1.9 ms
+PASS S12 Idempotency-Key of 60 KB: 413 payload_too_large, median 2.2 ms
+PASS S12 path id of 60 KB: 413 payload_too_large, median 2.4 ms
+PASS S12 CSV import: one quoted cell of 1 MB: 200, median 7.0 ms
+PASS S12 CSV import: 1 MB of doubled quotes: 200, median 20.1 ms
+PASS S12 CSV import: 1 MB of commas: 200, median 18.1 ms
+PASS S12 CSV import: 1 MB of new lines: 200, median 13.3 ms
+PASS S12 CSV import: 1 MB of CR: 200, median 14.0 ms
+PASS S12 CSV import: 1,000 rows of 1 KB names: 200, median 30.0 ms
+PASS S12 multipart: 1 MB of boundary lines: 400 validation_error, median 4.0 ms
+PASS S12 multipart: 5,000 header lines in one part: 400 validation_error, median 2.1 ms
+PASS S12 multipart: 1 MB file name: 400 validation_error, median 3.5 ms
+
+138 passed, 0 failed (limit 100 ms, median of 3)

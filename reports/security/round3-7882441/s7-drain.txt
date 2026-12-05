@@ -1,0 +1,18 @@
+PASS S7 slow: 18 uploads of 40 MiB all read the answer 413 (got 413)
+PASS S7 slow: the server closed all 18 connections, the longest within 13 s (18 closed by the server)
+PASS S7 slow: health and an authenticated read answered during the uploads (200, 200)
+PASS S7 fast: 18 uploads of 40 MiB all read the answer 413 (got 413)
+PASS S7 fast: the server closed all 18 connections, the longest within 13 s (18 closed by the server)
+INFO S7 fast: up to 33.2 MiB accepted by the host before the close (includes the port proxy's buffers)
+PASS S7 fast: health and an authenticated read answered during the uploads (200, 200)
+PASS S7 chunked: 18 uploads of 40 MiB all read the answer 413 (got 413)
+PASS S7 chunked: the server closed all 18 connections, the longest within 13 s (18 closed by the server)
+INFO S7 chunked: up to 40.0 MiB accepted by the host before the close (includes the port proxy's buffers)
+PASS S7 chunked: health and an authenticated read answered during the uploads (200, 200)
+PASS S7 fast without a token: 18 uploads all read 401 before the body (got 401)
+INFO S7 fast without a token: 0 of 18 connections closed by the server within 30 s (kept alive after the answer, as for any request)
+INFO S7 fast without a token: up to 40.0 MiB accepted by the host before the close (includes the port proxy's buffers)
+PASS S7 fast without a token: health and an authenticated read answered during the uploads (200, 200)
+PASS S7 API memory before 43 MiB, peak sampled 65 MiB, after 59 MiB (growth under 64 MiB)
+
+12 passed, 0 failed
