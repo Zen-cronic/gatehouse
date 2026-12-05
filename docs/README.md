@@ -61,7 +61,7 @@ Load, stress, contract and security results live outside `docs/`, one file per r
 | [`../reports/security/`](../reports/security/) | 8 security passes (`1240-40b1549.md`: S1 to S4 and S11; `1300-a721e52.md`: pass 2; `1420-0a6c509.md`: teams, S13 to S18; `ft-fees-tax.md`: fees and tax, scripts `security/ft-*.mjs`; `transfers-1406.md`: transfers, scripts `security/transfers-*.mjs`; `promo-codes.md`: promo codes, scripts `security/promo-*.mjs`; `1526-7882441-round3.md`: round 3 over everything on `main`, scripts `security/combined-*.mjs`; `seats-1410.md`: reserved seats), with the raw scanner output beside them (`*.sarif`, `npm-audit.json`, the `schemathesis` folder) |
 | [`../reports/acceptance/`](../reports/acceptance/) | The spec-only acceptance runs (base spec, Addendum A, Addendum B), indexed in its own `README.md`; scripts in `acceptance/` |
 | [`../reports/e2e/`](../reports/e2e/) | End-to-end journeys across features (`tests/combined/`): `1517-4cf8482.md` |
-| [`../reports/conformance/`](../reports/conformance/) | 4 conformance rounds (`1410-b087d2a.md` to `1511-9aa95d2.md`): the running API checked sentence by sentence against the spec, by the scripts in `conformance/` (how to run them: the top of `conformance/lib.mjs`) |
+| [`../reports/conformance/`](../reports/conformance/) | 7 conformance rounds (`1410-b087d2a.md` to `1600-df5446f.md`): the running API checked sentence by sentence against the spec, by the scripts in `conformance/` (how to run them: the top of `conformance/lib.mjs`) |
 | [`../reports/contract/`](../reports/contract/) | Outside contract and concurrency runs, written by another model from the spec alone: `1420-1fdac72-fees-tax-codex.md` (fees and tax), its scripts in the `codex-fees-tax` folder beside it |
 
 ## Reports
@@ -144,12 +144,12 @@ The static scanners (Semgrep CE, Gitleaks, Trivy 0.77.0 pinned by digest, `npm a
 
 ## Test suites
 
-Counted at commit `7d614bd`; the seats landing (`b441b33`) ran 231 of 231 test files green, before the `tests/combined/` journeys were added. The current state of every test is the gate's result (`harness/scripts/land.sh`).
+Counted at commit `a775437`; the landing of the seats review fixes (`93ae708`) ran 247 of 247 test files green. The current state of every test is the gate's result (`harness/scripts/land.sh`).
 
 | Kind | What it checks | Path | Files | Results |
 |---|---|---|---|---|
 | Functional, by area | The spec, area by area: `door` 12, `events` 15, `identity` 7, `ledger` 5, `orders` 12, `platform` 4, `refunds` 7, `waitlist` 6, `webhooks` 10 | `tests/<area>/` | 78 | gate output |
-| Regression | One file per bug found in review, failing without its fix | `tests/regression/` | 89 | gate output |
+| Regression | One file per bug found in review, failing without its fix | `tests/regression/` | 93 | gate output |
 | Combined journeys | End-to-end journeys across the base spec and both addenda, written from the spec alone | `tests/combined/` | 12 | gate output; report in `../reports/e2e/1517-4cf8482.md` |
 | Teams | Addendum A: the team routes | `tests/teams/` | 8 | gate output |
 | Team access | Addendum A: team rules on events, door, money and webhooks | `tests/team-access/` | 23 | gate output |
@@ -158,7 +158,7 @@ Counted at commit `7d614bd`; the seats landing (`b441b33`) ran 231 of 231 test f
 | Load and stress | P1 to P14 (performance), C1 to C20 (correctness under load) | `load/`, plan in `TEST-PLAN.md` | | `reports/load/` |
 | Security | S1 to S18: two-tenant matrix, fuzzing, attack scripts, static scans | `security/`, plan in `TEST-PLAN.md` | | `reports/security/` |
 
-Shared test helpers are in `tests/helpers/`. 243 test files in all.
+Shared test helpers are in `tests/helpers/`. 247 test files in all.
 
 ## Architecture
 
@@ -210,7 +210,7 @@ Reading order for the whole repository: [`README.md`](../README.md), [`ARCHITECT
 | `reports/` | Load, security, conformance and contract results, one file per run |
 | `docs/` | Architecture, test plan, OpenAPI, walkthrough, observability, coverage, trace, module decisions; this file is its index |
 | `harness/`, `.claude/` | Agent rules, hooks, scripts, skills and agent definitions |
-| `conformance/` | Conformance scripts, results in `reports/conformance/` |
+| `conformance/` | Conformance scripts, one per area (`a_openapi.mjs` to `z_seats_changes.mjs`, the last for the seats review fixes), results in `reports/conformance/` |
 | `acceptance/` | Acceptance judge scripts, one folder per part (base spec, Addendum A, Addendum B), results in `reports/acceptance/` |
 | `.github/workflows/ci.yml` | CI on every push to `main`: a fresh clone started with plain `docker compose up` on Linux, then `harness/scripts/ci-smoke.sh` (the walkthrough as a smoke test); first green run 47565457534 |
 | `SPEC.md` | The spec, with Addenda A and B appended |
