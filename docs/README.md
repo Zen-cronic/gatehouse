@@ -75,6 +75,30 @@ From the report files themselves, for the runs up to 14:34. Later runs (`reports
 - `reports/security/1526-7882441-round3.md`: round 3 over all of `main` at `7882441`, one medium finding (a staff member being removed reads another team's data for one request), fixed by `5addc8a` (membership, role and teams read in one statement; F61).
 - `reports/security/transfers-1406.md`: transfers, one medium finding (a passed-on ticket's code shown to staff outside its team) and two low ones (the holder name after a transfer, recipient addresses that cannot receive mail). All three were fixed, each with a regression test; the rulings are in `decisions/transfers.md`.
 
+## Known limitations
+
+Every limit below is recorded in the decision row or report it points to. The front page keeps the six a reviewer most needs.
+
+- Reserved seats (Addendum B part 3) are on a branch, not yet on `main`; their tests are on `main` and fail until the part lands. `TIMELINE.md`
+- Team create, move and delete miss the 500 ms p95 target with 50 clients in one org: 548 to 761 ms, no 5xx; team reads meet it. `decisions/teams.md` (T19), `../reports/load/1455-7882441.md`, `../reports/load/1501-7882441.md`
+- The line in which an org's tree writes wait has no length limit and no timeout; it is bounded by the open connections. `decisions/teams.md` (T21)
+- Order creation with all 50 clients on one ticket type is close to the target: p95 424 and 402 ms in two runs since order creation frees the stock lock at commit. `../DECISIONS.md` (E11)
+- The attendee list of an 80,000-ticket event has a p95 of 981 ms at 50 clients. `../reports/load/transfers-1428.md`
+- A request with no valid token and an oversized body has its body read to the end after the 401, with no byte limit. `../reports/security/1526-7882441-round3.md` (N2)
+- Requests in flight while the database restarts answer 500; the API stays up and no paid order is lost. `decisions/foundation.md` (F50), `../reports/load/1304-c135190.md`
+- A client paging the ledger while payments are written can miss an entry that commits late; paging again finds it, and the summary is right. `decisions/refunds.md` (R15)
+- A ledger whose sums pass 2^53 - 1 cents answers 500 instead of a rounded figure. `decisions/refunds.md` (R28)
+- The API's database role may update and delete rows in every table except the ledger, promo and refund tables included; only the ledger is append-only in the database. `decisions/foundation.md` (F46)
+- Logout accepts and ignores any body, including one that is only a byte-order mark. `decisions/foundation.md` (F57)
+- Email addresses are printable ASCII only. `decisions/foundation.md` (F7)
+- One API process runs the HTTP server and every background loop; the per-webhook delivery limit holds per process. `../DECISIONS.md` (E9), `decisions/webhooks.md` (W15)
+- CSV exports are capped in number, not in size: memory is up to 8 times the largest export. `decisions/door.md` (G19, G20)
+- While sales are closed, a lapsed unit with a waiting buyer shows as taken for up to one sweep. `decisions/events.md` (V6)
+- After an edit moves a started event's start into the future, a released unit can be out of the waitlist's reach for about a second, and a CSV import can take it. `decisions/orders.md` (H29, H30)
+- A list page of 100 orders with 1,000 tickets each can exceed what one JSON answer holds. `decisions/transfers.md`
+- DNS rebinding against webhook delivery is not tested. `../reports/security/1526-7882441-round3.md`
+- The `postgres:17-alpine` image has known vulnerabilities in its own packages. `../reports/security/1526-7882441-round3.md`
+
 ## Running the tests in full
 
 **Functional tests** are black-box HTTP tests run with `node:test` against a running stack (`BASE_URL`, default `http://localhost:8080`). This is the command in `package.json` and `.agent-harness.json`:

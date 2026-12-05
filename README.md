@@ -102,17 +102,10 @@ The tests are black-box `node:test` files. The hold-expiry and webhook-delivery 
 ## Known limitations
 
 - Reserved seats (Addendum B part 3) are on a branch, not yet on `main`; their tests are on `main` and fail until the part lands. `TIMELINE.md`
-- Team create, move and delete miss the 500 ms p95 target under load (548 to 761 ms at 50 clients, no 5xx); team reads meet it. `reports/load/1455-7882441.md`, `docs/decisions/teams.md` (T19)
-- Order creation with all 50 clients on one ticket type has a p95 of 1,319 ms; spread over 100 events it is 101 ms. `reports/load/1455-7882441.md`
+- Team create, move and delete miss the 500 ms p95 target under load: 548 to 761 ms at 50 clients, no 5xx; team reads meet it. `docs/decisions/teams.md` (T19), `reports/load/1501-7882441.md`
 - The attendee list of an 80,000-ticket event has a p95 of 981 ms at 50 clients. `reports/load/transfers-1428.md`
-- Requests in flight while the database restarts answer 500; the API process stays up and no paid order is lost. `docs/decisions/foundation.md` (F50), `reports/load/1304-c135190.md`
-- A client paging the ledger while payments are written can miss an entry that commits after a later one was read; paging again finds it, and the summary is not affected. `docs/decisions/refunds.md` (R15)
-- A ledger whose sums pass 2^53 - 1 cents answers 500 instead of a rounded figure. `docs/decisions/refunds.md` (R28)
-- Email addresses are printable ASCII only. `docs/decisions/foundation.md` (F7)
-- One API process runs the HTTP server and every background loop; the per-webhook delivery limit holds per process. `DECISIONS.md` (E9), `docs/decisions/webhooks.md` (W15)
-- CSV exports are capped in number, not in size: memory is up to 8 times the largest export. `docs/decisions/door.md` (G19, G20)
-- While sales are closed, a lapsed unit with a waiting buyer shows as taken for up to one sweep. `docs/decisions/events.md` (V6)
-- After an edit moves a started event's start into the future, a released unit can be out of the waitlist's reach for about a second, and a CSV import can take it. `docs/decisions/orders.md` (H29, H30)
-- A list page of 100 orders with 1,000 tickets each can exceed what one JSON answer holds. `docs/decisions/transfers.md`
-- DNS rebinding against webhook delivery is not tested. `reports/security/1300-a721e52.md`
-- The `postgres:17-alpine` image has known vulnerabilities in its own packages. `reports/security/1300-a721e52.md`
+- A request with no valid token and an oversized body has its body read to the end after the 401, with no byte limit. `reports/security/1526-7882441-round3.md` (N2)
+- Requests in flight while the database restarts answer 500; the API stays up and no paid order is lost. `docs/decisions/foundation.md` (F50)
+- A client paging the ledger while payments are written can miss an entry that commits late; paging again finds it. `docs/decisions/refunds.md` (R15)
+
+Full list with the decision behind each: [docs/README.md](docs/README.md#known-limitations).
