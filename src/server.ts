@@ -46,7 +46,7 @@ async function main(): Promise<void> {
         await stopLoops();
         await closePool();
       } catch (err) {
-        app.log.error({ err: describeError(err) }, 'shutdown failed');
+        app.log.error({ error: describeError(err) }, 'shutdown failed');
         process.exitCode = 1;
       }
       process.exit();
@@ -55,7 +55,7 @@ async function main(): Promise<void> {
   process.on('SIGTERM', () => shutdown('SIGTERM'));
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('unhandledRejection', (reason) => {
-    app.log.error({ err: describeError(reason) }, 'unhandled promise rejection');
+    app.log.error({ error: describeError(reason) }, 'unhandled promise rejection');
   });
 
   await waitForDatabase();
@@ -67,6 +67,6 @@ async function main(): Promise<void> {
 
 main().catch((err: unknown) => {
   // The logger may not exist yet; write one safe line and exit non-zero.
-  console.error(JSON.stringify({ level: 'fatal', msg: 'startup failed', err: describeError(err) }));
+  console.error(JSON.stringify({ level: 'fatal', msg: 'startup failed', error: describeError(err) }));
   process.exit(1);
 });

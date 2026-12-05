@@ -41,7 +41,7 @@ async function runLoop(state: LoopState): Promise<void> {
     try {
       await state.spec.run();
     } catch (err) {
-      log?.error({ loop: state.spec.name, err: describeError(err) }, 'background loop run failed');
+      log?.error({ loop: state.spec.name, error: describeError(err) }, 'background loop run failed');
     }
     if (stopping) break;
     if (state.pendingWake) continue;

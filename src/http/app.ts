@@ -1,4 +1,4 @@
-import Fastify from 'fastify';
+import Fastify, { LogController } from 'fastify';
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Socket } from 'node:net';
 import { describeError } from '../shared/safe-error';
@@ -53,6 +53,16 @@ export function toErrorResponse(err: unknown): ErrorResponse {
   return INTERNAL_ERROR;
 }
 
+function serializeLoggedError(err: unknown): { [key: string]: unknown; type: string; message: string; stack: string } {
+  const safe = describeError(err);
+  return {
+    ...safe,
+    type: typeof safe.type === 'string' ? safe.type : 'Error',
+    message: typeof safe.message === 'string' ? safe.message : '',
+    stack: Array.isArray(safe.stack) ? safe.stack.join('\n') : '',
+  };
+}
+
 function sendError(reply: FastifyReply, response: ErrorResponse): FastifyReply {
   if (response.headers) reply.headers(response.headers);
   return reply
@@ -88,6 +98,8 @@ export function buildApp(): FastifyInstance {
   const app = Fastify({
     logger: {
       level: process.env.LOG_LEVEL || 'info',
+      // Any error that reaches the log is reduced to what is safe to print.
+      serializers: { err: serializeLoggedError },
       // Nothing below logs headers or bodies; this is a second line of defence.
       redact: {
         paths: [
@@ -106,8 +118,8 @@ export function buildApp(): FastifyInstance {
         censor: '[redacted]',
       },
     },
-    // Replaced by the single onResponse line below.
-    disableRequestLogging: true,
+    // The built-in request log is replaced by the single onResponse line below.
+    logController: new LogController({ disableRequestLogging: true }),
     bodyLimit: 1_048_576,
     requestTimeout: 30_000,
     return503OnClosing: false,
@@ -150,7 +162,7 @@ export function buildApp(): FastifyInstance {
   app.setErrorHandler((err: FastifyError, req, reply) => {
     const response = toErrorResponse(err);
     if (response.status >= 500) {
-      req.log.error({ method: req.method, route: routeLabel(req), err: describeError(err) }, 'unhandled error');
+      req.log.error({ method: req.method, route: routeLabel(req), error: describeError(err) }, 'unhandled error');
     }
     void sendError(reply, response);
   });
