@@ -1,7 +1,8 @@
-// Regression (D31 as narrowed): an empty ticket_ids list and a repeated id
-// are faults of the body's shape, so they are 400 validation_error whatever
-// state the order is in. A ticket that is not part of the order is still
-// looked at only after the order's state.
+// Regression (D31): an empty ticket_ids list and a repeated id are faults of
+// the body's shape, so they are 400 validation_error whatever state the
+// order is in. A ticket that is not part of the order is 400 before the
+// order's state too (changed 2026-12-05: it used to come after the state).
+// The state's 409 is reached only with the order's own tickets.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { api, expectError } from '../helpers/api.mjs';
@@ -43,10 +44,11 @@ test('an id named twice is 400 validation_error on a pending, a cancelled and a 
   }
 });
 
-test('a ticket that is not part of the order is still checked after the state', async () => {
+test('a ticket that is not part of the order is 400 before the state, on a pending, a cancelled and a paid order', async () => {
   for (const order of [orders.pending, orders.cancelled]) {
-    expectError(await refund(s.owner.token, s.org.id, order.id, [UNKNOWN]), 409, 'invalid_order_state');
-    expectError(await refund(s.owner.token, s.org.id, order.id, [s.tickets[0].id]), 409, 'invalid_order_state');
+    expectError(await refund(s.owner.token, s.org.id, order.id, [UNKNOWN]), 400, 'validation_error');
+    // A ticket of another order of the same event.
+    expectError(await refund(s.owner.token, s.org.id, order.id, [s.tickets[0].id]), 400, 'validation_error');
   }
   expectError(await refund(s.owner.token, s.org.id, orders.paid.id, [UNKNOWN]), 400, 'validation_error');
 });
@@ -57,4 +59,16 @@ test('none of those requests refunded anything', async () => {
   for (const t of paid.body.tickets) assert.equal(t.status, 'valid');
   const { items } = await ledgerAll(s.owner.token, s.org.id);
   assert.equal(items.filter((e) => e.type === 'refund').length, 0);
+});
+
+test("the state's 409 is reached with the order's own tickets: a second refund of an order whose tickets are all void", async () => {
+  const done = await paidOrderSetup({ quantity: 2, stock: 10 });
+  const ids = done.tickets.map((ticket) => ticket.id);
+  const first = await refund(done.owner.token, done.org.id, done.order.id, ids);
+  assert.equal(first.status, 201, first.text);
+  assert.equal((await getOrder(done.owner.token, done.order.id)).body.order.status, 'refunded');
+  expectError(await refund(done.owner.token, done.org.id, done.order.id, ids), 409, 'invalid_order_state');
+  expectError(await refund(done.owner.token, done.org.id, done.order.id, [ids[0]]), 409, 'invalid_order_state');
+  // A ticket that is not the order's is still the 400 first.
+  expectError(await refund(done.owner.token, done.org.id, done.order.id, [UNKNOWN]), 400, 'validation_error');
 });
