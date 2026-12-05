@@ -90,9 +90,27 @@ export class Queryable {
 /** A transaction handle. Functions that must run inside a transaction take a `Tx`, not a `Queryable`. */
 export class Tx extends Queryable {
   readonly inTransaction = true as const;
+  private readonly lastSteps: Array<() => Promise<void>> = [];
 
   constructor(client: PoolClient) {
     super(() => client);
+  }
+
+  /**
+   * Registers a step that `withTransaction` runs after the callback has
+   * returned, as the last thing before COMMIT. For work that must see the
+   * database clock at the end of the transaction (a waitlist promotion
+   * starts its hold there). A step must only touch the database.
+   */
+  beforeCommit(step: () => Promise<void>): void {
+    this.lastSteps.push(step);
+  }
+
+  /** Runs the registered steps, in order. Called by `withTransaction` only. */
+  async runBeforeCommit(): Promise<void> {
+    for (let step = this.lastSteps.shift(); step; step = this.lastSteps.shift()) {
+      await step();
+    }
   }
 }
 

@@ -79,6 +79,63 @@ function sleep(ms: number): Promise<void> {
 }
 
 /**
+ * Thrown when a transaction is committed but no attempt to wait for it to
+ * reach the disk succeeded: the database cannot say whether the commit is
+ * durable yet. The work is done and must not be run again. The caller
+ * answers "try again later" (503), never "failed" (500): a client that
+ * repeats the request with its idempotency key gets the stored answer once
+ * the database is healthy.
+ */
+export class DurabilityNotConfirmed extends Error {
+  /** `cause` is the last failure of the wait. */
+  constructor(cause: unknown) {
+    super('The transaction is committed, but its arrival on disk could not be confirmed', { cause });
+    this.name = 'DurabilityNotConfirmed';
+  }
+}
+
+/** Fresh connections tried, one after another, when the wait on the transaction's own connection failed. */
+export const FLUSH_RETRIES = 3;
+/** No new try is started this long after the first failure: the length of one statement timeout. */
+export const FLUSH_RETRY_WINDOW_MS = 20_000;
+const FLUSH_RETRY_PAUSES_MS = [50, 250, 1000];
+
+/**
+ * The wait for the disk failed on the connection that committed (the
+ * statement was cancelled, the connection was lost). A wait on any other
+ * connection does the same job, because it waits for everything written to
+ * the log before it. So it is tried again on fresh connections from the
+ * pool, a bounded number of times; the first that succeeds is enough.
+ */
+async function confirmOnDisk<C extends TransactionClient>(
+  connect: () => Promise<C>,
+  firstFailure: unknown,
+  pause: (ms: number) => Promise<void>,
+): Promise<void> {
+  const giveUpAt = Date.now() + FLUSH_RETRY_WINDOW_MS;
+  let last = firstFailure;
+  for (let attempt = 0; attempt < FLUSH_RETRIES && Date.now() < giveUpAt; attempt += 1) {
+    await pause(FLUSH_RETRY_PAUSES_MS[attempt] ?? 1000);
+    let fresh: C;
+    try {
+      fresh = await connect();
+    } catch (err) {
+      last = err;
+      continue;
+    }
+    try {
+      await fresh.query(FLUSH_SQL);
+      fresh.release(false);
+      return;
+    } catch (err) {
+      last = err;
+      fresh.release(true);
+    }
+  }
+  throw new DurabilityNotConfirmed(last);
+}
+
+/**
  * Runs `run` in one database transaction on a connection from `connect`
  * and commits when it returns. Any throw rolls everything back. A deadlock
  * (40P01) or a serialization failure (40001) rolls back and runs `run`
@@ -86,13 +143,14 @@ function sleep(ms: number): Promise<void> {
  *
  * With `flush: 'after-commit'` the commit does not wait for the disk; the
  * wait happens right after it, on the same connection, and the result is
- * returned only when it is over. If that wait fails (the connection is
- * lost, the database stops), this throws and the connection is discarded:
- * the caller must not report success for something that may not be on
- * disk. `run` is never run again after its COMMIT succeeded, whatever the
- * failure, so the work cannot be done twice. The transaction itself is
- * committed and normally reaches the disk a moment later; a client that
- * repeats the request with its idempotency key gets the stored answer.
+ * returned only when it is over. If that wait fails (the statement is
+ * cancelled, the connection is lost), the connection is discarded and the
+ * wait is tried again on fresh connections (`confirmOnDisk`); when one
+ * succeeds the result is returned as if nothing had happened. Only when
+ * none does, this throws `DurabilityNotConfirmed`: the caller must not
+ * report success for something that may not be on disk, and must not
+ * report failure for work that is done. `run` is never run again after its
+ * COMMIT succeeded, so the work cannot be done twice.
  */
 export async function runTransaction<C extends TransactionClient, T>(
   connect: () => Promise<C>,
@@ -109,34 +167,73 @@ export async function runTransaction<C extends TransactionClient, T>(
     let discard = false;
     let committed = false;
     let failure: unknown;
+    let result: T | undefined;
+    let waitFailure: { error: unknown } | undefined;
     try {
       await client.query(begin);
-      const result = await run(client);
+      result = await run(client);
       await client.query('COMMIT');
       committed = true;
-      if (options.flush === 'after-commit') await client.query(FLUSH_SQL);
-      return result;
-    } catch (err) {
-      failure = err;
-      if (committed) {
-        // The wait for the disk failed. There is nothing to roll back, and
-        // the connection is in an unknown state.
-        discard = true;
-      } else {
+      if (options.flush === 'after-commit') {
         try {
-          await client.query('ROLLBACK');
-        } catch {
+          await client.query(FLUSH_SQL);
+        } catch (err) {
+          // The transaction is committed; only the wait for the disk failed.
+          // This connection is in an unknown state: it is not reused.
+          waitFailure = { error: err };
           discard = true;
         }
+      }
+    } catch (err) {
+      failure = err;
+      try {
+        await client.query('ROLLBACK');
+      } catch {
+        discard = true;
       }
     } finally {
       client.release(discard);
     }
+    if (committed) {
+      // Nothing after a COMMIT that succeeded may fail the caller for the
+      // wait alone: the work is done and must not be answered as an error.
+      if (waitFailure) await confirmOnDisk(connect, waitFailure.error, pause);
+      return result as T;
+    }
     const code = pgErrorCode(failure);
-    if (!committed && code !== undefined && RETRYABLE.has(code) && attempt < maxAttempts) {
+    if (code !== undefined && RETRYABLE.has(code) && attempt < maxAttempts) {
       await pause(5 * attempt + Math.random() * 20 * attempt);
       continue;
     }
     throw failure;
   }
+}
+
+/**
+ * Binds the steps to a source of connections. The result is the
+ * `withTransaction` every module calls (tx.ts binds it to the pool), so the
+ * options a caller passes reach `runTransaction` through this function and
+ * nothing else.
+ *
+ * `wrap` turns a connection into the handle the callback receives, and
+ * `beforeCommit` runs the steps the callback registered on that handle,
+ * after it has returned and right before COMMIT.
+ */
+export function transactionRunner<C extends TransactionClient, X>(
+  connect: () => Promise<C>,
+  wrap: (client: C) => X,
+  beforeCommit: (handle: X) => Promise<void>,
+): <T>(fn: (handle: X) => Promise<T>, options?: TransactionOptions) => Promise<T> {
+  return function withTransaction<T>(fn: (handle: X) => Promise<T>, options: TransactionOptions = {}): Promise<T> {
+    return runTransaction(
+      connect,
+      async (client) => {
+        const handle = wrap(client);
+        const result = await fn(handle);
+        await beforeCommit(handle);
+        return result;
+      },
+      options,
+    );
+  };
 }

@@ -1,8 +1,8 @@
 import { db } from '../../db/pool';
+import { DurabilityNotConfirmed } from '../../db/transaction';
 import { withTransaction } from '../../db/tx';
-import type { TransactionOptions } from '../../db/tx';
 import type { AuthUser } from '../../http/auth';
-import { badRequest, conflict, notFound, validationError } from '../../http/errors';
+import { badRequest, conflict, notFound, serviceUnavailable, validationError } from '../../http/errors';
 import { v } from '../../http/validate';
 import { serializeOrder, serializeTicket } from '../../shared/serializers';
 import {
@@ -17,6 +17,7 @@ import {
 } from '../promo/redeem';
 import { orderSeatLabels, readSeatRequest } from '../seats/labels';
 import { seatsOfLine } from '../seats/store';
+import { ORDER_CREATION_COMMIT } from './commit';
 import { releaseLapsedHolds } from './holds';
 import { claimIdempotencyKey, requestFingerprint, storeIdempotentResponse } from './idempotency';
 import { clockAfterLocks, lockEvent, lockEventTicketTypes, lockTicketTypes, salesOpen } from './locks';
@@ -98,15 +99,6 @@ export interface CreateOrderResult {
   body: unknown;
 }
 
-/**
- * How the order-creating transaction ends (E11; the steps are in
- * src/db/transaction.ts). The ticket type row lock is where orders for one
- * ticket type queue. 'after-commit' frees it at COMMIT without waiting for
- * the disk and waits for the disk right after, before `createOrder`
- * returns, so the answer (a new order or a stored replay) is never sent for
- * something that is not on disk. No other transaction ends this way.
- */
-const ORDER_CREATION_COMMIT: TransactionOptions = { flush: 'after-commit' };
 
 /** Thrown inside the transaction to start again with every ticket type of the event locked. */
 class NeedsEveryLock extends Error {
@@ -281,6 +273,11 @@ export async function createOrder(
         return { status: 201, body };
       }, ORDER_CREATION_COMMIT);
     } catch (err) {
+      // The order is committed with its key, but the database could not
+      // confirm it is on disk after several tries. Not a failure and not yet
+      // a success: 503, and the same request with the same key returns the
+      // stored 201 (E11).
+      if (err instanceof DurabilityNotConfirmed) throw serviceUnavailable();
       if (!(err instanceof NeedsEveryLock || err instanceof PromoNeedsEveryLock) || lockAll) throw err;
       lockAll = true;
     }

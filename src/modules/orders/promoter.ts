@@ -1,12 +1,55 @@
+import { getConfig } from '../../config';
 import { db } from '../../db/pool';
 import type { Tx } from '../../db/pool';
 import { withTransaction } from '../../db/tx';
-import type { EventStatus, TicketTypeRow } from '../../shared/rows';
+import type { EventStatus, OrderWithItemsRow, TicketTypeRow } from '../../shared/rows';
 import { serializeOrder } from '../../shared/serializers';
 import { enqueueWebhookEvent } from '../../shared/webhook-events';
 import { lockEvent, lockTicketTypes } from './locks';
 import { nextFreeSeat } from '../seats/store';
 import { placeOrder } from './place';
+import { EventHasStarted } from './state';
+
+// A promoted order's hold starts when its buyer can first see it, which is
+// when the promoting transaction commits. A transaction can promote many
+// people (a batch of holds expiring together, a refund of many tickets, a
+// quantity raise), and an order inserted early in it would otherwise have
+// used up part of its hold, or all of a short one, before anyone could pay.
+// So every pending order a transaction promotes gets its `expires_at` set
+// again by the last statement before COMMIT, from the database clock at
+// that moment, and the `waitlist.promoted` event that carries the order is
+// given the same value.
+const promotedIn = new WeakMap<Tx, { orderIds: string[]; webhookEventIds: string[] }>();
+
+function startHoldAtCommit(tx: Tx, orderId: string, webhookEventId: string): void {
+  let promoted = promotedIn.get(tx);
+  if (!promoted) {
+    const fresh = { orderIds: [] as string[], webhookEventIds: [] as string[] };
+    promoted = fresh;
+    promotedIn.set(tx, fresh);
+    tx.beforeCommit(async () => {
+      await tx.query(
+        `WITH restarted AS (
+           UPDATE orders
+              SET expires_at = to_timestamp(ceil(extract(epoch FROM statement_timestamp()) + $2::numeric))
+            WHERE id = ANY ($1::uuid[]) AND status = 'pending'
+            RETURNING id, expires_at
+         )
+         UPDATE webhook_events w
+            SET payload = jsonb_set(
+                  w.payload,
+                  '{order,expires_at}',
+                  to_jsonb(to_char(r.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
+                )
+           FROM restarted r
+          WHERE w.id = ANY ($3::uuid[]) AND w.payload -> 'order' ->> 'id' = r.id::text`,
+        [fresh.orderIds, getConfig().orderHoldSeconds, fresh.webhookEventIds],
+      );
+    });
+  }
+  promoted.orderIds.push(orderId);
+  promoted.webhookEventIds.push(webhookEventId);
+}
 
 interface WaitingUser {
   entry_id: string;
@@ -79,19 +122,30 @@ export async function promoteWaitlist(tx: Tx, ticketTypeId: string): Promise<voi
       // freed: the free seat that comes first in the seat list.
       const seat = ticketType.seated ? await nextFreeSeat(tx, ticketType.id) : null;
       if (ticketType.seated && !seat) return;
-      const { order } = await placeOrder(tx, {
-        buyer: { id: person.user_id, email: person.email, name: person.name },
-        event,
-        lines: [{ ticketType, quantity: 1, ...(seat ? { seats: [seat] } : {}) }],
-        source: 'waitlist',
-      });
+      let order: OrderWithItemsRow;
+      try {
+        ({ order } = await placeOrder(tx, {
+          buyer: { id: person.user_id, email: person.email, name: person.name },
+          event,
+          lines: [{ ticketType, quantity: 1, ...(seat ? { seats: [seat] } : {}) }],
+          source: 'waitlist',
+        }));
+      } catch (err) {
+        // The event started while this transaction was promoting (D34 is
+        // judged for each promotion by the clock of its insert). This person
+        // and everyone behind them stay on the waitlist; no order and no
+        // webhook event was made for them.
+        if (err instanceof EventHasStarted) return;
+        throw err;
+      }
       await tx.query('DELETE FROM waitlist_entries WHERE id = $1', [person.entry_id]);
-      await enqueueWebhookEvent(tx, {
+      const queued = await enqueueWebhookEvent(tx, {
         orgId: event.org_id,
         eventId: event.id,
         type: 'waitlist.promoted',
         data: { order: serializeOrder(order) },
       });
+      if (order.status === 'pending') startHoldAtCommit(tx, order.id, queued.eventId);
       free -= 1;
     }
   }

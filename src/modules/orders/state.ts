@@ -164,6 +164,18 @@ export async function transitionOrderOrConflict(tx: Tx, change: OrderTransition)
   return row;
 }
 
+/**
+ * Thrown by `insertOrder` for a waitlist promotion whose insert ran at or
+ * after the event's start by the database clock. No order exists then:
+ * nothing was written before the insert and the row itself is removed.
+ * The promoter catches it and stops promoting.
+ */
+export class EventHasStarted extends Error {
+  constructor() {
+    super('The event has started: no order is created by a waitlist promotion');
+  }
+}
+
 export interface NewOrder {
   userId: string;
   eventId: string;
@@ -193,7 +205,15 @@ export async function insertOrder(tx: Tx, order: NewOrder): Promise<OrderWithIte
     throw new Error('Only a free order is created paid');
   }
   const pending = order.status === 'pending';
-  const row = await tx.one<OrderRow>(
+  // A waitlist promotion is judged by the clock of the statement that
+  // inserts its order (D34): the statement reports whether the event had
+  // started by then, and a promotion that comes too late is taken back.
+  const promotion = order.source === 'waitlist';
+  const returning = promotion
+    ? `${ORDER_COLUMNS},
+       (SELECT statement_timestamp() < e.starts_at FROM events e WHERE e.id = orders.event_id) AS before_event_start`
+    : ORDER_COLUMNS;
+  const row = await tx.one<OrderRow & { before_event_start?: boolean | null }>(
     `INSERT INTO orders (user_id, event_id, org_id, status, total_cents, expires_at, source, paid_at,
                          subtotal_cents, discount_cents, fees_cents, tax_cents)
      VALUES ($1, $2, $3, $4, $5,
@@ -203,7 +223,7 @@ export async function insertOrder(tx: Tx, order: NewOrder): Promise<OrderWithIte
              $8,
              CASE WHEN $6 THEN NULL ELSE statement_timestamp() END,
              $9, $10, $11, $12)
-     RETURNING ${ORDER_COLUMNS}`,
+     RETURNING ${returning}`,
     [
       order.userId,
       order.eventId,
@@ -219,6 +239,14 @@ export async function insertOrder(tx: Tx, order: NewOrder): Promise<OrderWithIte
       totals.taxCents,
     ],
   );
+  if (promotion) {
+    const beforeStart = row.before_event_start === true;
+    delete row.before_event_start;
+    if (!beforeStart) {
+      await tx.query('DELETE FROM orders WHERE id = $1', [row.id]);
+      throw new EventHasStarted();
+    }
+  }
   const items = [...order.items].sort((a, b) => (a.ticket_type_id < b.ticket_type_id ? -1 : 1));
   await tx.query(
     `INSERT INTO order_items (order_id, ticket_type_id, quantity, unit_price_cents,

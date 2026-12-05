@@ -76,24 +76,34 @@ export async function placeOrder(tx: Tx, input: PlaceOrder): Promise<PlacedOrder
   for (const line of input.lines) {
     if (line.seats) seatsByType.set(line.ticketType.id, line.seats);
   }
-  // Seats first, in ascending ticket type id: the seat rows of every line of
-  // seats are locked, and each must be free. A seat that is not free decides
-  // the answer whatever else the order asks for, so a sold-out line beside
-  // it is still 409 `seat_unavailable`.
-  for (const line of priced.lines) {
-    const seats = seatsByType.get(line.ticketTypeId);
-    if (seats && !(await claimSeats(tx, line.ticketTypeId, seats))) {
-      throw conflict('seat_unavailable', 'A seat in this order is not available');
+  const reserveLines = async (): Promise<void> => {
+    // Seats first, in ascending ticket type id: the seat rows of every line of
+    // seats are locked, and each must be free. A seat that is not free decides
+    // the answer whatever else the order asks for, so a sold-out line beside
+    // it is still 409 `seat_unavailable`.
+    for (const line of priced.lines) {
+      const seats = seatsByType.get(line.ticketTypeId);
+      if (seats && !(await claimSeats(tx, line.ticketTypeId, seats))) {
+        throw conflict('seat_unavailable', 'A seat in this order is not available');
+      }
     }
-  }
-  for (const line of priced.lines) {
-    const reserved = await reserveStock(tx, line.ticketTypeId, line.quantity, free ? 'sold' : 'held');
-    if (!reserved) {
-      throw seatsByType.has(line.ticketTypeId)
-        ? conflict('seat_unavailable', 'A seat in this order is not available')
-        : conflict('sold_out', 'Not enough tickets remain');
+    for (const line of priced.lines) {
+      const reserved = await reserveStock(tx, line.ticketTypeId, line.quantity, free ? 'sold' : 'held');
+      if (!reserved) {
+        throw seatsByType.has(line.ticketTypeId)
+          ? conflict('seat_unavailable', 'A seat in this order is not available')
+          : conflict('sold_out', 'Not enough tickets remain');
+      }
     }
-  }
+  };
+  // A checkout reserves first and writes the order after. A waitlist
+  // promotion writes the order first: that insert decides, by its own clock,
+  // whether the event has started (`insertOrder` throws `EventHasStarted`),
+  // and nothing has been written before it that would have to be undone.
+  // The promoter holds the ticket type's lock and has seen the free unit,
+  // so the reservation that follows cannot fail.
+  const promotion = input.source === 'waitlist';
+  if (!promotion) await reserveLines();
   const inserted = await insertOrder(tx, {
     userId: input.buyer.id,
     eventId: input.event.id,
@@ -111,6 +121,7 @@ export async function placeOrder(tx: Tx, input: PlaceOrder): Promise<PlacedOrder
       unit_tax_cents: line.unitTaxCents,
     })),
   });
+  if (promotion) await reserveLines();
   // The claimed seats now belong to the order, and its lines say which.
   for (const [ticketTypeId, seats] of seatsByType) {
     await holdSeats(tx, inserted.id, ticketTypeId, seats);

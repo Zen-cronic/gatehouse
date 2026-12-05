@@ -51,6 +51,7 @@ export type ErrorCode =
   // 429
   | 'rate_limited'
   // 500, never thrown on purpose
+  | 'service_unavailable'
   | 'internal_error';
 
 export type BadRequestCode =
@@ -108,6 +109,16 @@ export interface ErrorBody {
 
 export function errorBody(code: ErrorCode, message: string): ErrorBody {
   return { error: { code, message } };
+}
+
+/**
+ * 503 `service_unavailable`: the request could not be completed for now and
+ * may be repeated as it is. Used when an order is committed but the
+ * database could not confirm it is on disk (E11); the repeat, with the same
+ * `Idempotency-Key`, returns the stored answer.
+ */
+export function serviceUnavailable(message = 'The service is busy, try again shortly'): AppError {
+  return new AppError(503, 'service_unavailable', message, { 'retry-after': '1' });
 }
 
 /** 400 `validation_error`. The message must never quote the rejected value. */
