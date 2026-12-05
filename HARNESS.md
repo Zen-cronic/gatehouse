@@ -223,6 +223,11 @@ Every significant change is reviewed by a model that did not write it: see `harn
 
 The harness hooks in `harness/hooks/` fire only in a coding session started inside this repo, and the ship gate assumes a single stack on port 8080. Today's build was coordinated from a lead session with parallel builders, each with its own stack, so the hooks did not run. `harness/scripts/land.sh` took the ship gate's place: no change reached `main` without a rebuild and a full test run. The other checks (fresh-clone start, scans, load) were run as scripts at the end of each phase.
 
+### Continuous integration
+
+`.github/workflows/ci.yml` runs on every push to `main` and `ci/**`, on Linux: job `fresh-clone` starts a fresh clone with plain `docker compose up` (no `.env`), waits for `/api/health`, runs `harness/scripts/ci-smoke.sh` (the walkthrough from register to a paid order) and tears the stack down.
+The full test suite is not in CI: it runs in the landing gate on every landing, with the green count recorded per landing in the gate's log. The hosted runner is too slow for one timing assertion, and the full run takes seven minutes there.
+
 ## Steering summary
 
 To be written at the docs pass, from `TIMELINE.md`.
