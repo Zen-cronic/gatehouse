@@ -11,9 +11,5 @@ ALTER TABLE tickets DISABLE TRIGGER tickets_void_is_final;
 UPDATE tickets SET holder_name = '' WHERE transfer_count > 0 AND holder_name <> '';
 ALTER TABLE tickets ENABLE TRIGGER tickets_void_is_final;
 
--- Webhook payloads queued by that build carry the name too; clear it from
--- the stored ticket.transferred payloads (still undelivered or not).
-UPDATE webhook_events
-   SET payload = jsonb_set(payload, '{ticket,holder_name}', '""'::jsonb)
- WHERE type = 'ticket.transferred'
-   AND payload #>> '{ticket,holder_name}' IS DISTINCT FROM '';
+-- Webhook payloads queued before the upgrade keep their copy (coordinator's
+-- ruling); a fresh database is unaffected either way.

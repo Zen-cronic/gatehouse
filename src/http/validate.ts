@@ -72,12 +72,15 @@ function string(rules: StringRules): Schema<string> {
   };
 }
 
-// Printable ASCII only, one "@", and a dot in the domain. Letters outside
+// Printable ASCII only, one "@". The domain is one or more labels of
+// letters, digits and hyphens (not at either end of a label) separated by
+// single dots, with at least one dot. Letters outside
 // ASCII are refused because their upper and lower case forms do not always
 // pair up one to one (three sigmas, a dotted capital I that grows when
 // lower-cased), so "the same address in another case" would have no single
 // answer. Within ASCII, lower-casing is exact and keeps the length.
-const EMAIL_PATTERN = /^[\x21-\x3f\x41-\x7e]+@[\x21-\x2d\x2f-\x3f\x41-\x7e]+(\.[\x21-\x2d\x2f-\x3f\x41-\x7e]+)+$/;
+const DOMAIN_LABEL = '[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?';
+const EMAIL_PATTERN = new RegExp(`^[\\x21-\\x3f\\x41-\\x7e]+@${DOMAIN_LABEL}(?:\\.${DOMAIN_LABEL})+$`);
 
 /**
  * An email address, lower-cased (D4). Nothing is trimmed; at most 254
