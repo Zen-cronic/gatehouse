@@ -53,6 +53,7 @@ test('a staff member checking in at 50 clients: adding them to a team, removing 
   });
 
   const passedBy = { add: [], remove: [], 'role change': [] };
+  let role = 'staff';
   async function change(kind, want, request) {
     const before = answered;
     const res = await request;
@@ -64,7 +65,9 @@ test('a staff member checking in at 50 clients: adding them to a team, removing 
     for (let round = 0; round < ROUNDS; round += 1) {
       await change('add', 201, api('POST', `${teams}/${team}/members`, { token: owner, body: { user_id: member.user.id, role: 'member' } }));
       await change('remove', 204, api('DELETE', `${teams}/${team}/members/${member.user.id}`, { token: owner }));
-      await change('role change', 200, api('PATCH', `/api/orgs/${door.org.id}/members/${member.user.id}`, { token: owner, body: { role: 'staff' } }));
+      // A real change each time: staff to owner, then back, and so on.
+      role = role === 'staff' ? 'owner' : 'staff';
+      await change('role change', 200, api('PATCH', `/api/orgs/${door.org.id}/members/${member.user.id}`, { token: owner, body: { role } }));
     }
   } finally {
     stop = true;
@@ -72,6 +75,9 @@ test('a staff member checking in at 50 clients: adding them to a team, removing 
   }
 
   assert.deepEqual(unexpected, [], 'every check-in answered 200 or 409 already_checked_in');
+  const members = await api('GET', `/api/orgs/${door.org.id}/members?limit=100`, { token: owner });
+  assert.equal(members.status, 200, brief(members));
+  assert.equal(members.body.items.find((item) => item.user.id === member.user.id)?.role, role, 'the last role change is the role the member has');
   assert.ok(answered > CLIENTS, `the door was not busy: ${answered} check-ins`);
   for (const [kind, counts] of Object.entries(passedBy)) {
     assert.ok(

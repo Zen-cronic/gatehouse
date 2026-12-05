@@ -4,7 +4,8 @@
 // answer (201 while units remain, then 409 sold_out; a 404 only once the
 // test has said, with `expectCancellation()`, that it is about to cancel the
 // event). `created()` is the number of orders that got a unit, which a test
-// compares with the stock to know the line reached the event. `finished()` is the
+// compares with the stock to know the line reached the event (it can be
+// more than the stock: a hold that lapses frees its unit for another order). `finished()` is the
 // number of order requests answered so far; a test counts how many were
 // answered while another request was in flight, which says how long that
 // request waited in terms of the line and not of the clock.
