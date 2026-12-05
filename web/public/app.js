@@ -68,9 +68,13 @@ const venue = (e) => metaFor(e).venue || 'Venue to be announced';
 const place = (e) => [venue(e), metaFor(e).area].filter(Boolean).join(', ');
 function poster(event) {
   const art = metaFor(event).art;
-  const image = art
-    ? '<img src="/posters/' + art + '.webp" alt="" decoding="async" width="1152" height="768">'
-    : '';
+  const image = event.cover_url
+    ? '<img src="/local/api/events/' +
+      encodeURIComponent(event.id) +
+      '/cover" alt="" decoding="async">'
+    : art
+      ? '<img src="/posters/' + art + '.webp" alt="" decoding="async" width="1152" height="768">'
+      : '';
   return (
     '<span class="poster" data-cover="' +
     (art || 'unlisted') +
@@ -354,7 +358,15 @@ function detail() {
         '</strong><small>' +
         esc(money(t.price_cents)) +
         (label ? ', ' + label : '') +
-        '</small></div><div class="stepper"><button type="button" data-qty="-1" data-type="' +
+        '</small>' +
+        (t.remaining === 0 && salesOpen(t, e)
+          ? '<a class="desk-back" href="#/queue/' +
+            encodeURIComponent(e.id) +
+            '/' +
+            encodeURIComponent(t.id) +
+            '">Ticket waitlist</a>'
+          : '') +
+        '</div><div class="stepper"><button type="button" data-qty="-1" data-type="' +
         esc(t.id) +
         '" aria-label="Remove one ' +
         esc(t.name) +
@@ -436,7 +448,7 @@ function checkout(order, event) {
       qty +
       '</strong></div></div><div class="receipt-bottom"><span>Total (CAD) <strong>' +
       esc(money(order.total_cents)) +
-      '</strong></span><a class="button" href="#/tickets">View my tickets</a></div></section>'
+      '</strong></span><a class="button" href="#/tickets">View my tickets</a></div><button class="button secondary" type="button" data-show-codes aria-expanded="false" aria-controls="admission-codes">Show entry codes</button><div id="admission-codes" aria-live="polite"></div></section>'
     );
   const expires = pending
     ? new Intl.DateTimeFormat('en-CA', {
@@ -522,6 +534,7 @@ function wallet(data) {
     .join('');
   return (
     '<section class="wallet"><h1>My tickets</h1><p class="note">Bookings made in this browser appear here.</p>' +
+    '<a class="desk-back" href="#/orders">View order history</a>' +
     (holds ? '<h2>Reservations</h2>' + holds : '') +
     (items
       ? (pending.length ? '<h2>Tickets</h2>' : '') + items
@@ -539,13 +552,26 @@ async function navigate(focus = false) {
   document.querySelectorAll('[data-nav]').forEach((a) => {
     if (
       a.dataset.nav ===
-      (path.startsWith('/tickets') || path.startsWith('/order/') ? 'tickets' : 'events')
+      (path.startsWith('/host')
+        ? 'host'
+        : /^\/(login|signup|account)/.test(path)
+          ? 'account'
+          : /^\/(tickets|order)/.test(path)
+            ? 'tickets'
+            : 'events')
     )
       a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
   try {
-    if (path === '/') {
+    if (/^\/(?:login|signup|account|orders|queue|host)(?:\/|$)/.test(path)) {
+      const workspace = await import('./workspace.js');
+      const page = await workspace.workspacePage(path, session);
+      if (gen !== generation) return;
+      render(page);
+      document.body.dataset.surface = 'workspace';
+      workspace.clearFlash();
+    } else if (path === '/') {
       const events = await getEvents();
       if (gen !== generation) return;
       listings = events;
@@ -622,6 +648,24 @@ function feedback(text) {
 main.addEventListener('click', async (ev) => {
   const button = ev.target.closest('button');
   if (!button || button.disabled || inFlight) return;
+  if (button.hasAttribute('data-show-codes')) {
+    const target=main.querySelector('#admission-codes');
+    if(button.getAttribute('aria-expanded')==='true'){
+      target.replaceChildren();button.setAttribute('aria-expanded','false');button.textContent='Show entry codes';return;
+    }
+    const orderId=currentOrder?.id;
+    if(!orderId)return;
+    button.disabled=true;
+    try {
+      const workspace=await import('./workspace.js');
+      const tickets=(await workspace.list('me/tickets')).filter(t=>t.order_id===orderId && t.status==='valid' && t.code);
+      if(!button.isConnected)return;
+      target.innerHTML=tickets.length?tickets.map((t,i)=>'<p class="admission-code"><b>Ticket '+(i+1)+'</b><code>'+esc(t.code)+'</code></p>').join(''):'<p>No entry codes are available for this account.</p>';
+      button.setAttribute('aria-expanded','true');button.textContent='Hide entry codes';
+    } catch {if(button.isConnected)target.textContent='Entry codes could not load. Try again.';}
+    finally{button.disabled=false;}
+    return;
+  }
   if (button.hasAttribute('data-look')) {
     const mode = button.dataset.look;
     if (look !== mode) {
@@ -858,6 +902,17 @@ window.addEventListener('popstate', () => {
     if (route() === '/') discover();
   }
 });
+window.addEventListener('gatehouse-render', () => void navigate(true));
+window.addEventListener('gatehouse-account', () => {
+  sessionPromise = null;
+  clearAllDrafts(sessionStorage);
+  localStorage.removeItem('gatehouse.browser');
+});
+const accountLink = document.querySelector('.site-account');
+if (accountLink && localStorage.getItem('gatehouse.account') === 'signed-in') {
+  accountLink.textContent = 'Account';
+  accountLink.href = '#/account';
+}
 window.addEventListener('hashchange', () => {
   void navigate(true);
 });

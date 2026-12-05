@@ -1,6 +1,11 @@
-# Gatehouse attendee site
+# Gatehouse site
 
-A small website for people who want to go to an event: find one, hold tickets, pay with the test card, and see the tickets afterwards. It talks to the Gatehouse API and adds nothing to it.
+A small website on top of the Gatehouse API, in two parts.
+
+- **For people going to an event:** find one, hold tickets, pay with the test card, and see the tickets afterwards. No account is needed.
+- **For hosts:** sign up or sign in, create an organization, and manage its events, attendees and check-in, orders and refunds, people, teams, ledger and webhooks. "Try as owner" and "Try as staff" on the Host page set up a sample organization so the screens can be seen without typing anything.
+
+It talks to the API and adds nothing to it.
 
 It is separate from the API. `docker compose up` does not start it, and the API's tests do not cover it.
 
@@ -43,17 +48,25 @@ Venue, neighbourhood, category and cover artwork are not API data. They live in 
 
 ## How it is put together
 
-- `server.mjs` serves the files in `public/` from a fixed list and answers a small set of routes under `/local/`. Each one calls one named API route. It never forwards an arbitrary path.
-- A visitor gets a guest account the first time they need one. Its token stays in an HttpOnly, SameSite=Strict cookie scoped to `/local/` and never reaches page scripts or a URL.
-- Every response carries a Content-Security-Policy, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and `Cache-Control: no-store`. A POST must come from the site's own origin.
+- `server.mjs` serves the files in `public/` and answers routes under `/local/`. The attendee pages use a few fixed routes. The host pages use `/local/api/`, which passes a request on only when its method and path match the list of API routes in `local-api.mjs`. Anything else is a 404.
+- API tokens stay on the server. `server-session.mjs` keeps them in a small SQLite file, `web/.private/sessions.sqlite`, which `web/.gitignore` keeps out of the repository. The browser only holds a random handle in an HttpOnly, SameSite=Strict cookie scoped to `/local/`. Sign-in and sign-up answers have the token removed before they reach the page.
+- A visitor who books without an account gets a guest account the first time they need one.
+- Every response carries a Content-Security-Policy, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and `Cache-Control: no-store`. Any request that is not a GET must come from the site's own origin.
 - Paying sends the API's test card that always succeeds. No real payment happens.
+- `demo-workspace.mjs` builds the sample organization behind "Try as owner" and "Try as staff": two accounts with random passwords, one organization, one published event and one paid order.
 - `bridge.mjs` and `public/booking.js` hold the booking rules that the tests cover.
+
+### Webhooks from the host screens
+
+The Webhooks screen registers one fixed address, `http://host.docker.internal:<PORT>/local/demo-webhook`, which is this site's own receiver. It reads each delivery and answers 204. The API refuses private addresses unless the host is allowed, so start the API with `WEBHOOK_ALLOWED_HOSTS=host.docker.internal` for that screen to work. Without it, registering answers 400 `validation_error`. The signing secret is not passed to the page.
 
 ## Tests
 
 ```sh
-node --test web/scripts/*.test.mjs
+npm test --prefix web
 ```
+
+The server tests in `test/` name the port and API address they were written against, so the `test` script sets `PORT` and `GATEHOUSE_API` to those values. No server is started and nothing is contacted. The booking tests alone run with `node --test web/scripts/*.test.mjs`.
 
 ## Fonts and images
 
@@ -61,6 +74,6 @@ node --test web/scripts/*.test.mjs
 |---|---|---|
 | `public/fonts/archivo.woff2` | Archivo, the heading face | Copyright 2020 The Archivo Project Authors, https://github.com/Omnibus-Type/Archivo. SIL Open Font License 1.1, full text in `public/fonts/archivo-OFL.txt`. |
 | `public/fonts/atkinson.ttf` | Atkinson Hyperlegible Next, the text face | Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors, https://github.com/googlefonts/atkinson-hyperlegible-next. SIL Open Font License 1.1, full text in `public/fonts/atkinson-OFL.txt`. |
-| `public/posters/record.webp`, `press.webp`, `film.webp`, `paper.webp` | Cover images for the four listings | Made for this project with an image generator. They are not photographs and are not taken from any other source. |
+| `public/posters/record.webp`, `press.webp`, `film.webp`, `paper.webp`, `door.webp` | Cover images for the four listings, and the ticket punch shown on the host screens | Made for this project with an image generator. They are not photographs and are not taken from any other source. |
 
 The drawn covers in `public/art.js` are code in this folder.
