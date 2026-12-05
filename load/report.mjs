@@ -14,6 +14,7 @@ const TARGET = {
   P7: ['http_req_duration{scenario:main}'], P10: ['http_req_duration{scenario:reads}', 'http_req_duration{scenario:logins}'],
   P9: ['http_req_duration{phase:stress}', 'http_req_duration{phase:settled}'],
   P12: ['http_req_duration{scenario:main}'],
+  P7single: ['http_req_duration{scenario:main}'],
 };
 
 const ms = (v) => (typeof v === 'number' ? Math.round(v) : '-');
@@ -46,7 +47,7 @@ function perf(id) {
     id,
     status,
     line: `p50 ${ms(head?.med)} / p95 ${ms(head?.['p(95)'])} / p99 ${ms(head?.['p(99)'])} ms; ${reqs} requests, ${fivexx} 5xx, ${failed} non-2xx${restart ? '; API RESTARTED' : ''}`,
-    details: [...rows.map((r) => `- ${r}`), ...slower.map((x) => `- more than 25% slower than the owner: ${x}`), `- k6 exit code ${exit} (99 means a threshold failed)`, ...(restart ? [`- ${restart}`] : []), `- docker stats at 40 s: ${read(`${id}.stats`) || 'not captured'}`],
+    details: [...rows.map((r) => `- ${r}`), ...(m.orders_created ? [`- successful order creations: ${m.orders_created.count}, ${Math.round(m.orders_created.rate)} per second over the run`] : []), ...slower.map((x) => `- more than 25% slower than the owner: ${x}`), `- k6 exit code ${exit} (99 means a threshold failed)`, ...(restart ? [`- ${restart}`] : []), `- docker stats at 40 s: ${read(`${id}.stats`) || 'not captured'}`],
   };
 }
 

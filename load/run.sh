@@ -37,6 +37,7 @@ cfile() {
     C5) echo c05-pay-races ;; C6) echo c06-double-checkin ;; C7) echo c07-refund-races ;; C8) echo c08-ledger-balance ;;
     C9) echo c09-waitlist ;; C10) echo c10-expiry ;; C11) echo c11-last-owner ;; C12) echo c12-restart ;; C13) echo c13-webhooks ;;
     C14) echo c14-last-team ;; C15) echo c15-tree ;; C16) echo c16-lead-refund-removal ;; C17) echo c17-moving-events ;;
+    R1) echo r1-leads-add-each-other ;; R2) echo r2-edit-under-checkin ;;
     C18) echo c18-ledger-per-lead ;; C19) echo c19-webhook-scope ;; C20) echo c20-first-team ;;
     CANCEL) echo cancel-timing ;; DBRESTART) echo db-restart ;;
   esac
