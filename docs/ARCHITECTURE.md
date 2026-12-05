@@ -494,12 +494,12 @@ src/shared/safe-error.ts  describeError: what may be logged about an error
 src/modules/<name>/index.ts   exports register(app); one folder per module
 ```
 
-Modules: `auth`, `orgs` (orgs and members), `events` (events, ticket types, public routes), `orders` (orders, payments, idempotency, expiry), `refunds` (refunds, ledger route, waitlist routes), `door` (check-in, attendees, CSV, covers), `webhooks` (routes and the delivery worker), `teams` (teams and team members; the access rules are in `src/shared/access.ts`), `transfers` (reading and passing on a ticket, Addendum B part 4).
+Modules: `auth`, `orgs` (orgs and members), `events` (events, ticket types, public routes), `orders` (orders, payments, idempotency, expiry), `refunds` (refunds, ledger route, waitlist routes), `door` (check-in, attendees, CSV, covers), `webhooks` (routes and the delivery worker), `teams` (teams and team members; the access rules are in `src/shared/access.ts`), `promo` (promo codes, Addendum B part 1), `transfers` (reading and passing on a ticket, Addendum B part 4).
 
 Rules for a module:
 
 - Add routes only inside your `register(app)`, with the route helpers below. Never call `app.get` or `app.route` directly: that would skip the pipeline.
-- Import from `src/http`, `src/db` and `src/shared`. Do not import another module's files; the exceptions in the code are the order functions exported by `src/modules/orders` and `setEventCancelHandler` from `src/modules/events` (see [Orders module](#orders-module)). If two modules need the same thing, it belongs in `src/shared` (tell the lead).
+- Import from `src/http`, `src/db` and `src/shared`. Do not import another module's files; the exceptions in the code are the order functions exported by `src/modules/orders`, `setEventCancelHandler` from `src/modules/events`, and the two-way link between orders and promo (see [Orders module](#orders-module)). If two modules need the same thing, it belongs in `src/shared` (tell the lead).
 - Return objects only through the serializers in `src/shared/serializers.ts`.
 - SQL is plain text with `$1` parameters. Never build SQL from input.
 - The code is CommonJS: write imports without a file extension (`import { db } from '../../db/pool'`).
@@ -680,6 +680,9 @@ isUniqueViolation(err, 'orgs_slug_key')             // to turn a unique index in
 
 ### Logging
 
+What is logged, what is kept out of the logs and how the service is watched is in [`OBSERVABILITY.md`](OBSERVABILITY.md).
+The rules for module code are below.
+
 One line per request: method, route pattern, status, milliseconds. Never the URL, headers or body. Do not log request data yourself. A token, password, card number, webhook secret or ticket code must never reach a log line. To log a caught error use `describeError(err)` from `src/shared/safe-error.ts` under a key other than `err`.
 
 ## Seams
@@ -785,7 +788,7 @@ Built in step 2; other modules use it only through the pipeline (`ctx.user`, `ct
 
 ## Tables
 
-Created in `migrations/0001_initial_schema.sql`. Later migrations: `0002` accepts local times with or without seconds; `0003` keeps sales windows to the millisecond; `0200` stores idempotent responses as sent (`json`, not `jsonb`); `0300` makes void tickets final; `0301` stamps a ledger entry with its write time; `0500` marks deleted webhooks instead of removing them and adds a delivery lease; `0501` orders delivery attempts as they finished; `0600` adds `teams`, `team_memberships`, `events.team_id` and `webhooks.created_by` and `scope`; `0700` adds the fee, the tax rate and the per-ticket and per-order amounts (Addendum B part 2); `0730` adds a ticket's transfer count and the `ticket.transferred` webhook event (Addendum B part 4). Each column has a matching field in `src/shared/rows.ts`.
+Created in `migrations/0001_initial_schema.sql`. Later migrations: `0002` accepts local times with or without seconds; `0003` keeps sales windows to the millisecond; `0200` stores idempotent responses as sent (`json`, not `jsonb`); `0300` makes void tickets final; `0301` stamps a ledger entry with its write time; `0500` marks deleted webhooks instead of removing them and adds a delivery lease; `0501` orders delivery attempts as they finished; `0600` adds `teams`, `team_memberships`, `events.team_id` and `webhooks.created_by` and `scope`; `0700` adds the fee, the tax rate and the per-ticket and per-order amounts (Addendum B part 2); `0710` adds `promo_codes` and `promo_redemptions` (Addendum B part 1); `0730` adds a ticket's transfer count and the `ticket.transferred` webhook event (Addendum B part 4). Each column has a matching field in `src/shared/rows.ts`.
 
 | Table | Holds | Notes |
 |---|---|---|
@@ -890,7 +893,7 @@ setEventCancelHandler(async (tx: Tx, event: EventRow) => { ... });
 | `tickets.ts`, `ledger.ts` | `issueTickets`, `recordPayment` |
 | `read.ts` | `loadVisibleOrder` (scoped to the caller in SQL: the buyer, or a member who may see the event), `readOrderWithTickets` (one statement, one snapshot, the same check again) and the three list queries; the org list is filtered by `coveredEventsSql` from `src/shared/access.ts` |
 
-Other modules import these from `src/modules/orders` (the folder's `index.ts` re-exports everything below), so they exist once: refunds (`refund.ts`, `event-cancel.ts`, `waitlist.ts`), events (`index.ts`), door (`import.ts`) and transfers (`index.ts`, `lockEvent`). The only other import between modules is refunds taking `setEventCancelHandler` from `src/modules/events`.
+Other modules import these from `src/modules/orders` (the folder's `index.ts` re-exports everything below), so they exist once: refunds (`refund.ts`, `event-cancel.ts`, `waitlist.ts`), events (`index.ts`), door (`check-in.ts`, `import.ts`) and transfers (`index.ts`, `lockEvent`). The other imports between modules: refunds takes `setEventCancelHandler` from `src/modules/events`; orders (`checkout.ts`) calls `src/modules/promo/redeem.ts`, which in turn imports `holds.ts`, `locks.ts` and `pricing.ts` from orders directly.
 
 ### One place each
 
