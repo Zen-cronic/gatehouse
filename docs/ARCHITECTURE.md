@@ -484,7 +484,7 @@ src/shared/time.ts        toIso, toIsoRequired, parseTimestamp
 src/shared/limits.ts      MAX_PRICE_CENTS, MAX_TICKET_QUANTITY, MAX_PER_ORDER
 src/shared/rows.ts        one TypeScript interface per table
 src/shared/serializers.ts row to JSON for every object in DECISIONS "Shapes"
-src/shared/stock.ts       seam: reserve, commit and release stock; waitlist promoter
+src/shared/stock.ts       seam: reserve, commit and release stock; waitlist promoter; seat releaser
 src/shared/webhook-events.ts  seam: enqueueWebhookEvent (the outbox)
 src/shared/loops.ts       seam: background loop registry
 src/shared/access.ts      seam: team access (the only place team rules live)
@@ -721,6 +721,7 @@ setWaitlistPromoter(fn: (tx: Tx, ticketTypeId: string) => Promise<void>): void
 - `releaseStock` is the only way stock is given back: order cancel, order expiry, refunds and event cancellation all call it. It lowers the counter and then calls the waitlist promoter in the same transaction. Event cancellation passes `promote: false`.
 - The promoter does nothing until the orders module calls `setWaitlistPromoter` in its `register`. It must promote as many waiting users as units remain, and nobody when the waitlist is empty, the event is not published or the event has started (D34; the ticket type's own sales window does not matter).
 - Each call locks the ticket type row until the transaction ends. A transaction that touches several ticket types must take them in ascending id order.
+- A seated ticket type (Addendum B) has the same counters, and they stay the source of `remaining`. `releaseStock` also frees the same number of seat rows through the function registered with `setSeatReleaser` (the seats module); see "Seats module".
 - The counters change only when a hold is released, and the expiry sweeper does that up to a second after `expires_at`. D29 wants `remaining`, new orders and the waitlist to be right at request time, so the orders module should release the lapsed holds of the ticket types it is about to touch (inside the same transaction, before `reserveStock`) instead of waiting for the sweeper.
 
 ### Webhook outbox (`src/shared/webhook-events.ts`)
@@ -939,6 +940,8 @@ Every transaction that changes orders or stock takes its row locks in this order
 4. the order row: `lockOrder(tx, orderId)`
 5. waitlist entries and tickets
 
+Seat rows (Addendum B) are not a level of their own: they are locked only under their ticket type's row lock, in ascending position (see "Seats module").
+
 An order's ticket types are read first without a lock (`readOrderLines`; the lines never change) and locked before the order row. The shared event lock makes an order transaction and an event cancellation run one after the other, so a cancellation never misses an order that is being created or paid and no promotion slips in behind it. A cancel handler that follows the same order (event, ticket types ascending, then orders and tickets) cannot deadlock with checkout.
 
 The line in front of the row lock is what keeps a change to the event from starving. PostgreSQL grants a new shared row lock while an exclusive request is waiting, so under a steady stream of orders the shared locks on the event row would overlap without a gap and a cancellation would wait until its statement timed out. `queueOnEvent` is a transaction-scoped advisory lock keyed by the event id, and advisory locks are granted in arrival order: `'shared'` for work under the event (orders, payments, refunds, promotions, and since 2026-12-05 the door's check-in and CSV import, which call it before their own `SELECT ... FROM events ... FOR SHARE`), `'exclusive'` for a change to the event itself (cancel, publish, edit; `lockEventForUpdate` in the events module calls it first; the door's cover upload calls it before its `FOR UPDATE` on the event row). A change waits only for the transactions already in, and later orders wait behind it. Anything new that changes an event's status must call `queueOnEvent(tx, eventId, 'exclusive')` before its first row lock.
@@ -1106,6 +1109,29 @@ The two guarantees and the lock that carries them:
 
 Where the code lock sits in the lock order: after the event and the ticket types, before any order row (position 3a in the list under "Lock order"). It cannot deadlock, because a transaction holds at most one code row, only an order using the code and a PATCH of the code ever lock one (the PATCH takes the event and the ticket types first, in the same order as an order does), and nothing that releases a redemption touches the code row: a release changes only the redemption row of an order whose row lock the transaction already holds. So a transaction that holds an order row or waits in the event's line never waits for a code, and the sweeper, a cancel and a payment never take one.
 
+## Seats module
+
+Reserved seats (Addendum B, part 3): `src/modules/seats/`, migration `0720_reserved_seats.sql`. Decisions are in `docs/decisions/seats.md`.
+
+| File | What it holds |
+|---|---|
+| `labels.ts` | The label rule (1 to 10 ASCII letters, digits and hyphens; the key is the label in lower case), the body schemas for `seats`, and `readSeatRequest`, which turns order items into quantities plus the seats asked for |
+| `store.ts` | The seat rows: `createSeats`, `seatsOfLine` (labels to rows, the 400s), `claimSeats` (lock and check), `holdSeats`, `seatsOfOrder`, `sellSeatsOfOrder`, `freeSeats`, `nextFreeSeat` |
+| `index.ts` | `GET /api/events/{eventId}/ticket-types/{ttId}/seats`, and the registration of `freeSeats` with the stock seam |
+
+Tables: `seats` (one row per seat: `position`, `label`, `label_key`, `status`, `order_id`, `ticket_id`), `order_seats` (the seats an order line asked for), and the columns `ticket_types.seated`, `tickets.seat_id` and `tickets.seat`.
+
+How a seat moves:
+
+- **Create.** `POST .../ticket-types` with `seats` writes the ticket type with `seated = true` and `quantity` equal to the number of labels, then the seat rows, in one transaction.
+- **Order.** Checkout turns the labels into seat rows (an unknown one is a 400), and `placeOrder` claims them after the lapsed holds are released and the waitlist is served: `claimSeats` locks the rows in ascending position and all must be `available`, else 409 `seat_unavailable` and the rollback undoes everything. `reserveStock` raises the counter as for any line, and `holdSeats` gives the rows to the new order.
+- **Pay.** `issueTickets` gives each ticket of a seated line one of the line's seats, and `sellSeatsOfOrder` marks them `sold` to those tickets. A free order does both at creation.
+- **Release.** `releaseStock` calls `freeSeats`, which frees the seats whose order is no longer pending or whose ticket is void, and must free exactly the units released. The promoter then runs as usual; for a seated type it takes `nextFreeSeat` and places a one-seat order for the first person in line.
+
+Locks: a seat row is locked or written only under the row lock of its ticket type (step 3 of the lock order), so seats add no new level and overlapping orders cannot deadlock. The counters and the seat rows change in the same transaction by the same number; each seat operation checks the number and throws when it differs.
+
+An unseated ticket type never reaches this code: `seatsOfLine` returns at once, `placeOrder` and `issueTickets` skip the seat steps, and `releaseStock` reads `seated` from the row it already updates.
+
 ## Migrations
 
 Files are `migrations/NNNN_lower_case_name.sql`. The `migrate` service applies them as the owner of the schema before the API starts. Each runs once, in its own transaction, in number order, and is recorded in `schema_migrations`. A file whose number is lower than one already applied still runs, so the ranges below can land in any order. Never edit a migration that is on `main`; add a new one.
@@ -1122,6 +1148,8 @@ Files are `migrations/NNNN_lower_case_name.sql`. The `migrate` service applies t
 | 0600 to 0699 | teams (foundation) |
 | 0700 to 0709 | fees and tax (Addendum B) |
 | 0710 to 0719 | promo codes |
+
+| 0720 to 0729 | reserved seats (Addendum B) |
 
 ## Running it
 
