@@ -135,6 +135,15 @@ interface CommonSpec<TGate, TRes, TBody, TQuery> {
   load?: (ctx: TGate) => Promise<TRes>;
   /** Stage 3. Throw forbidden() when the caller can see the resource but may not do this. */
   authorize?: (ctx: TGate & { res: TRes }) => void | Promise<void>;
+  /**
+   * Stage 3, for a route whose 404 depends on a field of the body (A1, D1a:
+   * adding a team member). It runs once the body has arrived and before the
+   * body is validated, so it can answer 404 or 403 ahead of any 400.
+   * `peek(field)` gives one top-level field of the JSON body as sent, or
+   * undefined when there is no such field or the body is not a JSON object;
+   * the value is unchecked. Use `authorize` wherever the body is not needed.
+   */
+  authorizeWithBody?: (ctx: TGate & { res: TRes; peek(field: string): unknown }) => void | Promise<void>;
   /** Stage 4. The route takes a JSON object body with this schema. */
   body?: Schema<TBody>;
   /**
@@ -337,6 +346,7 @@ function define(app: FastifyInstance, kind: Kind, spec: CommonSpec<never, unknow
   if (spec.body && spec.upload) throw new Error(`A route takes a JSON body or an upload, not both: ${spec.path}`);
   const load = spec.load as ((ctx: unknown) => Promise<unknown>) | undefined;
   const authorize = spec.authorize as ((ctx: unknown) => void | Promise<void>) | undefined;
+  const authorizeWithBody = spec.authorizeWithBody as ((ctx: unknown) => void | Promise<void>) | undefined;
   const handler = spec.handler as (ctx: unknown) => Promise<Reply>;
 
   // Stages 1 to 3. Reads the database as it is at the moment of the call.
@@ -384,6 +394,25 @@ function define(app: FastifyInstance, kind: Kind, spec: CommonSpec<never, unknow
       if (waitedForBody(req)) gates.set(req, await runGate(req));
       const gate = gates.get(req) as Gate;
       if (spec.emptyBody) refuseBody(req);
+      if (authorizeWithBody) {
+        let sent: unknown;
+        try {
+          sent = decodeJsonBody(req);
+        } catch {
+          // Not a JSON object: nothing to peek at. Stage 4 answers the 400.
+          sent = undefined;
+        }
+        const fields = sent as Record<string, unknown> | undefined;
+        await authorizeWithBody({
+          params: gate.params,
+          user: gate.user,
+          org: gate.org,
+          role: gate.role,
+          access: gate.access,
+          res: gate.res,
+          peek: (field: string) => (fields && Object.hasOwn(fields, field) ? fields[field] : undefined),
+        });
+      }
       const body = spec.body ? spec.body.parse(decodeJsonBody(req), '') : undefined;
       const file = spec.upload ? readUpload(req, spec.upload) : undefined;
       const idempotencyKey = spec.idempotencyKey ? readIdempotencyKey(req) : undefined;

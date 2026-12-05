@@ -236,6 +236,21 @@ function nullable<T>(schema: Schema<T>): Schema<T | null> {
 }
 
 /**
+ * For the two add-member routes only (D1a). The body must be an object and
+ * the one field that names a user must be well formed (400 otherwise); the
+ * rest of the body is not judged yet. The handler looks the user up first
+ * (404), and only then parses `raw` with the route's full schema (400).
+ */
+function namedFirst<T>(field: string, schema: Schema<T>): Schema<{ named: T; raw: unknown }> {
+  return {
+    parse(value, path) {
+      if (!isPlainObject(value)) fail(path === '' ? 'The body' : path, 'must be an object');
+      return { named: schema.parse((value as Record<string, unknown>)[field], field), raw: value };
+    },
+  };
+}
+
+/**
  * A rule the helpers above do not cover. `check` returns the parsed value
  * or calls `reject(rule)` to answer 400 `validation_error`.
  */
@@ -261,4 +276,5 @@ export const v = {
   optional,
   nullable,
   custom,
+  namedFirst,
 };

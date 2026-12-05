@@ -16,6 +16,7 @@ const MEMBER_SELECT = `
     JOIN users u ON u.id = m.user_id`;
 
 const roleSchema = v.oneOf(['owner', 'staff'] as const);
+const addMemberBody = v.object({ email: v.email(), role: roleSchema });
 
 /** The member named by `:userId`, or 404 when that user is not in the org. */
 async function loadMember(orgId: string, userId: string): Promise<MemberRow> {
@@ -155,17 +156,23 @@ export function register(app: FastifyInstance): void {
     method: 'POST',
     path: '/api/orgs/:orgId/members',
     roles: OWNER_ONLY,
-    body: v.object({ email: v.email(), role: roleSchema }),
+    // D1a: once `email` is well formed, an email with no user is 404 even
+    // when the rest of the body is not valid. So the email is read first,
+    // the user is looked up, and only then is the whole body judged.
+    body: v.namedFirst('email', v.email()),
     handler: async (ctx) => {
+      const known = await db.maybeOne('SELECT 1 FROM users WHERE email = $1', [ctx.body.named]);
+      if (!known) throw notFound('No user has this email');
+      const body = addMemberBody.parse(ctx.body.raw, '');
       const result = await withTransaction(async (tx) => {
         await requireOwnerInLock(tx, ctx.org.id, ctx.user.id, await lockOwners(tx, ctx.org.id));
-        const user = await tx.maybeOne<UserRow>('SELECT * FROM users WHERE email = $1', [ctx.body.email]);
+        const user = await tx.maybeOne<UserRow>('SELECT * FROM users WHERE email = $1', [body.email]);
         if (!user) throw notFound('No user has this email');
         const added = await tx.maybeOne<{ role: Role }>(
           `INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, $3)
            ON CONFLICT (org_id, user_id) DO NOTHING
            RETURNING role`,
-          [ctx.org.id, user.id, ctx.body.role],
+          [ctx.org.id, user.id, body.role],
         );
         if (!added) throw conflict('already_member', 'This user is already a member');
         return { user, role: added.role };
