@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { api } from '../helpers/api.mjs';
-import { registerUser, createTicketType, buyTickets } from '../helpers/fixtures.mjs';
+import { registerUser, createTicketType, buyTickets, createOrder, payOrder } from '../helpers/fixtures.mjs';
 import {
   refund,
   getOrder,
@@ -137,4 +137,29 @@ test('R-RF10 D32: refunding a free ticket still writes one refund entry, of 0', 
   assert.equal(refunds.length, 1);
   assert.equal(refunds[0].amount_cents, 0);
   assertSummary(summary, { gross_cents: 0, refunded_cents: 0, net_cents: 0 });
+});
+
+test('R-RF11 D27: one request refunding a ticket of each price in a mixed order sums them, writes one entry, and leaves the order partially_refunded', async () => {
+  const s = await paidOrderSetup({ quantity: 1, price_cents: 1500 });
+  const balcony = await createTicketType(s.owner.token, s.org.id, s.event.id, { name: 'Balcony', price_cents: 4200, quantity: 5 });
+  const buyer = await registerUser();
+  const created = await createOrder(buyer.token, s.event.id, [
+    { ticket_type_id: s.ticketType.id, quantity: 2 },
+    { ticket_type_id: balcony.id, quantity: 1 },
+  ]);
+  assert.equal(created.status, 201, created.text);
+  const paid = await payOrder(buyer.token, created.body.order.id);
+  assert.equal(paid.status, 200, paid.text);
+  assert.equal(paid.body.tickets.length, 3);
+  const cheap = paid.body.tickets.find((t) => t.ticket_type_id === s.ticketType.id);
+  const dear = paid.body.tickets.find((t) => t.ticket_type_id === balcony.id);
+  const before = (await ledgerAll(s.owner.token, s.org.id)).items.filter((e) => e.type === 'refund').length;
+  const res = await refund(s.owner.token, s.org.id, paid.body.order.id, [cheap.id, dear.id]);
+  assert.equal(res.status, 201, res.text);
+  assert.equal(res.body.refund.amount_cents, 5700);
+  assert.equal(res.body.order.status, 'partially_refunded');
+  const refunds = (await ledgerAll(s.owner.token, s.org.id)).items.filter((e) => e.type === 'refund');
+  assert.equal(refunds.length, before + 1);
+  assert.equal(refunds.at(-1).amount_cents, 5700);
+  assert.equal(refunds.at(-1).order_id, paid.body.order.id);
 });

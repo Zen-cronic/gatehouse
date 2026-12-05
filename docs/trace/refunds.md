@@ -4,6 +4,8 @@ Spec: `SPEC.md` ("API: refunds, ledger and waitlist", "Cancelling an event", the
 
 Origin: SPEC (written in the spec), DECISION (pinned by a `DECISIONS.md` id), DERIVED (a usual hidden check), ASSUMED (spec and decisions both silent; nothing is asserted).
 
+Updated 2026-12-05: added R-RF11 (mixed-price refund), R-WR1 (a cancel racing public orders) and R-WD1 (webhooks on a promoting refund). Ledger summaries are now checked with `assertSummary`, which allows Addendum B's `fees_cents` and `tax_cents`.
+
 Updated 2026-12-05: D31 now follows the spec's order: every 400 before any 409, an exact replay before the ticket checks, and `idempotency_conflict` before the order's state. R-RS1 and R-RS5 now expect 400. R-RI4 and R-RI7 compare whole bodies, R-RI10 is new, and two ASSUMED rows are now settled.
 
 Updated 2026-12-05: D34 changed. A release promotes at any time before the event starts, so R-WP10 now expects a promotion after `sales_end`, and R-WP11 is new: no promotion once the event has started.
@@ -30,6 +32,7 @@ Status is `failing` until the routes land: the tests were written before the app
 | R-RF8 | Released stock can be bought again | DERIVED | full-and-partial: R-RF8 | failing |
 | R-RF9 | One `refund` entry per refund call | SPEC, D32 | full-and-partial: R-RF9 | failing |
 | R-RF10 | A 0-amount refund still writes one entry of 0 | D32 | full-and-partial: R-RF10 | failing |
+| R-RF11 | One request refunding a ticket of each price in a mixed order: amount is their sum, one entry, order `partially_refunded` | SPEC, D27, D32 | full-and-partial: R-RF11 | passing |
 | R-RS1 | A pending or cancelled order with an unknown ticket or another order's ticket is 400 (an unpaid order has no tickets) | D31 | tests/refunds/order-state.test.mjs: R-RS1 | failing until the D31 change lands |
 | R-RS2 | A faulty body (missing, empty, repeated id, not a list, numbers) on a pending or cancelled order is 400 | D31 | order-state: R-RS2 | failing |
 | R-RS3 | An empty list on a paid order is 400 | D31 | order-state: R-RS3 | failing |
@@ -144,6 +147,8 @@ Status is `failing` until the routes land: the tests were written before the app
 | R-WP9 | A cancelled promoted order promotes the next in line | SPEC | promotion: R-WP9 | failing |
 | R-WP10 | A release after the ticket type's `sales_end`, before the event starts, still promotes: pending order for one ticket, off the list, next moves up | D34 | promotion: R-WP10 | failing until the D34 change lands |
 | R-WP11 | Once the event has started, a release promotes nobody | D34 | promotion: R-WP11 | failing |
+| R-WR1 | A cancel racing five public orders on one unit with two waiting: every buyer gets 409 `sold_out`, the first waiting gets exactly one order, the second moves to 1 (10 rounds) | SPEC | tests/waitlist/race.test.mjs: R-WR1 | passing |
+| R-WD1 | A refund that promotes fires one `order.refunded` and one `waitlist.promoted`; a replay fires nothing more | SPEC | tests/waitlist/promotion.delivery.test.mjs (gated on `WEBHOOK_TEST_HOST`) | skipped unless gated on |
 | R-WX1..WX3 | Expiry of a hold or of a promoted order promotes the next; an empty queue puts the unit back on sale | SPEC | tests/waitlist/promotion.expiry.test.mjs (gated on `ORDER_HOLD_SECONDS` 1 to 5) | skipped unless gated on |
 
 ## ASSUMED (nothing asserted)
