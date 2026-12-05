@@ -4,8 +4,8 @@ How the build was steered: the current status, then one line per steering moment
 
 ## Status
 
-- **Done:** every part of the base spec, Addendum A and Addendum B is on main; the last landing ran 250 of 250 test files green. No open difference from the spec; security round 3 closed with one medium finding fixed; load pass of record and soak held every invariant.
-- **Hand-in:** the repository is public; the final commit follows this one once CI is green.
+- **Done:** every part of the base spec, Addendum A and Addendum B is on main; the last application landing ran 250 of 250 test files green. No open difference from the spec; security round 3 closed with one medium finding fixed; the seven routes the spec's latency rule names are at p95 15 to 29 ms at 50 clients; order recovery held across database crashes.
+- **Hand-in:** the repository is public; this is the final commit.
 
 ## Log
 
@@ -126,3 +126,4 @@ How the build was steered: the current status, then one line per steering moment
 | 16:14 | Lead session | Security round 3 closed: one medium finding (the access race), fixed and confirmed; no critical, high or low. The load pass of record and a five-minute soak on main held every invariant with no server error; order creation on one ticket type is 231 ms at 50 clients. |
 | 16:36 | Profiler | Landed the last application change, from a review rated top severity: after a crash-recovery retry, order creation reads the order back before confirming it. 250 of 250 test files green. The review of that landing raised one more high-severity case already ruled in E11 (a reported failure whose order survived keeps its key); recorded, not changed. |
 | 16:40 | Lead session | Final pass committed: comments and reports reworded and local paths removed, the operator's note and a short steering summary in `HARNESS.md`, four test fixtures added to the secret-scan ignore list; history and tree scans clean, link check 0. The operator asked for less operational detail in the graded documents, so `HARNESS.md` keeps how the work was built and checked, and this file keeps the timed log. |
+| 16:52 | Lead session | Acted on an outside review's three checks before the final commit: readiness is now timed in CI from `docker compose up` (14 s against the spec's 60 s); order recovery held across one clean database restart and seven hard kills (no acknowledged order lost, every retry returned the same order); the seven routes the spec's latency rule names ran at p95 15 to 29 ms at 50 clients on the spec's seeded org with no failures. The second tool's spec-only suite, written earlier and never run, passed 165 of 165. This is the final commit. |
