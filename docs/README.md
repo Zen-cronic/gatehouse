@@ -24,6 +24,7 @@ The judgment calls each module's builder made below the level of `DECISIONS.md`.
 | [`decisions/door.md`](decisions/door.md) | G | `src/modules/door/` |
 | [`decisions/webhooks.md`](decisions/webhooks.md) | W | `src/modules/webhooks/` |
 | [`decisions/teams.md`](decisions/teams.md) | T | `src/modules/teams/` |
+| [`decisions/pricing.md`](decisions/pricing.md) | M | Addendum B fees and tax: `src/modules/orders/pricing.ts`, the amounts on orders and tickets, `src/modules/refunds/amounts.ts`, the ledger summary |
 
 ## Trace: each spec sentence to the test that checks it
 
