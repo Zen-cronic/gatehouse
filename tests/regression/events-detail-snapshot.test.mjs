@@ -11,7 +11,7 @@ const ROUNDS = 60;
 const READERS = 8;
 
 function check(res) {
-  if (res.status !== 200) return null;
+  if (res.status !== 200) return `status ${res.status}`;
   const round = Number(res.body.event.title.replace('Round ', '')) || 0;
   const tiers = res.body.ticket_types.map((t) => Number(t.name.replace('Tier ', '')) || 0);
   const newest = Math.max(0, ...tiers);

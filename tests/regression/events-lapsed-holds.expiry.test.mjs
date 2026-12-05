@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { api, brief } from '../helpers/api.mjs';
+import { registerUser } from '../helpers/fixtures.mjs';
 import { pendingOrder, shop } from '../helpers/orders.mjs';
 
 const HOLD = Number(process.env.ORDER_HOLD_SECONDS);
@@ -51,4 +52,16 @@ test('D29: a PATCH that leaves quantity alone shows remaining without the lapsed
   });
   assert.equal(res.status, 200, brief(res));
   assert.equal(res.body.ticket_type.remaining, 3);
+});
+
+test('D34: a lapsed hold owed to the waitlist is not shown as available', { skip }, async () => {
+  const w = await shop({ quantity: 1 });
+  const order = await pendingOrder(w, w.buyer, 1);
+  const waiting = await registerUser({ name: 'Ignatius Abernethy' });
+  const joined = await api('POST', `/api/events/${w.event.id}/ticket-types/${w.ticketType.id}/waitlist`, { token: waiting.token });
+  assert.equal(joined.status, 201, brief(joined));
+  await justAfter(order);
+  const pub = await api('GET', `/api/events/${w.event.id}`);
+  assert.equal(pub.status, 200, brief(pub));
+  assert.equal(pub.body.ticket_types[0].remaining, 0);
 });

@@ -46,6 +46,24 @@ for (const action of ['publish', 'cancel']) {
   });
 }
 
+for (const action of ['publish', 'cancel']) {
+  test(`${action}: {} with a character JSON does not count as whitespace is 400`, async () => {
+    const { owner, draft, path, status } = await setup();
+    const event = await draft();
+    for (const text of ['{}\u00a0', '\u000b{}', '\u00a0']) {
+      expectError(await api('POST', path(event.id, action), { token: owner.token, body: text }), 400, 'validation_error');
+    }
+    assert.equal(await status(event.id), 'draft');
+  });
+
+  test(`${action}: {} surrounded by JSON whitespace works`, async () => {
+    const { owner, draft, path } = await setup();
+    const event = await draft();
+    const res = await api('POST', path(event.id, action), { token: owner.token, body: ' \t\r\n{ }\n' });
+    assert.equal(res.status, 200, brief(res));
+  });
+}
+
 test('D1: a bad body from a staff member cancelling is still 403', async () => {
   const { owner, org, draft, path } = await setup();
   const staff = await registerUser({ name: 'Lysander Okoro' });

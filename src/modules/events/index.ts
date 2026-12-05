@@ -2,13 +2,13 @@ import type { FastifyInstance } from 'fastify';
 import { db } from '../../db/pool';
 import type { Queryable, Tx } from '../../db/pool';
 import { withTransaction } from '../../db/tx';
-import { conflict, notFound } from '../../http/errors';
+import { conflict, forbidden, notFound } from '../../http/errors';
 import { ANY_MEMBER, OWNER_ONLY, created, ok, orgRoute, publicRoute } from '../../http/route';
-import type { EventRow, TicketTypeRow } from '../../shared/rows';
+import type { EventRow, Role, TicketTypeRow } from '../../shared/rows';
 import { serializeEvent, serializeTicketType } from '../../shared/serializers';
 import { stockIncreased } from '../../shared/stock';
 import { enqueueWebhookEvent } from '../../shared/webhook-events';
-import { lockTicketTypes, releaseLapsedHolds } from '../orders';
+import { lockEventTicketTypes, releaseLapsedHolds } from '../orders';
 import { runEventCancelHandler } from './cancellation';
 import {
   checkSalesWindow,
@@ -41,26 +41,43 @@ async function loadTicketType(eventId: string, ticketTypeId: string): Promise<Ti
 }
 
 /**
- * Units held by pending orders of the event whose hold has lapsed, by ticket
- * type. Until the sweeper or a write releases them they are still in `held`,
- * but D29 says they no longer count.
+ * Units that lapsed holds free for sale, by ticket type, as of `at`. A lapsed
+ * hold is still in `held` until the sweeper or a write releases it, but D29
+ * says it no longer counts. Released units go to the waitlist first (D34), so
+ * only the units left over after one per waiting buyer are free.
  */
-async function lapsedHolds(q: Queryable, eventId: string): Promise<Map<string, number>> {
-  const rows = await q.rows<{ ticket_type_id: string; units: number }>(
-    `SELECT i.ticket_type_id, sum(i.quantity)::int AS units
+async function freedByLapsedHolds(q: Queryable, eventId: string, at: Date): Promise<Map<string, number>> {
+  const rows = await q.rows<{ ticket_type_id: string; units: number; waiting: number }>(
+    `SELECT i.ticket_type_id,
+            sum(i.quantity)::int AS units,
+            (SELECT count(*)::int FROM waitlist_entries w WHERE w.ticket_type_id = i.ticket_type_id) AS waiting
        FROM orders o
        JOIN order_items i ON i.order_id = o.id
-      WHERE o.status = 'pending' AND o.expires_at <= statement_timestamp() AND o.event_id = $1
+      WHERE o.status = 'pending' AND o.expires_at <= $2 AND o.event_id = $1
       GROUP BY i.ticket_type_id`,
-    [eventId],
+    [eventId, at],
   );
-  return new Map(rows.map((row) => [row.ticket_type_id, row.units]));
+  return new Map(rows.map((row) => [row.ticket_type_id, Math.max(0, row.units - row.waiting)]));
 }
 
-/** A ticket type as it stands now: lapsed holds are not counted in `held`, so not in `remaining`. */
-function withoutLapsed(row: TicketTypeRow, lapsed: Map<string, number>): TicketTypeRow {
-  const units = lapsed.get(row.id) ?? 0;
+/** A ticket type as it stands at the snapshot: freed units are not counted in `held`, so they are in `remaining`. */
+function withFreedUnits(row: TicketTypeRow, freed: Map<string, number>): TicketTypeRow {
+  const units = freed.get(row.id) ?? 0;
   return units === 0 ? row : { ...row, held: Math.max(0, row.held - units) };
+}
+
+/**
+ * Inside a write transaction, before any other lock: share-locks the caller's
+ * membership, so the write is ordered against a removal or a role change. A
+ * member removed by now gets 404; one whose role no longer allows it, 403.
+ */
+async function requireRoleNow(tx: Tx, orgId: string, userId: string, roles: readonly Role[]): Promise<void> {
+  const member = await tx.maybeOne<{ role: Role }>(
+    'SELECT role FROM memberships WHERE org_id = $1 AND user_id = $2 FOR SHARE',
+    [orgId, userId],
+  );
+  if (!member) throw notFound();
+  if (!roles.includes(member.role)) throw forbidden();
 }
 
 /**
@@ -68,21 +85,38 @@ function withoutLapsed(row: TicketTypeRow, lapsed: Map<string, number>): TicketT
  * the same moment. `scope` is the org for the member route, or 'published'
  * for the public route. An event that left the scope since stage 2 is a 404.
  */
-async function eventDetail(eventId: string, scope: { orgId: string } | 'published') {
+async function eventDetail(eventId: string, scope: { orgId: string; userId: string } | 'published') {
   return withTransaction(
     async (tx) => {
+      // The first statement fixes the snapshot; its start time is the moment
+      // the hold expiries are judged at.
+      type Snapshot = EventRow & { snapshot_at: Date };
       const event =
         scope === 'published'
-          ? await tx.maybeOne<EventRow>(`SELECT * FROM events WHERE id = $1 AND status = 'published'`, [eventId])
-          : await tx.maybeOne<EventRow>('SELECT * FROM events WHERE id = $1 AND org_id = $2', [eventId, scope.orgId]);
+          ? await tx.maybeOne<Snapshot>(
+              `SELECT *, statement_timestamp() AS snapshot_at FROM events WHERE id = $1 AND status = 'published'`,
+              [eventId],
+            )
+          : await tx.maybeOne<Snapshot>(
+              'SELECT *, statement_timestamp() AS snapshot_at FROM events WHERE id = $1 AND org_id = $2',
+              [eventId, scope.orgId],
+            );
       if (!event) throw notFound();
+      if (scope !== 'published') {
+        // Still a member at the moment of the snapshot.
+        const member = await tx.maybeOne('SELECT 1 FROM memberships WHERE org_id = $1 AND user_id = $2', [
+          scope.orgId,
+          scope.userId,
+        ]);
+        if (!member) throw notFound();
+      }
       const ticketTypes = await tx.rows<TicketTypeRow>('SELECT * FROM ticket_types WHERE event_id = $1 ORDER BY seq', [
         eventId,
       ]);
-      const lapsed = await lapsedHolds(tx, eventId);
+      const freed = await freedByLapsedHolds(tx, eventId, event.snapshot_at);
       return {
         event: serializeEvent(event),
-        ticket_types: ticketTypes.map((row) => serializeTicketType(withoutLapsed(row, lapsed))),
+        ticket_types: ticketTypes.map((row) => serializeTicketType(withFreedUnits(row, freed))),
       };
     },
     { isolation: 'repeatable read' },
@@ -117,12 +151,15 @@ export function register(app: FastifyInstance): void {
     handler: async (ctx) => {
       const body = ctx.body;
       const { startsAt, endsAt } = resolveEventTimes(body.timezone, body.starts_at_local, body.ends_at_local);
-      const event = await db.one<EventRow>(
-        `INSERT INTO events (org_id, title, description, timezone, starts_at_local, ends_at_local, starts_at, ends_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-         RETURNING *`,
-        [ctx.org.id, body.title, body.description, body.timezone, body.starts_at_local, body.ends_at_local, startsAt, endsAt],
-      );
+      const event = await withTransaction(async (tx) => {
+        await requireRoleNow(tx, ctx.org.id, ctx.user.id, ANY_MEMBER);
+        return tx.one<EventRow>(
+          `INSERT INTO events (org_id, title, description, timezone, starts_at_local, ends_at_local, starts_at, ends_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+           RETURNING *`,
+          [ctx.org.id, body.title, body.description, body.timezone, body.starts_at_local, body.ends_at_local, startsAt, endsAt],
+        );
+      });
       return created({ event: serializeEvent(event) });
     },
   });
@@ -148,7 +185,7 @@ export function register(app: FastifyInstance): void {
     path: '/api/orgs/:orgId/events/:eventId',
     roles: ANY_MEMBER,
     load: async (ctx) => ({ event: await loadEvent(ctx.org.id, ctx.params.eventId as string) }),
-    handler: async (ctx) => ok(await eventDetail(ctx.res.event.id, { orgId: ctx.org.id })),
+    handler: async (ctx) => ok(await eventDetail(ctx.res.event.id, { orgId: ctx.org.id, userId: ctx.user.id })),
   });
 
   // PATCH /api/orgs/{orgId}/events/{eventId}
@@ -161,6 +198,7 @@ export function register(app: FastifyInstance): void {
     handler: async (ctx) => {
       const body = ctx.body;
       const updated = await withTransaction(async (tx) => {
+        await requireRoleNow(tx, ctx.org.id, ctx.user.id, ANY_MEMBER);
         const event = await lockEventForUpdate(tx, ctx.res.event.id);
         // D22: the merged result is validated, so a new zone alone keeps the
         // stored local times and moves the UTC times (and can land in a gap).
@@ -205,6 +243,7 @@ export function register(app: FastifyInstance): void {
     load: async (ctx) => ({ event: await loadEvent(ctx.org.id, ctx.params.eventId as string) }),
     handler: async (ctx) => {
       const published = await withTransaction(async (tx) => {
+        await requireRoleNow(tx, ctx.org.id, ctx.user.id, ANY_MEMBER);
         const event = await lockEventForUpdate(tx, ctx.res.event.id);
         refuseIfCancelled(event);
         if (event.status === 'published') return event;
@@ -228,6 +267,7 @@ export function register(app: FastifyInstance): void {
     load: async (ctx) => ({ event: await loadEvent(ctx.org.id, ctx.params.eventId as string) }),
     handler: async (ctx) => {
       const cancelled = await withTransaction(async (tx) => {
+        await requireRoleNow(tx, ctx.org.id, ctx.user.id, OWNER_ONLY);
         const event = await lockEventForUpdate(tx, ctx.res.event.id);
         refuseIfCancelled(event);
         const updated = await tx.one<EventRow>(
@@ -259,6 +299,7 @@ export function register(app: FastifyInstance): void {
       const body = ctx.body;
       checkSalesWindow(body.sales_start, body.sales_end);
       const ticketType = await withTransaction(async (tx) => {
+        await requireRoleNow(tx, ctx.org.id, ctx.user.id, ANY_MEMBER);
         const event = await lockEventForShare(tx, ctx.res.event.id);
         refuseIfCancelled(event);
         return tx.one<TicketTypeRow>(
@@ -285,30 +326,18 @@ export function register(app: FastifyInstance): void {
     handler: async (ctx) => {
       const body = ctx.body;
       const updated = await withTransaction(async (tx) => {
-        // The orders module's lock order: the event, then ticket types in
-        // ascending id. Lapsed orders that hold this ticket type may hold
-        // others too, so those are locked with it and the holds released
-        // before stock is compared (D29, V6).
+        // The orders module's lock order: the caller's membership, the event,
+        // then every ticket type of the event in ascending id, so the lapsed
+        // holds can be released before stock is compared (D29, V6).
+        await requireRoleNow(tx, ctx.org.id, ctx.user.id, ANY_MEMBER);
         const event = await lockEventForShare(tx, ctx.res.event.id);
         const ticketTypeId = ctx.res.ticketType.id;
-        const sharing = await tx.rows<{ id: string }>(
-          `SELECT DISTINCT other.ticket_type_id AS id
-             FROM orders o
-             JOIN order_items mine ON mine.order_id = o.id AND mine.ticket_type_id = $1
-             JOIN order_items other ON other.order_id = o.id
-            WHERE o.status = 'pending' AND o.expires_at <= statement_timestamp()`,
-          [ticketTypeId],
-        );
-        const lockIds = [...new Set([ticketTypeId, ...sharing.map((row) => row.id)])].sort();
-        await lockTicketTypes(tx, lockIds, event.id);
-        // The locks are already held, so the release takes none of its own.
-        await releaseLapsedHolds(tx, lockIds, { locked: true });
-        // A hold that lapsed after the locks were taken is not counted either.
-        const lapsed = await lapsedHolds(tx, event.id);
-        const current = withoutLapsed(
-          await tx.one<TicketTypeRow>('SELECT * FROM ticket_types WHERE id = $1', [ticketTypeId]),
-          lapsed,
-        );
+        const allTicketTypes = await lockEventTicketTypes(tx, event.id);
+        // An order holds ticket types of one event only, so with all of them
+        // locked no lapsed order is skipped: every lapsed unit leaves the
+        // stored counter that the check and the UPDATE use (V6).
+        await releaseLapsedHolds(tx, allTicketTypes.map((row) => row.id), { locked: true });
+        const current = await tx.one<TicketTypeRow>('SELECT * FROM ticket_types WHERE id = $1', [ticketTypeId]);
         const salesStart = body.sales_start === undefined ? current.sales_start : body.sales_start;
         const salesEnd = body.sales_end === undefined ? current.sales_end : body.sales_end;
         checkSalesWindow(salesStart, salesEnd);
@@ -332,11 +361,11 @@ export function register(app: FastifyInstance): void {
             salesEnd,
           ],
         );
-        if (quantity <= current.quantity) return withoutLapsed(row, lapsed);
+        if (quantity <= current.quantity) return row;
         // New units go to the waitlist first (D34), under this transaction's
         // lock, so no other order can take them; then read the row again.
         await stockIncreased(tx, row.id);
-        return withoutLapsed(await tx.one<TicketTypeRow>('SELECT * FROM ticket_types WHERE id = $1', [row.id]), lapsed);
+        return tx.one<TicketTypeRow>('SELECT * FROM ticket_types WHERE id = $1', [row.id]);
       });
       return ok({ ticket_type: serializeTicketType(updated) });
     },

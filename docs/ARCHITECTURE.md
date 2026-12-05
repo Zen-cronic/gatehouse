@@ -95,7 +95,7 @@ Spec fields:
 | `paginated: true` | Reads `limit` and `cursor` into `ctx.page`; `ctx.paginate(rows, serialize)` builds the response. |
 | `idempotencyKey: true` | Requires the header (1 to 255 printable ASCII). Result in `ctx.idempotencyKey`. |
 | `upload: { field: 'file', maxFileBytes }` | The route takes `multipart/form-data`. Result in `ctx.file` (`{ filename, declaredType, data }`). A bigger file is a 413. A body that is not complete, well-formed multipart with a part named by `field` is a 400. |
-| `emptyBody: true` | The route takes no body: nothing, whitespace or `{}` passes; malformed JSON or any field is 400. Without it a body is ignored. Publish and cancel use it. |
+| `emptyBody: true` | The route takes no body: nothing, JSON whitespace or `{}` passes; malformed JSON or any field is 400. Without it a body is ignored. Publish and cancel use it. |
 | `handler(ctx)` | Returns `ok(body)`, `created(body)`, `noContent()` or `raw(status, contentType, data, headers)`. |
 
 ### A complete example
