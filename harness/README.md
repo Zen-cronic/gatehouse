@@ -1,6 +1,6 @@
 # harness
 
-The rules, skills and checks the coding agent worked under in this repo, copied in from agent-harness so a clone shows them. None of it is application code, and the app does not need it to build or run.
+The rules, skills and checks the coding agent worked under in this repo, copied in from [agent-harness](https://github.com/Zen-cronic/agent-harness) so a clone shows them. None of it is application code, and the app does not need it to build or run.
 
 | Path | What it is |
 |---|---|

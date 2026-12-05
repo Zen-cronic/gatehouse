@@ -2,6 +2,8 @@
 
 Gatehouse is a multi-tenant event-ticketing API built to [`SPEC.md`](SPEC.md) and its two addenda: organizations create events and sell tickets, buyers order and pay, staff check people in, and webhooks report what happened. It is one Node 24 process (TypeScript, Fastify 5, the `pg` driver) in front of PostgreSQL 17, started by Docker Compose.
 
+Built by coding agents working under the agent harness at https://github.com/Zen-cronic/agent-harness (rules, skills, review and landing workflow); [`HARNESS.md`](HARNESS.md) shows how it was used here.
+
 ## Getting started
 
 From a fresh clone, with no `.env` file and no other setup:
@@ -74,7 +76,7 @@ Money is integer cents, and stock and money change under row locks taken in one 
 |---|---|
 | What was asked? The spec and both addenda | [`SPEC.md`](SPEC.md) |
 | What was decided where the spec is silent? | [`DECISIONS.md`](DECISIONS.md), with each module's finer calls in `docs/decisions/` |
-| How did agents build and check it, and where are the harness files? | [`HARNESS.md`](HARNESS.md); the files are in `.claude/` and `harness/` |
+| How did agents build and check it, and where are the harness files? | [`HARNESS.md`](HARNESS.md); the files are in `.claude/` and `harness/`, copied from the agent harness at https://github.com/Zen-cronic/agent-harness |
 | What does each route take and answer? | [`docs/openapi.yaml`](docs/openapi.yaml) |
 | How do I click through the live demo, and which endpoint does each step call? | [`docs/CLICK-THROUGH.md`](docs/CLICK-THROUGH.md) |
 | How is the code put together? | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
