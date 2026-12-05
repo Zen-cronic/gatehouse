@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { Readable } from 'node:stream';
-import type { PoolClient } from 'pg';
-import { db, getPool } from '../../db/pool';
+import { db } from '../../db/pool';
+import { withTransaction } from '../../db/tx';
 import { ANY_MEMBER, ok, orgRoute, raw } from '../../http/route';
 import { v } from '../../http/validate';
 import type { TicketRow } from '../../shared/rows';
@@ -53,57 +53,27 @@ function exportPage(rows: ExportRow[]): string {
 }
 
 /**
- * Starts the export's snapshot and reads its first page. The stream yields
- * the header and the first page, then reads and yields the rest; it ends the
- * transaction and returns the connection when it finishes, fails or is
- * abandoned because the client went away.
+ * The whole export, read 1,000 rows at a time inside one repeatable-read
+ * transaction and kept as one Buffer per page. The transaction and its
+ * connection end before anything is sent, so a client that reads slowly or
+ * stops reading holds only its own response in memory, never a database
+ * connection; no single string has to hold the whole file.
  */
-async function openExportSnapshot(eventId: string): Promise<Readable> {
-  const client: PoolClient = await getPool().connect();
-  let first: ExportRow[];
-  try {
-    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
-    first = (await client.query<ExportRow>(EXPORT_PAGE_SQL, [eventId, 0, EXPORT_PAGE])).rows;
-  } catch (err) {
-    await client.query('ROLLBACK').catch(() => undefined);
-    client.release(true);
-    throw err;
-  }
-  let started = false;
-  async function* pages(): AsyncGenerator<string> {
-    started = true;
-    let broken = false;
-    try {
-      yield csvLine(EXPORT_COLUMNS);
-      let rows = first;
+async function readExport(eventId: string): Promise<Buffer[]> {
+  return withTransaction(
+    async (tx) => {
+      const pages: Buffer[] = [Buffer.from(csvLine(EXPORT_COLUMNS), 'utf8')];
+      let after = 0;
       for (;;) {
-        if (rows.length > 0) yield exportPage(rows);
+        const rows = await tx.rows<ExportRow>(EXPORT_PAGE_SQL, [eventId, after, EXPORT_PAGE]);
+        if (rows.length > 0) pages.push(Buffer.from(exportPage(rows), 'utf8'));
         const last = rows[rows.length - 1];
-        if (rows.length < EXPORT_PAGE || !last) break;
-        rows = (await client.query<ExportRow>(EXPORT_PAGE_SQL, [eventId, last.seq, EXPORT_PAGE])).rows;
+        if (rows.length < EXPORT_PAGE || !last) return pages;
+        after = last.seq;
       }
-    } catch (err) {
-      broken = true;
-      throw err;
-    } finally {
-      await client.query('COMMIT').catch(() => {
-        broken = true;
-      });
-      client.release(broken);
-    }
-  }
-  const stream = Readable.from(pages());
-  // A client that leaves before the first chunk is read: the generator never
-  // ran, so its cleanup did not either.
-  stream.once('close', () => {
-    if (started) return;
-    started = true;
-    client.query('ROLLBACK').then(
-      () => client.release(),
-      () => client.release(true),
-    );
-  });
-  return stream;
+    },
+    { isolation: 'repeatable read' },
+  );
 }
 
 export function registerAttendeeRoutes(app: FastifyInstance): void {
@@ -152,12 +122,9 @@ export function registerAttendeeRoutes(app: FastifyInstance): void {
     roles: ANY_MEMBER,
     load: loadOrgEvent,
     handler: async (ctx) => {
-      // The export is streamed: one read-only repeatable-read snapshot on its
-      // own connection, read 1,000 rows at a time and written as each page is
-      // ready, so no size of event has to fit in memory or in one string.
-      // The first page is read before the answer starts, so a database
-      // failure is still a clean error response.
-      const stream = await openExportSnapshot(ctx.res.event.id);
+      // Read in full from one snapshot first, then sent page by page.
+      const pages = await readExport(ctx.res.event.id);
+      const stream = Readable.from(pages);
       return raw(200, 'text/csv; charset=utf-8', stream, {
         'Content-Disposition': 'attachment; filename="attendees.csv"',
       });
