@@ -18,5 +18,5 @@ Every script reads the API address from `BASE_URL` (default `http://localhost:80
   - Run `04-expiry-setup.mjs`, wait `ORDER_HOLD_SECONDS`, then run `04-expiry-verify.mjs`.
   - Run `09-misc.mjs`, then `11-more.mjs` after the 60 s rate-limit window.
   - Scripts whose header says "probe" print results and make no pass or fail.
-- **Addendum A:** run `node acceptance/addendum-a/setup.mjs` first. It saves the fixture to `state.json` next to it, and `c1.mjs` to `c7.mjs` read it.
+- **Addendum A:** run `node acceptance/addendum-a/setup.mjs` first. It saves the fixture to a file named state.json next to it (ignored by git), and `c1.mjs` to `c7.mjs` read it.
 - **Addendum B:** `python3 acceptance/addendum-b/fees.py`, and so on. `expiry.py` waits for the order hold (600 s by default).
