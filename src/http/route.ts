@@ -161,9 +161,10 @@ interface CommonSpec<TGate, TRes, TBody, TQuery> {
   /** Stage 4. The route takes multipart/form-data with one file part. */
   upload?: { field: string; maxFileBytes: number };
   /**
-   * Stage 4. The route takes no body: nothing, whitespace or `{}` passes, and
-   * anything else (malformed JSON, a field, a value that is not an object) is
-   * 400 `validation_error` (D2, D6). Without this a body is ignored (F5).
+   * Stage 4. The route takes no body: nothing, whitespace, `{}` or JSON
+   * `null` passes, and anything else (malformed JSON, a field, any other
+   * value that is not an object) is 400 `validation_error` (D2, D6, V15).
+   * Without this a body is ignored (F5).
    */
   emptyBody?: boolean;
   /** Stage 5. */
@@ -293,7 +294,10 @@ function refuseBody(req: FastifyRequest): void {
   } catch {
     throw validationError('The body is not valid JSON');
   }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed) || Object.keys(parsed).length > 0) {
+  // `null` is what a client that always sends JSON.stringify(body) sends when
+  // it has no body, so it counts as empty (V15).
+  if (parsed === null) return;
+  if (typeof parsed !== 'object' || Array.isArray(parsed) || Object.keys(parsed).length > 0) {
     throw validationError('This request takes no body');
   }
 }
