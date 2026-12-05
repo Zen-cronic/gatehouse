@@ -35,7 +35,9 @@ export function registerAttendeeRoutes(app: FastifyInstance): void {
     query: v.query({
       q: v.optional(v.custom((value, reject) => {
         if (typeof value !== 'string') reject('must be given once');
-        return v.string({ max: 254 }).parse(value, 'query.q').toLowerCase();
+        const q = v.string({ max: 254 }).parse(value, 'query.q').toLowerCase();
+        // An empty search is no filter, and binds the cursor like no `q` at all.
+        return q === '' ? undefined : q;
       })),
     }),
     paginated: true,
@@ -43,7 +45,7 @@ export function registerAttendeeRoutes(app: FastifyInstance): void {
       const q = ctx.query.q;
       const params: unknown[] = [ctx.res.event.id, ctx.page.after, ctx.page.limit + 1];
       let filter = '';
-      if (q !== undefined && q !== '') {
+      if (q !== undefined) {
         params.push(likePattern(q));
         filter = `AND (t.holder_name ILIKE $4 ESCAPE '\\' OR t.holder_email ILIKE $4 ESCAPE '\\')`;
       }
