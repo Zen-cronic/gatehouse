@@ -4,12 +4,11 @@ How the build was steered: the current status, then one line per steering moment
 
 ## Status
 
-- **Phase:** The base spec, Addendum A and three of the four Addendum B parts are on main. Reserved seats lands next; then the remaining small fixes. Freeze 16:15; one final commit by 16:45.
-- **Tests:** 217 of 226 test files green on main at 15:37; the only red files are the seats tests waiting for their part. CI starts a fresh clone on Linux on every push to main; green since it was added.
-- **Security:** round 3 complete: one medium finding, the access race, fixed and confirmed; no critical, high or low finding; scanners clean. Every serious review finding has a recorded verdict in the review log.
-- **Verification running:** load rounds (the combined workload held every invariant), cross-feature end-to-end tests, two black-box agents reading only the spec, a conformance round.
-- **Public:** the repository is public; a demo of the whole system runs on free hosting.
-- **Next:** land seats, the order-commit change, the transfers follow-up and the lock and upload fixes; freeze; final pass; one final commit.
+- **Phase:** Every part of the base spec, Addendum A and Addendum B is on main. Last fixes landing until 16:40; freeze 16:45; one final commit by 17:15 (moved by the operator from 16:15 and 16:45).
+- **Tests:** 244 test files; the last landing ran 244 of 245 green, the one red being an old copy of a journey test fixed on main during that run.
+- **Verification:** acceptance on Addendum B 237 checks and on response shapes 1,338 checks with no real failure; security round 3 complete with one medium finding fixed; load pass of record with every named route under 500 ms at 50 clients.
+- **Open, due by 16:40:** review fixes for seats and the order path, the transfers follow-up, the upload fixes, one test that passes by chance.
+- **Public:** repository public; demo on Render on always-on instances.
 
 ## Log
 
@@ -116,3 +115,9 @@ How the build was steered: the current status, then one line per steering moment
 | 15:31 | Access fixer | Landed the fix for the access race: membership, role and teams in one statement. Before: 66, 42 and 33 wrong answers on three routes; after: 0. Security round 3 confirmed it independently in 14,250 reads across five kinds of rights change; the promo owner showed that its own module's fix and the shared fix each hold alone. |
 | 15:35 | Deployment agent | The complete system went live on free plans and passed a walk from outside. The owner thought the catalog plain; the screenshot was of the local copy, whose try-out button adds a placeholder event per click; the public catalog now shows eight distinct events with existing posters, and the try-out event is hidden there. |
 | 15:38 | Lead session | A lead mistake: the earlier pausing of waiting landings made agents think their landings had died, and one started a second copy. The pausing stopped. Seats had lost its slot twice to rebase conflicts (a README rewrite, then order files changed under it); the lead asked it to rebase before its turn and asked two other waiters to step back so it goes next. |
+| 15:42 | Profiler | Landed the change to how order creation commits: the stock lock is released before the disk flush, and the answer waits for the flush, so no answered order can be lost. With all 50 clients on one ticket type, p95 went from 1.0 to 1.1 s to about 0.4 s in its runs; the load agent's pass of record on main later measured 231 ms, from 1,319 ms that morning. |
+| 15:48 | Seats owner | Reserved seats landed with 231 of 231 test files green, after losing its slot twice to rebase conflicts. The lead had it rebase before its turn and asked two other waiters to step back. Every Addendum B part was then on main. |
+| 15:50 | Operator | Asked whether the three recorded limits should be fixed instead (the database role's rights, logout ignoring a body, the uncapped team-write queue). A planning agent read the code and the spec: a migration cannot narrow the rights because setup re-grants them, and row locks need update rights; the spec gives logout no body and never says to refuse one; the spec has no status for a full queue. All three kept, each with its reason recorded. |
+| 15:52 | Operator | Moved the freeze from 16:15 to 16:45, final commit by 17:15, so the last fixes and verification fit. Asked for the known limitations to live only under docs/, and for plain one-word section headings. |
+| 15:55 | Verification | Acceptance on Addendum B from the spec alone: 237 checks, no real failure. Response shapes: 1,338 checks, none. Security round 3 complete: one medium (the access race) fixed and confirmed, no other finding. Load pass of record: every named route under 500 ms at 50 clients, the one-ticket-type case included. |
+| 15:58 | Lead session | The automatic reviews of the last three landings asked for changes: in seats (an answer order on a cancelled event, which stock error wins, a seat map instant) and on the order path (a promoted buyer could receive an expired order from a large sweep batch; promotions could be issued after the event starts; a failed durability wait answered 500). All routed to their owners with failing-first tests, due by 16:40. A lead lesson: reviews must be read when they arrive, not when an owner gets to them. |
