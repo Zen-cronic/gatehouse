@@ -5,6 +5,7 @@ import { withTransaction } from '../../db/tx';
 import { conflict, forbidden, notFound } from '../../http/errors';
 import { ANY_MEMBER, created, noContent, ok, orgRoute, OWNER_ONLY, userRoute } from '../../http/route';
 import { v } from '../../http/validate';
+import { queueOnMembers } from '../../shared/access';
 import type { OrgRow, Role, UserRow } from '../../shared/rows';
 import { serializeMember, serializeOrg, serializeOrgWithRole } from '../../shared/serializers';
 
@@ -26,11 +27,32 @@ async function loadMember(orgId: string, userId: string): Promise<MemberRow> {
 }
 
 /**
+ * Takes this transaction's turn, alone, in the line for the membership rows
+ * it is about to lock: the owners' rows and, for a change to a member, that
+ * member's row. Without it the row locks below wait for a gap between the
+ * shared locks of those members' own writes, and a member who writes without
+ * a pause leaves none (see `queueOnMembers`). The owners are read here
+ * without a lock; someone made an owner a moment later is still locked
+ * below, only without a place in line.
+ */
+async function queueOnOwners(tx: Tx, orgId: string, alsoUserId?: string): Promise<void> {
+  const owners = await tx.rows<{ user_id: string }>(`SELECT user_id FROM memberships WHERE org_id = $1 AND role = 'owner'`, [orgId]);
+  const userIds = owners.map((owner) => owner.user_id);
+  if (alsoUserId !== undefined) userIds.push(alsoUserId);
+  await queueOnMembers(
+    tx,
+    orgId,
+    userIds.map((userId) => ({ userId, mode: 'exclusive' as const })),
+  );
+}
+
+/**
  * Locks the org's owner rows and returns the owners' user ids (D43). Every
  * write to an org's memberships takes this lock first, so those writes run
  * one after the other, and each one sees what the one before it did.
  */
 async function lockOwners(tx: Tx, orgId: string): Promise<string[]> {
+  await queueOnOwners(tx, orgId);
   const owners = await tx.rows<{ user_id: string }>(
     `SELECT user_id FROM memberships WHERE org_id = $1 AND role = 'owner' ORDER BY user_id FOR UPDATE`,
     [orgId],
@@ -68,6 +90,7 @@ async function lockForOwnerChange(
   orgId: string,
   userId: string,
 ): Promise<{ role: Role; otherOwners: number; ownerIds: string[] }> {
+  await queueOnOwners(tx, orgId, userId);
   // The rows are read again once locked: an owner demoted while this
   // statement waited is no longer returned, unless they are the target.
   const rows = await tx.rows<{ user_id: string; role: Role }>(

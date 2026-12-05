@@ -102,6 +102,48 @@ function teamTreeKey(orgId: string): string {
   return `teams:${orgId}`;
 }
 
+/** The line in front of one member's membership row (see `queueOnMembers`). */
+function memberKey(orgId: string, userId: string): string {
+  return `member:${orgId}:${userId.toLowerCase()}`;
+}
+
+/**
+ * Takes this transaction's place in the line for the membership rows of the
+ * given members, in ascending user id, and waits for its turn. Call it
+ * before the row locks. 'shared' is for a write that only relies on the
+ * member's row (`lockAccess` takes it for the caller); 'exclusive' is for a
+ * change to that row or to that member's teams. The line is what keeps a
+ * change from starving: PostgreSQL lets a new shared row lock join the ones
+ * already held while an exclusive request waits, so behind a member who
+ * writes without a pause (a door scanning tickets) a change to that member
+ * waited for a gap that did not come. Advisory locks are granted in arrival
+ * order, so the change waits only for the writes already in. The same idea
+ * as `queueOnEvent` in the orders module.
+ */
+export async function queueOnMembers(
+  tx: Tx,
+  orgId: string,
+  members: ReadonlyArray<{ userId: string; mode: 'shared' | 'exclusive' }>,
+): Promise<void> {
+  // One entry per member, the stronger mode when a member is named twice.
+  const modes = new Map<string, 'shared' | 'exclusive'>();
+  for (const member of members) {
+    const id = member.userId.toLowerCase();
+    if (member.mode === 'exclusive' || !modes.has(id)) modes.set(id, member.mode);
+  }
+  const ids = [...modes.keys()].sort();
+  if (ids.length === 0) return;
+  // The select list is evaluated left to right, so the locks are taken in this order.
+  const locks = ids.map((id, n) => {
+    const lock = modes.get(id) === 'shared' ? 'pg_advisory_xact_lock_shared' : 'pg_advisory_xact_lock';
+    return `${lock}(hashtextextended($${n + 1}, 0))`;
+  });
+  await tx.query(
+    `SELECT ${locks.join(', ')}`,
+    ids.map((id) => memberKey(orgId, id)),
+  );
+}
+
 /**
  * For a write: call it first inside the transaction. It share-locks the
  * caller's org membership row and reads the role and the teams again, so the
@@ -113,7 +155,11 @@ function teamTreeKey(orgId: string): string {
  * or 403 as the pipeline would.
  */
 export async function lockAccess(tx: Tx, orgId: string, userId: string): Promise<Access> {
-  await tx.query('SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0))', [teamTreeKey(orgId)]);
+  // The tree lock, then the caller's place in line for their membership row, in one statement.
+  await tx.query(
+    'SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0)), pg_advisory_xact_lock_shared(hashtextextended($2, 0))',
+    [teamTreeKey(orgId), memberKey(orgId, userId)],
+  );
   const member = await tx.maybeOne<{ role: Role }>(
     'SELECT role FROM memberships WHERE org_id = $1 AND user_id = $2 FOR SHARE',
     [orgId, userId],
@@ -126,14 +172,20 @@ export async function lockAccess(tx: Tx, orgId: string, userId: string): Promise
  * For the teams module only: `lockAccess` for a change to one user's teams
  * (adding them to a team or removing them from one). The lock order is the
  * same for every transaction that takes the tree lock and membership rows:
- * the tree lock first, then the rows in ascending user id, each once and at
- * the strongest mode this transaction needs. The target's row is taken FOR
+ * the tree lock first, then the members' places in line (`queueOnMembers`),
+ * then the rows, both in ascending user id, each once and at the strongest
+ * mode this transaction needs. The target's row is taken FOR
  * NO KEY UPDATE, so all changes to one user's teams run one after another;
  * the caller's row is shared, unless the caller is the target. Throws the
  * standard 404 when either of them is no longer a member of the org.
  */
 export async function lockAccessForTeamUser(tx: Tx, orgId: string, callerId: string, targetId: string): Promise<Access> {
   await tx.query('SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0))', [teamTreeKey(orgId)]);
+  // Their places in line before the rows, so the target's own writes cannot keep this change waiting.
+  await queueOnMembers(tx, orgId, [
+    { userId: callerId, mode: 'shared' },
+    { userId: targetId, mode: 'exclusive' },
+  ]);
   const caller = callerId.toLowerCase();
   const target = targetId.toLowerCase();
   let role: Role | undefined;
