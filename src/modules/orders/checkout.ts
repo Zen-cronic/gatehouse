@@ -176,10 +176,11 @@ export async function createOrder(
         const lapsed = await releaseLapsedHolds(tx, locked.map((row) => row.id), { locked: true });
         if (lapsed.unlockedTicketTypeIds.length > 0) throw new NeedsEveryLock();
         // Free units belong to the waitlist first (D34). A release serves it
-        // at once, but one made while sales were closed could not, so the
-        // people waiting are served here before this order takes anything.
-        // If the order then fails, this is rolled back with it and the
-        // catch-up loop (serveWaitlists) makes the same promotion.
+        // at once; this covers the rare unit that was released when nobody
+        // could be promoted (after the event's start, before an edit moved
+        // the start), so a walk-in never takes a unit owed to someone
+        // waiting. If the order then fails, this is rolled back with it and
+        // the catch-up loop (serveWaitlists) makes the same promotion.
         for (const line of orderLines) {
           await promoteWaitlist(tx, line.ticketType.id);
         }

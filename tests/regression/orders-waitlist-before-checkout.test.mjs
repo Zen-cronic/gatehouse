@@ -1,6 +1,6 @@
-// Regression: a unit released while sales were closed still belongs to the
-// waitlist. When sales open again, a new buyer cannot take it ahead of the
-// person waiting.
+// Regression (D34): a unit released while the ticket type's sales window is
+// closed still goes to the first person waiting, at release, as long as the
+// event has not started. When sales open again, a new buyer cannot take it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -29,6 +29,8 @@ test('after sales reopen, a checkout serves the waitlist before it takes a relea
   assert.equal(closed.status, 200, brief(closed));
   const cancelled = await api('POST', `/api/orders/${held.body.order.id}/cancel`, { token: holder.token });
   assert.equal(cancelled.status, 200, brief(cancelled));
+  const atRelease = await api('GET', '/api/me/orders', { token: waiting.token });
+  assert.equal(atRelease.body.items.length, 1, 'the person waiting is promoted at release, with the window closed');
   const reopened = await api('PATCH', typePath, { token: w.owner.token, body: { sales_start: null } });
   assert.equal(reopened.status, 200, brief(reopened));
 
@@ -74,6 +76,8 @@ test('a ticket refunded while sales were closed goes to the waitlist, not to the
     body: { ticket_ids: paid.body.tickets.map((ticket) => ticket.id) },
   });
   assert.equal(refunded.status, 201, brief(refunded));
+  const atRelease = await api('GET', '/api/me/orders', { token: second.token });
+  assert.equal(atRelease.body.items.length, 1, 'the person waiting is promoted at release, with the window closed');
   const reopened = await api('PATCH', typePath, { token: w.owner.token, body: { sales_start: null } });
   assert.equal(reopened.status, 200, brief(reopened));
 

@@ -4,7 +4,7 @@ import { withTransaction } from '../../db/tx';
 import type { EventStatus, TicketTypeRow } from '../../shared/rows';
 import { serializeOrder } from '../../shared/serializers';
 import { enqueueWebhookEvent } from '../../shared/webhook-events';
-import { lockEvent, lockTicketTypes, salesOpen } from './locks';
+import { lockEvent, lockTicketTypes } from './locks';
 import { placeOrder } from './place';
 
 interface WaitingUser {
@@ -32,10 +32,11 @@ interface PromotionEvent {
  * order for one ticket at the current price: `pending` with a normal hold,
  * or `paid` with its ticket when the price is 0. They leave the waitlist and
  * `waitlist.promoted` is queued, all in the caller's transaction. Nothing
- * happens when the waitlist is empty or sales are closed (D34), so released
- * stock is on public sale only once nobody is waiting. Checkout calls it
- * too, before it reserves, and `serveWaitlists` below catches up on units
- * released while sales were closed.
+ * happens when the waitlist is empty, the event is not published or the
+ * event has started (D34); the ticket type's own sales window does not
+ * matter. Released stock is therefore on public sale only once nobody is
+ * waiting. Checkout calls it too, before it reserves, and `serveWaitlists`
+ * below catches up on units that could not be handed over at release.
  */
 export async function promoteWaitlist(tx: Tx, ticketTypeId: string): Promise<void> {
   // The common case, answered from the index: nobody is waiting.
@@ -50,7 +51,9 @@ export async function promoteWaitlist(tx: Tx, ticketTypeId: string): Promise<voi
     'SELECT id, org_id, status, starts_at, statement_timestamp() AS now FROM events WHERE id = $1',
     [ticketType.event_id],
   );
-  if (!event || !salesOpen(ticketType, event, event.now)) return;
+  // D34: a free unit goes to the first in line at any time before the event
+  // starts, whether or not the ticket type's own sales window is open.
+  if (!event || event.status !== 'published' || event.now.getTime() >= event.starts_at.getTime()) return;
 
   let free = ticketType.quantity - ticketType.held - ticketType.sold;
   while (free > 0) {
@@ -90,12 +93,13 @@ export async function promoteWaitlist(tx: Tx, ticketTypeId: string): Promise<voi
 const CATCH_UP_BATCH = 200;
 
 /**
- * One pass of the waitlist catch-up loop. Promotion normally happens in the
- * transaction that releases a unit. It cannot when that release falls
- * outside the sales window (D34), so this pass finds ticket types that are
- * on sale, have a free unit and have people waiting, and serves them. It is
- * what hands a unit released while sales were closed to the waitlist once
- * sales open again. Each ticket type is its own short transaction with the
+ * One pass of the waitlist catch-up loop. Promotion happens in the
+ * transaction that releases a unit. Two rare cases leave a free unit beside
+ * people waiting: a release after the event's start followed by an edit
+ * that moves the start into the future, and a promotion rolled back with
+ * the checkout that made it. This pass finds ticket types of published
+ * events that have not started, have a free unit and have people waiting,
+ * and serves them. Each ticket type is its own short transaction with the
  * usual lock order.
  */
 export async function serveWaitlists(): Promise<void> {
@@ -107,8 +111,6 @@ export async function serveWaitlists(): Promise<void> {
         AND t.quantity - t.held - t.sold > 0
         AND e.status = 'published'
         AND e.starts_at > statement_timestamp()
-        AND (t.sales_start IS NULL OR t.sales_start <= statement_timestamp())
-        AND (t.sales_end IS NULL OR t.sales_end > statement_timestamp())
       ORDER BY t.id
       LIMIT $1`,
     [CATCH_UP_BATCH],
