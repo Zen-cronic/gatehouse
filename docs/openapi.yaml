@@ -809,6 +809,10 @@ paths:
         `promo_code_already_used`; a code at its maximum is 409
         `promo_code_exhausted`; both come before `sold_out`. The code is part
         of the body for idempotency.
+
+        A 503 `service_unavailable` with `Retry-After: 1` means the order was
+        made but not yet confirmed on disk: the same request with the same key
+        then returns the stored 201 (E11).
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -859,6 +863,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
   /api/orders/{orderId}:
     parameters:
@@ -1619,6 +1624,15 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+    ServiceUnavailable:
+      description: The order was committed but the database could not confirm it is on disk; send the same request again with the same `Idempotency-Key` to get the stored answer (`service_unavailable`).
+      headers:
+        Retry-After:
+          description: Seconds to wait before sending the same request again; the API sends 1.
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
 
   schemas:
     Id:
@@ -1712,6 +1726,7 @@ components:
                 - team_not_empty
                 - payload_too_large
                 - rate_limited
+                - service_unavailable
             message:
               type: string
 
