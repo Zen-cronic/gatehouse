@@ -68,7 +68,7 @@ export async function sendAttempt(rawUrl: string, secret: string, body: Buffer):
     agent: false,
   };
   // TLS: verify the certificate against the host name the user registered.
-  if (https && !target.literal) options.servername = target.hostname;
+  if (https && !target.literal) options.servername = target.hostname.replace(/\.+$/, '');
 
   return new Promise<AttemptOutcome>((resolve) => {
     let settled = false;

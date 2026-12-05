@@ -128,8 +128,9 @@ export async function resolveTarget(target: WebhookTarget, timeoutMs: number): P
   }
   if (answers.length === 0) return { ok: false, reason: 'unresolved' };
   if (!target.allowed && answers.some((answer) => isBlockedAddress(answer.address))) return { ok: false, reason: 'blocked' };
-  const first = answers[0] as { address: string; family: number };
-  return { ok: true, address: first.address, family: first.family === 6 ? 6 : 4 };
+  // Prefer IPv4: containers often have no IPv6 route out.
+  const chosen = (answers.find((answer) => answer.family === 4) ?? answers[0]) as { address: string; family: number };
+  return { ok: true, address: chosen.address, family: chosen.family === 6 ? 6 : 4 };
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
