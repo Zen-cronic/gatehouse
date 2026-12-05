@@ -1,0 +1,1757 @@
+openapi: 3.1.0
+info:
+  title: Gatehouse API
+  version: 1.0.0
+  summary: Multi-tenant event ticketing API.
+  description: |
+    The contract of `SPEC.md` with the calls of `DECISIONS.md` (the "Shapes"
+    list, D1 to D43) written out as OpenAPI 3.1.
+
+    - Every route is under `/api`. Requests and responses are JSON unless a
+      route says otherwise.
+    - Authenticated routes take `Authorization: Bearer <token>`.
+    - Every non-2xx response has the body `{"error": {"code", "message"}}`.
+    - When a request has several problems the first that applies wins, in the
+      order 401, 404, 403, 400, 409 (D1). Another organization's resource is
+      always a 404, never a 403.
+    - Unknown fields in a JSON body are a 400 (D2), so every request body
+      schema sets `additionalProperties: false`.
+    - Unknown routes and wrong methods are a 404 `not_found` (D5).
+    - A JSON body over 1 MB is a 413 `payload_too_large` (D6).
+    - Ids are random UUIDs. A path id that is not a UUID names nothing and is
+      a 404.
+    - Timestamps in responses are UTC with whole seconds and a `Z`, such as
+      `2027-03-14T14:00:00Z` (D3).
+    - Lists take `limit` (1 or more, above 100 is read as 100) and an opaque
+      `cursor` issued by the same list, and return `{items, next_cursor}`
+      oldest first.
+servers:
+  - url: http://localhost:8080
+security:
+  - bearerAuth: []
+tags:
+  - name: health
+  - name: auth
+  - name: orgs
+  - name: events
+  - name: public
+  - name: orders
+  - name: refunds
+  - name: waitlist
+  - name: door
+  - name: webhooks
+
+paths:
+  /api/health:
+    get:
+      tags: [health]
+      operationId: getHealth
+      summary: Readiness check
+      security: []
+      responses:
+        '200':
+          description: The app is ready.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                additionalProperties: false
+                properties:
+                  status:
+                    const: ok
+
+  /api/auth/register:
+    post:
+      tags: [auth]
+      operationId: register
+      summary: Create an account and a session
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, name]
+              additionalProperties: false
+              properties:
+                email: { $ref: '#/components/schemas/Email' }
+                password: { $ref: '#/components/schemas/Password' }
+                name: { $ref: '#/components/schemas/Name' }
+      responses:
+        '201':
+          description: The new user and a token.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserWithToken' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+
+  /api/auth/login:
+    post:
+      tags: [auth]
+      operationId: login
+      summary: Start a session
+      description: |
+        A wrong password and an unknown email give the same 401. More than 10
+        failed logins for one email within 60 seconds give 429 for that email
+        until the window passes, even with the right password (D12).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              additionalProperties: false
+              properties:
+                email: { type: string, minLength: 1, maxLength: 254 }
+                password: { type: string, maxLength: 1024 }
+      responses:
+        '200':
+          description: The user and a token.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserWithToken' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /api/auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      summary: End the caller's session
+      description: The token used for this call is rejected with 401 afterwards.
+      responses:
+        '204': { description: The session is ended. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /api/me:
+    get:
+      tags: [auth]
+      operationId: getMe
+      summary: The caller
+      responses:
+        '200':
+          description: The caller.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user]
+                additionalProperties: false
+                properties:
+                  user: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /api/orgs:
+    post:
+      tags: [orgs]
+      operationId: createOrg
+      summary: Create an organization
+      description: The caller becomes its owner.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, slug]
+              additionalProperties: false
+              properties:
+                name: { $ref: '#/components/schemas/Name' }
+                slug: { $ref: '#/components/schemas/Slug' }
+      responses:
+        '201':
+          description: The new org.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrgEnvelope' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+    get:
+      tags: [orgs]
+      operationId: listOrgs
+      summary: The orgs the caller belongs to, each with the caller's role
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of orgs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgWithRoleList'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /api/orgs/{orgId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [orgs]
+      operationId: getOrg
+      summary: One org (members only)
+      responses:
+        '200':
+          description: The org.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrgEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/orgs/{orgId}/members:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [orgs]
+      operationId: listMembers
+      summary: The org's members (members only)
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of members.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MemberList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [orgs]
+      operationId: addMember
+      summary: Add an existing user to the org (owners only)
+      description: An email with no user is a 404, checked after the caller's role and the body (D15).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, role]
+              additionalProperties: false
+              properties:
+                email: { $ref: '#/components/schemas/Email' }
+                role: { $ref: '#/components/schemas/Role' }
+      responses:
+        '201':
+          description: The new member.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Member' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+
+  /api/orgs/{orgId}/members/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/UserId'
+    patch:
+      tags: [orgs]
+      operationId: changeMemberRole
+      summary: Change a member's role (owners only)
+      description: Demoting the last owner is 409 `last_owner`, also when two owners demote each other at once (D43).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              additionalProperties: false
+              properties:
+                role: { $ref: '#/components/schemas/Role' }
+      responses:
+        '200':
+          description: The member with the new role.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Member' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+    delete:
+      tags: [orgs]
+      operationId: removeMember
+      summary: Remove a member (owners only)
+      description: Removing the last owner is 409 `last_owner`.
+      responses:
+        '204': { description: The member is removed. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/orgs/{orgId}/events:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    post:
+      tags: [events]
+      operationId: createEvent
+      summary: Create a draft event (owners and staff)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventCreate' }
+      responses:
+        '201':
+          description: The new event, status `draft`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventEnvelope' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+    get:
+      tags: [events]
+      operationId: listOrgEvents
+      summary: The org's events in every status (members only)
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of events.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/orgs/{orgId}/events/{eventId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [events]
+      operationId: getOrgEvent
+      summary: One event in any status, with its ticket types (members only)
+      responses:
+        '200':
+          description: The event and its ticket types.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventDetail' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [events]
+      operationId: updateEvent
+      summary: Change some fields of an event (owners and staff)
+      description: |
+        Only the fields sent change; the merged result is validated (D22).
+        A cancelled event is 409 `event_cancelled`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventUpdate' }
+      responses:
+        '200':
+          description: The updated event.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventEnvelope' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+
+  /api/orgs/{orgId}/events/{eventId}/publish:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/EventId'
+    post:
+      tags: [events]
+      operationId: publishEvent
+      summary: Publish an event (owners and staff)
+      description: |
+        Needs at least one ticket type (409 `no_ticket_types`). Publishing a
+        published event is 200 and changes nothing.
+      responses:
+        '200':
+          description: The published event.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/orgs/{orgId}/events/{eventId}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/EventId'
+    post:
+      tags: [events]
+      operationId: cancelEvent
+      summary: Cancel an event for good (owners only)
+      description: |
+        Voids every ticket, refunds the paid ones, cancels pending orders,
+        clears the waitlist, then fires `event.cancelled` (D33).
+      responses:
+        '200':
+          description: The cancelled event.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/orgs/{orgId}/events/{eventId}/ticket-types:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/EventId'
+    post:
+      tags: [events]
+      operationId: createTicketType
+      summary: Add a ticket type to an event (owners and staff)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TicketTypeCreate' }
+      responses:
+        '201':
+          description: The new ticket type.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TicketTypeEnvelope' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+
+  /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/EventId'
+      - $ref: '#/components/parameters/TicketTypeId'
+    patch:
+      tags: [events]
+      operationId: updateTicketType
+      summary: Change some fields of a ticket type (owners and staff)
+      description: |
+        A `quantity` below the units sold plus held is 409
+        `quantity_below_sold`. `null` clears `sales_start` or `sales_end`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TicketTypeUpdate' }
+      responses:
+        '200':
+          description: The updated ticket type.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TicketTypeEnvelope' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+
+  /api/events:
+    get:
+      tags: [public]
+      operationId: listPublicEvents
+      summary: Published events, for anyone
+      security: []
+      parameters:
+        - name: org
+          in: query
+          description: An org slug. An unknown slug gives an empty list.
+          schema: { type: string, maxLength: 100 }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of published events.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /api/events/{eventId}:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [public]
+      operationId: getPublicEvent
+      summary: One published event with its ticket types, for anyone
+      description: Draft and cancelled events are 404.
+      security: []
+      responses:
+        '200':
+          description: The event and its ticket types.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventDetail' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/events/{eventId}/cover:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [public]
+      operationId: getCover
+      summary: The cover image of a published event, for anyone
+      security: []
+      responses:
+        '200':
+          description: The image bytes, with `X-Content-Type-Options` `nosniff`.
+          headers:
+            X-Content-Type-Options:
+              schema: { const: nosniff }
+          content:
+            image/png:
+              schema: { type: string, contentMediaType: image/png }
+            image/jpeg:
+              schema: { type: string, contentMediaType: image/jpeg }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/events/{eventId}/orders:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    post:
+      tags: [orders]
+      operationId: createOrder
+      summary: Hold tickets for a published event
+      description: |
+        All or nothing: 409 `sold_out` holds nothing. Lines for the same ticket
+        type are added together. The same `Idempotency-Key` with the same body
+        returns the first response; with another body it is 409
+        `idempotency_conflict`. A total of 0 is created `paid` with its
+        tickets (D24); otherwise the order is `pending` with `tickets: []`
+        until it is paid.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              additionalProperties: false
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    required: [ticket_type_id, quantity]
+                    additionalProperties: false
+                    properties:
+                      ticket_type_id: { $ref: '#/components/schemas/Id' }
+                      quantity: { type: integer, minimum: 1, maximum: 1000000 }
+      responses:
+        '201':
+          description: The order and its tickets.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderWithTickets' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+
+  /api/orders/{orderId}:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    get:
+      tags: [orders]
+      operationId: getOrder
+      summary: One order (its buyer, or an owner or staff of the event's org)
+      responses:
+        '200':
+          description: The order and its tickets.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderWithTickets' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/orders/{orderId}/pay:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [orders]
+      operationId: payOrder
+      summary: Pay a pending order (its buyer only)
+      description: |
+        `4242424242424242` succeeds; `4000000000000002` is 402
+        `payment_declined` and the order stays pending; any other value is 400
+        `invalid_card` (D28). A member of the org who is not the buyer gets
+        403; anyone else 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [card_number]
+              additionalProperties: false
+              properties:
+                card_number:
+                  type: string
+                  examples: ['4242424242424242']
+      responses:
+        '200':
+          description: The paid order and its tickets.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderWithTickets' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '402': { $ref: '#/components/responses/PaymentDeclined' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+
+  /api/orders/{orderId}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [orders]
+      operationId: cancelOrder
+      summary: Cancel a pending order (its buyer only)
+      responses:
+        '200':
+          description: The cancelled order.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/me/orders:
+    get:
+      tags: [orders]
+      operationId: listMyOrders
+      summary: The caller's orders
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of orders.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /api/me/tickets:
+    get:
+      tags: [orders]
+      operationId: listMyTickets
+      summary: Tickets whose holder email is the caller's email
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of tickets.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TicketList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /api/orgs/{orgId}/orders:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [orders]
+      operationId: listOrgOrders
+      summary: Orders for the org's events (owners and staff)
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of orders.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OrderList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/orgs/{orgId}/orders/{orderId}/refunds:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [refunds]
+      operationId: createRefund
+      summary: Refund some tickets of a paid order (owners only)
+      description: |
+        Only `paid` or `partially_refunded` orders (409 `invalid_order_state`).
+        A ticket from another order is 400; an already void one 409
+        `already_refunded`; a checked-in one 409 `ticket_checked_in`. If any
+        ticket fails, nothing is refunded. Idempotent like order creation
+        (D26, D31).
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ticket_ids]
+              additionalProperties: false
+              properties:
+                ticket_ids:
+                  type: array
+                  minItems: 1
+                  uniqueItems: true
+                  items: { $ref: '#/components/schemas/Id' }
+      responses:
+        '201':
+          description: The refund and the order after it.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [refund, order]
+                additionalProperties: false
+                properties:
+                  refund: { $ref: '#/components/schemas/Refund' }
+                  order: { $ref: '#/components/schemas/Order' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+
+  /api/orgs/{orgId}/ledger:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      tags: [refunds]
+      operationId: getLedger
+      summary: The org's ledger entries and a summary of the whole org (owners only)
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of entries plus the summary.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor, summary]
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/LedgerEntry' }
+                  next_cursor: { $ref: '#/components/schemas/NextCursor' }
+                  summary: { $ref: '#/components/schemas/LedgerSummary' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/events/{eventId}/ticket-types/{ttId}/waitlist:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+      - $ref: '#/components/parameters/TicketTypeId'
+    post:
+      tags: [waitlist]
+      operationId: joinWaitlist
+      summary: Join the waitlist of a sold-out ticket type
+      description: |
+        Checks in order: 404, `sales_closed`, `not_sold_out`,
+        `already_on_waitlist` (D34).
+      responses:
+        '201':
+          description: The caller's position, from 1.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WaitlistPosition' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [waitlist]
+      operationId: leaveWaitlist
+      summary: Leave the waitlist
+      description: Leaving without being on the list is 404.
+      responses:
+        '204': { description: The caller left the list. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/events/{eventId}/ticket-types/{ttId}/waitlist/me:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+      - $ref: '#/components/parameters/TicketTypeId'
+    get:
+      tags: [waitlist]
+      operationId: getMyWaitlistPosition
+      summary: The caller's position on the waitlist
+      responses:
+        '200':
+          description: The caller's position.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WaitlistPosition' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/orgs/{orgId}/events/{eventId}/check-in:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/EventId'
+    post:
+      tags: [door]
+      operationId: checkIn
+      summary: Check in a ticket by its code (owners and staff)
+      description: |
+        A second check-in is 409 `already_checked_in`; a void ticket is 409
+        `ticket_void`; an unknown code or another event's ticket is 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              additionalProperties: false
+              properties:
+                code: { type: string, minLength: 1, maxLength: 1000 }
+      responses:
+        '200':
+          description: The checked-in ticket.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ticket]
+                additionalProperties: false
+                properties:
+                  ticket: { $ref: '#/components/schemas/Ticket' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+
+  /api/orgs/{orgId}/events/{eventId}/attendees:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [door]
+      operationId: listAttendees
+      summary: Every ticket of the event, with holder and status (owners and staff)
+      parameters:
+        - name: q
+          in: query
+          description: A case-insensitive substring of the holder's name or email. `%` and `_` match literally.
+          schema: { type: string, maxLength: 254 }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of attendees.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Attendee' }
+                  next_cursor: { $ref: '#/components/schemas/NextCursor' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/orgs/{orgId}/events/{eventId}/attendees/import:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/EventId'
+    post:
+      tags: [door]
+      operationId: importAttendees
+      summary: Issue complimentary tickets from a CSV file (owners and staff)
+      description: |
+        Columns `email`, `name`, `ticket_type` with a header row, UTF-8.
+        Invalid rows are skipped and reported. More tickets than `remaining`
+        rejects the whole file with 409 `sold_out`. Over 1 MB or 1,000 data
+        rows is 413 (D36).
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  contentMediaType: text/csv
+            encoding:
+              file:
+                contentType: text/csv
+      responses:
+        '200':
+          description: How many rows were imported, and the rows that were not.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [imported, errors]
+                additionalProperties: false
+                properties:
+                  imported: { type: integer, minimum: 0 }
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      required: [row, reason]
+                      additionalProperties: false
+                      properties:
+                        row: { type: integer, minimum: 1 }
+                        reason: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+
+  /api/orgs/{orgId}/events/{eventId}/attendees.csv:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [door]
+      operationId: exportAttendees
+      summary: Every ticket of the event as CSV (owners and staff)
+      description: |
+        Columns `ticket_id`, `email`, `name`, `ticket_type`, `status`,
+        `checked_in_at`. Cells that a spreadsheet would read as a formula get
+        a leading apostrophe (D37). Ticket codes are never exported.
+      responses:
+        '200':
+          description: The CSV file.
+          content:
+            text/csv:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/orgs/{orgId}/events/{eventId}/cover:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/EventId'
+    put:
+      tags: [door]
+      operationId: uploadCover
+      summary: Upload or replace the event's cover image (owners and staff)
+      description: |
+        PNG or JPEG, detected from the file's first bytes only (400
+        `unsupported_media_type` otherwise). Over 5 MB is 413.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  contentMediaType: application/octet-stream
+      responses:
+        '200':
+          description: Where the cover is served.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [cover_url]
+                additionalProperties: false
+                properties:
+                  cover_url: { type: string, examples: ['/api/events/0b0e7c9e-3b8e-4c1a-9f57-1c2d3e4f5a6b/cover'] }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+
+  /api/orgs/{orgId}/webhooks:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    post:
+      tags: [webhooks]
+      operationId: createWebhook
+      summary: Register a webhook (owners only)
+      description: |
+        `http` or `https` only. A host that resolves to a loopback, private,
+        link-local or metadata address is 400, unless it is listed in
+        `WEBHOOK_ALLOWED_HOSTS` (D40). The secret is returned only here.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url, events]
+              additionalProperties: false
+              properties:
+                url: { type: string, format: uri, minLength: 1, maxLength: 2048 }
+                events:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items: { $ref: '#/components/schemas/WebhookEventType' }
+      responses:
+        '201':
+          description: The webhook and its signing secret, shown once.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [webhook, secret]
+                additionalProperties: false
+                properties:
+                  webhook: { $ref: '#/components/schemas/Webhook' }
+                  secret: { type: string, minLength: 1 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+    get:
+      tags: [webhooks]
+      operationId: listWebhooks
+      summary: The org's webhooks, without secrets (owners only)
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of webhooks.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Webhook' }
+                  next_cursor: { $ref: '#/components/schemas/NextCursor' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/orgs/{orgId}/webhooks/{webhookId}:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/WebhookId'
+    delete:
+      tags: [webhooks]
+      operationId: deleteWebhook
+      summary: Delete a webhook and its pending deliveries (owners only)
+      responses:
+        '204': { description: The webhook is deleted. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/orgs/{orgId}/webhooks/{webhookId}/deliveries:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+      - $ref: '#/components/parameters/WebhookId'
+    get:
+      tags: [webhooks]
+      operationId: listDeliveries
+      summary: Delivery attempts of a webhook (owners only)
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of attempts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/DeliveryAttempt' }
+                  next_cursor: { $ref: '#/components/schemas/NextCursor' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: The token from register or login. Tokens expire after 24 hours and end at logout.
+
+  parameters:
+    OrgId:
+      name: orgId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    EventId:
+      name: eventId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    TicketTypeId:
+      name: ttId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    OrderId:
+      name: orderId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    WebhookId:
+      name: webhookId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    Limit:
+      name: limit
+      in: query
+      description: Page size. Default 50; above 100 is read as 100; below 1 or not an integer is 400 (D8).
+      schema: { type: integer, minimum: 1, default: 50 }
+    Cursor:
+      name: cursor
+      in: query
+      description: The `next_cursor` of the previous page of the same list. Any other value is 400 (D7).
+      schema: { type: string }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: 1 to 255 printable ASCII characters, scoped to the caller (D26).
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+        pattern: '^[\x20-\x7e]{1,255}$'
+
+  responses:
+    BadRequest:
+      description: |
+        Invalid input. `validation_error`, or a more specific code:
+        `invalid_local_time`, `invalid_card`, `max_per_order_exceeded`,
+        `unsupported_media_type`.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthenticated:
+      description: Missing, malformed, unknown, expired or logged-out token (`unauthenticated`).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    PaymentDeclined:
+      description: The card was declined (`payment_declined`).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: The caller can see the resource but their role may not do this (`forbidden`).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: The resource does not exist, or the caller may not see it (`not_found`).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: A state conflict; the code names it (for example `sold_out`, `slug_taken`, `last_owner`).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    PayloadTooLarge:
+      description: The body or the upload is too large (`payload_too_large`).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RateLimited:
+      description: Too many failed logins for this email (`rate_limited`).
+      headers:
+        Retry-After:
+          description: Seconds until the email may try again.
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    Id:
+      type: string
+      format: uuid
+    Timestamp:
+      type: string
+      format: date-time
+      description: UTC, whole seconds, `Z` suffix (D3).
+      pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$'
+    LocalTime:
+      type: string
+      description: A wall-clock time with no offset, `YYYY-MM-DDTHH:mm` or `YYYY-MM-DDTHH:mm:ss` (D18).
+      pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$'
+      examples: ['2027-03-14T10:00']
+    TimeZone:
+      type: string
+      description: An IANA time zone name (D19).
+      examples: ['America/Toronto']
+    Email:
+      type: string
+      format: email
+      maxLength: 254
+    Password:
+      type: string
+      minLength: 10
+      maxLength: 1024
+    Name:
+      type: string
+      minLength: 1
+      maxLength: 200
+    Slug:
+      type: string
+      pattern: '^[a-z0-9-]{3,40}$'
+    Role:
+      type: string
+      enum: [owner, staff]
+    NextCursor:
+      type: [string, 'null']
+      description: Pass as `cursor` to get the next page; null on the last page.
+
+    Error:
+      type: object
+      required: [error]
+      additionalProperties: false
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          additionalProperties: false
+          properties:
+            code:
+              type: string
+              enum:
+                - validation_error
+                - invalid_local_time
+                - invalid_card
+                - max_per_order_exceeded
+                - unsupported_media_type
+                - unauthenticated
+                - payment_declined
+                - forbidden
+                - not_found
+                - email_taken
+                - slug_taken
+                - already_member
+                - last_owner
+                - no_ticket_types
+                - event_cancelled
+                - quantity_below_sold
+                - sold_out
+                - sales_closed
+                - idempotency_conflict
+                - invalid_order_state
+                - already_refunded
+                - ticket_checked_in
+                - not_sold_out
+                - already_on_waitlist
+                - already_checked_in
+                - ticket_void
+                - payload_too_large
+                - rate_limited
+            message:
+              type: string
+
+    User:
+      type: object
+      required: [id, email, name, created_at]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        email: { type: string }
+        name: { type: string }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+    UserWithToken:
+      type: object
+      required: [user, token]
+      additionalProperties: false
+      properties:
+        user: { $ref: '#/components/schemas/User' }
+        token: { type: string, minLength: 20 }
+
+    Org:
+      type: object
+      required: [id, name, slug, created_at]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        name: { type: string }
+        slug: { $ref: '#/components/schemas/Slug' }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+    OrgEnvelope:
+      type: object
+      required: [org]
+      additionalProperties: false
+      properties:
+        org: { $ref: '#/components/schemas/Org' }
+    OrgWithRole:
+      type: object
+      required: [id, name, slug, created_at, role]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        name: { type: string }
+        slug: { $ref: '#/components/schemas/Slug' }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+        role: { $ref: '#/components/schemas/Role' }
+    OrgWithRoleList:
+      type: object
+      required: [items, next_cursor]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/OrgWithRole' }
+        next_cursor: { $ref: '#/components/schemas/NextCursor' }
+    Member:
+      type: object
+      required: [user, role]
+      additionalProperties: false
+      properties:
+        user: { $ref: '#/components/schemas/User' }
+        role: { $ref: '#/components/schemas/Role' }
+    MemberList:
+      type: object
+      required: [items, next_cursor]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Member' }
+        next_cursor: { $ref: '#/components/schemas/NextCursor' }
+
+    EventCreate:
+      type: object
+      required: [title, timezone, starts_at_local, ends_at_local]
+      additionalProperties: false
+      properties:
+        title: { $ref: '#/components/schemas/Name' }
+        description: { type: string, maxLength: 10000, default: '' }
+        timezone: { $ref: '#/components/schemas/TimeZone' }
+        starts_at_local: { $ref: '#/components/schemas/LocalTime' }
+        ends_at_local: { $ref: '#/components/schemas/LocalTime' }
+    EventUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        title: { $ref: '#/components/schemas/Name' }
+        description: { type: string, maxLength: 10000 }
+        timezone: { $ref: '#/components/schemas/TimeZone' }
+        starts_at_local: { $ref: '#/components/schemas/LocalTime' }
+        ends_at_local: { $ref: '#/components/schemas/LocalTime' }
+    Event:
+      type: object
+      required:
+        - id
+        - org_id
+        - title
+        - description
+        - timezone
+        - starts_at_local
+        - ends_at_local
+        - starts_at
+        - ends_at
+        - status
+        - cover_url
+        - created_at
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        org_id: { $ref: '#/components/schemas/Id' }
+        title: { type: string }
+        description: { type: string }
+        timezone: { type: string }
+        starts_at_local: { $ref: '#/components/schemas/LocalTime' }
+        ends_at_local: { $ref: '#/components/schemas/LocalTime' }
+        starts_at: { $ref: '#/components/schemas/Timestamp' }
+        ends_at: { $ref: '#/components/schemas/Timestamp' }
+        status:
+          type: string
+          enum: [draft, published, cancelled]
+        cover_url:
+          type: [string, 'null']
+          description: '`/api/events/{id}/cover`, or null when there is no cover (D38).'
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+    EventEnvelope:
+      type: object
+      required: [event]
+      additionalProperties: false
+      properties:
+        event: { $ref: '#/components/schemas/Event' }
+    EventDetail:
+      type: object
+      required: [event, ticket_types]
+      additionalProperties: false
+      properties:
+        event: { $ref: '#/components/schemas/Event' }
+        ticket_types:
+          type: array
+          items: { $ref: '#/components/schemas/TicketType' }
+    EventList:
+      type: object
+      required: [items, next_cursor]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Event' }
+        next_cursor: { $ref: '#/components/schemas/NextCursor' }
+
+    TicketTypeCreate:
+      type: object
+      required: [name, price_cents, quantity]
+      additionalProperties: false
+      properties:
+        name: { $ref: '#/components/schemas/Name' }
+        price_cents: { type: integer, minimum: 0, maximum: 100000000 }
+        quantity: { type: integer, minimum: 1, maximum: 1000000 }
+        max_per_order: { type: integer, minimum: 1, maximum: 1000, default: 10 }
+        sales_start:
+          type: [string, 'null']
+          format: date-time
+          description: An instant with `Z` or an offset (D20).
+        sales_end:
+          type: [string, 'null']
+          format: date-time
+          description: Must be after `sales_start`. Sales always close when the event starts.
+    TicketTypeUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { $ref: '#/components/schemas/Name' }
+        price_cents: { type: integer, minimum: 0, maximum: 100000000 }
+        quantity: { type: integer, minimum: 1, maximum: 1000000 }
+        max_per_order: { type: integer, minimum: 1, maximum: 1000 }
+        sales_start: { type: [string, 'null'], format: date-time }
+        sales_end: { type: [string, 'null'], format: date-time }
+    TicketType:
+      type: object
+      required:
+        - id
+        - event_id
+        - name
+        - price_cents
+        - quantity
+        - max_per_order
+        - sales_start
+        - sales_end
+        - remaining
+        - created_at
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        event_id: { $ref: '#/components/schemas/Id' }
+        name: { type: string }
+        price_cents: { type: integer, minimum: 0 }
+        quantity: { type: integer, minimum: 1 }
+        max_per_order: { type: integer, minimum: 1 }
+        sales_start:
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        sales_end:
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        remaining:
+          type: integer
+          minimum: 0
+          description: Quantity minus tickets sold or held by pending orders.
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+    TicketTypeEnvelope:
+      type: object
+      required: [ticket_type]
+      additionalProperties: false
+      properties:
+        ticket_type: { $ref: '#/components/schemas/TicketType' }
+
+    OrderItem:
+      type: object
+      required: [ticket_type_id, quantity, unit_price_cents]
+      additionalProperties: false
+      properties:
+        ticket_type_id: { $ref: '#/components/schemas/Id' }
+        quantity: { type: integer, minimum: 1 }
+        unit_price_cents: { type: integer, minimum: 0 }
+    Order:
+      type: object
+      required: [id, user_id, event_id, status, items, total_cents, expires_at, card_last4, created_at]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        user_id: { $ref: '#/components/schemas/Id' }
+        event_id: { $ref: '#/components/schemas/Id' }
+        status:
+          type: string
+          enum: [pending, paid, cancelled, expired, partially_refunded, refunded]
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/OrderItem' }
+        total_cents: { type: integer, minimum: 0 }
+        expires_at:
+          description: When the hold lapses; null for an order created paid (D24).
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        card_last4:
+          type: [string, 'null']
+          pattern: '^\d{4}$'
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+    OrderEnvelope:
+      type: object
+      required: [order]
+      additionalProperties: false
+      properties:
+        order: { $ref: '#/components/schemas/Order' }
+    OrderWithTickets:
+      type: object
+      required: [order, tickets]
+      additionalProperties: false
+      properties:
+        order: { $ref: '#/components/schemas/Order' }
+        tickets:
+          type: array
+          items: { $ref: '#/components/schemas/Ticket' }
+    OrderList:
+      type: object
+      required: [items, next_cursor]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Order' }
+        next_cursor: { $ref: '#/components/schemas/NextCursor' }
+
+    Ticket:
+      type: object
+      required:
+        - id
+        - order_id
+        - event_id
+        - ticket_type_id
+        - holder_email
+        - holder_name
+        - code
+        - status
+        - price_cents
+        - checked_in_at
+        - created_at
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        order_id:
+          description: Null for a complimentary ticket from a CSV import (D35).
+          oneOf:
+            - $ref: '#/components/schemas/Id'
+            - type: 'null'
+        event_id: { $ref: '#/components/schemas/Id' }
+        ticket_type_id: { $ref: '#/components/schemas/Id' }
+        holder_email: { type: string }
+        holder_name: { type: string }
+        code:
+          type: string
+          description: At least 128 random bits. Shown to the buyer, the holder and the org's owners and staff only (D30).
+        status:
+          type: string
+          enum: [valid, void, checked_in]
+        price_cents: { type: integer, minimum: 0 }
+        checked_in_at:
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+    TicketList:
+      type: object
+      required: [items, next_cursor]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Ticket' }
+        next_cursor: { $ref: '#/components/schemas/NextCursor' }
+    Attendee:
+      description: A ticket plus the name of its ticket type (D35).
+      type: object
+      required:
+        - id
+        - order_id
+        - event_id
+        - ticket_type_id
+        - holder_email
+        - holder_name
+        - code
+        - status
+        - price_cents
+        - checked_in_at
+        - created_at
+        - ticket_type_name
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        order_id:
+          oneOf:
+            - $ref: '#/components/schemas/Id'
+            - type: 'null'
+        event_id: { $ref: '#/components/schemas/Id' }
+        ticket_type_id: { $ref: '#/components/schemas/Id' }
+        holder_email: { type: string }
+        holder_name: { type: string }
+        code: { type: string }
+        status:
+          type: string
+          enum: [valid, void, checked_in]
+        price_cents: { type: integer, minimum: 0 }
+        checked_in_at:
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+        ticket_type_name: { type: string }
+
+    Refund:
+      type: object
+      required: [id, order_id, amount_cents, ticket_ids, created_at]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        order_id: { $ref: '#/components/schemas/Id' }
+        amount_cents: { type: integer, minimum: 0 }
+        ticket_ids:
+          type: array
+          items: { $ref: '#/components/schemas/Id' }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+    LedgerEntry:
+      type: object
+      required: [id, org_id, order_id, type, amount_cents, created_at]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        org_id: { $ref: '#/components/schemas/Id' }
+        order_id: { $ref: '#/components/schemas/Id' }
+        type:
+          type: string
+          enum: [payment, refund]
+        amount_cents:
+          type: integer
+          minimum: 0
+          description: Positive for both types (D32).
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+    LedgerSummary:
+      type: object
+      description: Covers the whole org, whatever page is returned. `net_cents = gross_cents - refunded_cents`.
+      required: [gross_cents, refunded_cents, net_cents]
+      additionalProperties: false
+      properties:
+        gross_cents: { type: integer, minimum: 0 }
+        refunded_cents: { type: integer, minimum: 0 }
+        net_cents: { type: integer }
+    WaitlistPosition:
+      type: object
+      required: [position]
+      additionalProperties: false
+      properties:
+        position: { type: integer, minimum: 1 }
+
+    WebhookEventType:
+      type: string
+      enum: [order.paid, order.refunded, ticket.checked_in, waitlist.promoted, event.cancelled]
+    Webhook:
+      type: object
+      required: [id, org_id, url, events, created_at]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        org_id: { $ref: '#/components/schemas/Id' }
+        url: { type: string }
+        events:
+          type: array
+          items: { $ref: '#/components/schemas/WebhookEventType' }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+    DeliveryAttempt:
+      type: object
+      required: [id, webhook_id, event_id, event_type, attempt, status_code, created_at]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        webhook_id: { $ref: '#/components/schemas/Id' }
+        event_id:
+          $ref: '#/components/schemas/Id'
+          description: The `id` of the delivered payload, the same on every retry.
+        event_type: { $ref: '#/components/schemas/WebhookEventType' }
+        attempt: { type: integer, minimum: 1, maximum: 5 }
+        status_code:
+          type: [integer, 'null']
+          description: The receiver's status, or null when there was no response.
+        created_at: { $ref: '#/components/schemas/Timestamp' }
