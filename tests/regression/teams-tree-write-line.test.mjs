@@ -60,6 +60,16 @@ test('a waiting entry whose client has gone leaves the line without running', as
   assert.equal(linesInUse(), 0);
 });
 
+test('an entry whose client was gone before it arrived does not run, even when a place is free', async () => {
+  const started = [];
+  const client = new AbortController();
+  client.abort();
+  const a = entry('early', started, 'a', client.signal);
+  await assert.rejects(a.result, /client gone/);
+  assert.deepEqual(started, []);
+  assert.equal(linesInUse(), 0, 'it left no entry behind');
+});
+
 test('an entry whose client was gone before it had to wait does not join the line', async () => {
   const started = [];
   const client = new AbortController();

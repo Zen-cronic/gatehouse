@@ -6,7 +6,8 @@
 // machine can make any request slow too. So a racing request is compared with
 // a control request sent at the same moment that takes none of the same
 // locks: only a second or more on top of the control counts.
-import { api } from './api.mjs';
+import assert from 'node:assert/strict';
+import { api, brief } from './api.mjs';
 import { createOrg, registerUser } from './fixtures.mjs';
 
 // The database's deadlock_timeout, less some slack for the control's own noise.
@@ -29,9 +30,12 @@ export async function quietOrg() {
   const org = await createOrg(owner.token);
   let n = 0;
   return {
-    control: () => {
+    // The control must have done its write: the time of a control that failed says nothing.
+    control: async () => {
       n += 1;
-      return timed(api('POST', `/api/orgs/${org.id}/teams`, { token: owner.token, body: { name: `Control ${n}` } }));
+      const sent = await timed(api('POST', `/api/orgs/${org.id}/teams`, { token: owner.token, body: { name: `Control ${n}` } }));
+      assert.equal(sent.res.status, 201, `the control request: ${brief(sent.res)}`);
+      return sent;
     },
   };
 }

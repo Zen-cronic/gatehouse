@@ -11,7 +11,8 @@
 // The line has no length limit and no timeout (T21): what waits here is
 // bounded by the open connections, and a refusal under load would cost more
 // than the wait. A request whose client has gone leaves the line without
-// running.
+// running, and one whose client had already gone when it arrived does not
+// run either.
 
 /** How many writes of one org may be in the database at once. */
 export const PLACES_IN_DATABASE = 2;
@@ -35,11 +36,13 @@ export function linesInUse(): number {
 /**
  * Runs `run` once the earlier entries of `key` leave it a place, and gives
  * the place to the next in line when `run` ends, whether it returns or
- * throws. An entry that is still waiting when `gone` aborts leaves the line
- * and rejects with `goneError()`; its `run` is never called. An entry that
- * already has its place runs to the end.
+ * throws. An entry whose `gone` is already aborted when it arrives, or that
+ * is still waiting when `gone` aborts, rejects with `goneError()`; its `run`
+ * is never called. An entry that already has its place runs to the end.
  */
 export async function inTurn<T>(key: string, gone: AbortSignal, goneError: () => Error, run: () => Promise<T>): Promise<T> {
+  // Gone before it arrived (while the token, the path or the body was read): nothing to do.
+  if (gone.aborted) throw goneError();
   let line = lines.get(key);
   if (!line) {
     line = { inDatabase: 0, waiting: [] };
@@ -51,10 +54,6 @@ export async function inTurn<T>(key: string, gone: AbortSignal, goneError: () =>
   } else {
     // The entry that finishes hands its place over, so `inDatabase` stays as it is.
     await new Promise<void>((resolve, reject) => {
-      if (gone.aborted) {
-        reject(goneError());
-        return;
-      }
       const leave = (): void => {
         const at = mine.waiting.indexOf(waiter);
         if (at >= 0) mine.waiting.splice(at, 1);

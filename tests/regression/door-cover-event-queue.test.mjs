@@ -41,4 +41,5 @@ test('40 buyers ordering on one event: every cover upload answers 200 and waits 
     await line.stop();
   }
   assert.deepEqual(line.unexpected, [], 'every order got 201 or 409 sold_out');
+  assert.equal(line.created(), line.quantity, 'the orders reached the event: every unit was taken');
 });

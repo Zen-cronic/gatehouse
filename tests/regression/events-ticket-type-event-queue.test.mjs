@@ -55,7 +55,10 @@ test('40 buyers ordering on one event, with edits of the event: ticket type writ
     assert.ok(median(edits) <= LINE_LIMIT, `orders answered during one ticket type edit: median ${median(edits)}, each ${edits.join(', ')}`);
     assert.ok(median(creates) <= LINE_LIMIT, `orders answered during one ticket type create: median ${median(creates)}, each ${creates.join(', ')}`);
 
+    assert.equal(line.created(), line.quantity, 'the orders reached the event: every unit was taken');
+
     // A cancellation at the same moment: the edit is either before it (200) or refused by it (409).
+    line.expectCancellation();
     const [cancel, lastEdit, lastCreate] = await Promise.all([
       api('POST', `${eventPath}/cancel`, { token }),
       api('PATCH', typePath, { token, body: { name: 'Last call' } }),
