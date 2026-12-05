@@ -185,6 +185,33 @@ function waitedForBody(req: FastifyRequest): boolean {
   return req.headers['transfer-encoding'] !== undefined || (length !== undefined && length !== '0');
 }
 
+const PLAIN_INTEGER = /^-?(?:0|[1-9][0-9]*)$/;
+const NUMBER_PARTS = /^-?([0-9]+)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?$/;
+
+/** True when a JSON number literal is exactly a whole number, such as `25`, `25.0` or `2.5e1`. */
+function isWholeNumberLiteral(source: string): boolean {
+  if (PLAIN_INTEGER.test(source)) return true;
+  const parts = NUMBER_PARTS.exec(source);
+  if (!parts) return false;
+  const [, whole = '', fraction = '', exponent = '0'] = parts;
+  const digits = whole + fraction;
+  const point = whole.length + Number(exponent);
+  // Every digit after the decimal point, once the exponent is applied, must be zero.
+  return /^0*$/.test(point <= 0 ? digits : digits.slice(point));
+}
+
+/**
+ * JSON.parse rounds a literal such as 100000000.000000001 to a whole number,
+ * which would then pass an integer check. Such a number is read as NaN, so
+ * every schema refuses it.
+ */
+function keepFractionsVisible(this: unknown, _key: string, value: unknown, context?: { source?: string }): unknown {
+  if (typeof value === 'number' && Number.isInteger(value) && context?.source !== undefined) {
+    if (!isWholeNumberLiteral(context.source)) return Number.NaN;
+  }
+  return value;
+}
+
 function decodeJsonBody(req: FastifyRequest): unknown {
   const contentType = req.headers['content-type'];
   if (typeof contentType !== 'string' || !JSON_CONTENT_TYPE.test(contentType)) {
@@ -195,7 +222,10 @@ function decodeJsonBody(req: FastifyRequest): unknown {
   if (bytes.length > JSON_BODY_LIMIT) throw payloadTooLarge();
   let parsed: unknown;
   try {
-    parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    parsed = JSON.parse(
+      new TextDecoder('utf-8', { fatal: true }).decode(bytes),
+      keepFractionsVisible as (this: unknown, key: string, value: unknown) => unknown,
+    );
   } catch {
     throw validationError('The body is not valid JSON');
   }
