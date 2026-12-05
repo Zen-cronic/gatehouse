@@ -12,7 +12,9 @@ import type { OrderTotals } from './pricing';
 //   partially_refunded  refunded
 //   cancelled, expired, refunded: final
 //
-// No other statement in the code base writes `orders.status`.
+// No other statement in the code base writes `orders.status`, with one
+// exception that lives in this file too: `expireLapsedOrders`, the same
+// change from `pending` to `expired` for many lapsed orders at once.
 
 export const ORDER_TRANSITIONS: Readonly<Record<OrderStatus, readonly OrderStatus[]>> = {
   pending: ['paid', 'cancelled', 'expired'],
@@ -99,6 +101,60 @@ export async function transitionOrder(tx: Tx, change: OrderTransition): Promise<
     );
   }
   return tx.maybeOne<OrderRow>(update, params);
+}
+
+export interface ExpiredOrders {
+  /** How many of the given orders were expired by this call. */
+  expired: number;
+  /** The units those orders held, added up per ticket type, in ascending ticket type id. */
+  freed: { ticket_type_id: string; units: number }[];
+}
+
+/**
+ * `transitionOrder` from `pending` to `expired` with hold 'lapsed', for many
+ * orders in one statement: each given order that is still pending and whose
+ * hold has lapsed by the database clock becomes `expired` and gives back its
+ * promo code redemption, exactly as the single change does. An order that
+ * is no longer pending, or whose hold is still live, is left alone.
+ *
+ * The caller holds the event lock and the lock on every ticket type these
+ * orders hold, which is what keeps payments, cancels and other releases of
+ * the same orders out; the statement takes the order row locks itself. It
+ * returns what the expired orders held, for the caller to release through
+ * `releaseStock`. Used by the sweeper and by the release at request time
+ * (`expireLockedOrders` in holds.ts); nothing else may call it.
+ */
+export async function expireLapsedOrders(tx: Tx, orderIds: readonly string[]): Promise<ExpiredOrders> {
+  if (orderIds.length === 0) return { expired: 0, freed: [] };
+  const rows = await tx.rows<{ ticket_type_id: string | null; units: number; expired: number }>(
+    `WITH changed AS (
+       UPDATE orders
+          SET status = 'expired'
+        WHERE id = ANY ($1::uuid[]) AND status = 'pending' AND expires_at <= statement_timestamp()
+        RETURNING id
+     ),
+     released AS (
+       UPDATE promo_redemptions
+          SET released_at = statement_timestamp()
+        WHERE order_id IN (SELECT id FROM changed) AND released_at IS NULL
+     ),
+     freed AS (
+       SELECT i.ticket_type_id, sum(i.quantity)::int AS units
+         FROM changed c
+         JOIN order_items i ON i.order_id = c.id
+        GROUP BY i.ticket_type_id
+     )
+     SELECT f.ticket_type_id, COALESCE(f.units, 0) AS units, n.expired
+       FROM (SELECT count(*)::int AS expired FROM changed) n
+       LEFT JOIN freed f ON true
+      ORDER BY f.ticket_type_id`,
+    [orderIds],
+  );
+  const freed: ExpiredOrders['freed'] = [];
+  for (const row of rows) {
+    if (row.ticket_type_id !== null && row.units > 0) freed.push({ ticket_type_id: row.ticket_type_id, units: row.units });
+  }
+  return { expired: rows[0]?.expired ?? 0, freed };
 }
 
 /** Like `transitionOrder`, but a refused change is 409 `invalid_order_state`. */

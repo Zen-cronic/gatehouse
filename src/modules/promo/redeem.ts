@@ -122,14 +122,15 @@ export async function checkRedeemable(
   const held = new Set(lockedTicketTypeIds);
   const limited = code.max_redemptions !== null;
   // One statement, run after the code's lock is held: the lapsed orders that
-  // still hold a redemption (found from the small index on pending orders by
-  // hold end), whether this user has a live redemption, and the live count.
+  // still hold a redemption (found from the index on this event's pending
+  // orders by hold end, so lapsed orders of other events are never read),
+  // whether this user has a live redemption, and the live count.
   const read = () =>
     tx.one<{ lapsed: string[]; used: boolean; live: number }>(
       `WITH lapsed AS MATERIALIZED (
          SELECT id, seq
            FROM orders
-          WHERE status = 'pending' AND expires_at <= statement_timestamp()
+          WHERE event_id = $4 AND status = 'pending' AND expires_at <= statement_timestamp()
        )
        SELECT ARRAY(
                 SELECT l.id
@@ -145,7 +146,7 @@ export async function checkRedeemable(
               CASE WHEN $3
                    THEN (SELECT count(*)::int FROM promo_redemptions WHERE promo_code_id = $1 AND released_at IS NULL)
                    ELSE 0 END AS live`,
-      [code.id, userId, limited],
+      [code.id, userId, limited, code.event_id],
     );
   let state = await read();
   // Nearly always nothing has lapsed. When something has, it is expired

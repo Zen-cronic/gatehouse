@@ -195,7 +195,7 @@ stateDiagram-v2
   refunded --> [*]
 ```
 
-`ORDER_TRANSITIONS` in `src/modules/orders/state.ts` is the whole table, and `transitionOrder` is the only statement that changes `orders.status`; any other change throws. An order is created only by `insertOrder`, as `pending` or, when free, `paid`. A change out of `pending` must say whether the hold has to be live (pay, cancel), lapsed (expiry) or either (event cancellation), and the database clock decides. Event cancellation is in `src/modules/refunds/event-cancel.ts`, refunds in `src/modules/refunds/refund.ts`.
+`ORDER_TRANSITIONS` in `src/modules/orders/state.ts` is the whole table, and `transitionOrder` is the only statement that changes `orders.status` (with `expireLapsedOrders` beside it, the same change to `expired` for many lapsed orders at once); any other change throws. An order is created only by `insertOrder`, as `pending` or, when free, `paid`. A change out of `pending` must say whether the hold has to be live (pay, cancel), lapsed (expiry) or either (event cancellation), and the database clock decides. Event cancellation is in `src/modules/refunds/event-cancel.ts`, refunds in `src/modules/refunds/refund.ts`.
 
 ### 6. Stock and the waitlist
 
@@ -884,11 +884,11 @@ setEventCancelHandler(async (tx: Tx, event: EventRow) => { ... });
 | `checkout.ts` | `POST /api/events/{eventId}/orders`: body schema, line merging, the order of checks, the bound on one order (`MAX_TICKETS_PER_ORDER`, 10,000) |
 | `place.ts` | `placeOrder`: reserve stock and write an order; shared by checkout and the promoter |
 | `payment.ts` | the mock cards, `payOrder`, `cancelOrder` |
-| `holds.ts` | `lockOrder`, `releaseLapsedHolds`, `settleLapsedHoldsOfEvent`, the expiry sweeper |
+| `holds.ts` | `lockOrder`, `expireLockedOrders`, `releaseLapsedHolds`, `settleLapsedHoldsOfEvent`, the expiry sweeper |
 | `promoter.ts` | `promoteWaitlist`, the waitlist catch-up loop |
 | `pricing.ts` | `priceOrder` |
 | `idempotency.ts` | `requestFingerprint`, `claimIdempotencyKey`, `storeIdempotentResponse` |
-| `state.ts` | `transitionOrder`, `insertOrder` |
+| `state.ts` | `transitionOrder`, `expireLapsedOrders`, `insertOrder` |
 | `locks.ts` | `lockEvent`, `lockTicketTypes`, `salesOpen`, `readOrderLines` |
 | `tickets.ts`, `ledger.ts` | `issueTickets`, `recordPayment` |
 | `read.ts` | `loadVisibleOrder` (scoped to the caller in SQL: the buyer, or a member who may see the event), `readOrderWithTickets` (one statement, one snapshot, the same check again) and the three list queries; the org list is filtered by `coveredEventsSql` from `src/shared/access.ts` |
@@ -910,7 +910,7 @@ Other modules import these from `src/modules/orders` (the folder's `index.ts` re
    ```
 
    The key row is inserted in that transaction under the primary key `(user_id, operation, key)`. A request that fails rolls back and leaves no key. A second request with the same key waits on the insert until the first commits, then gets the stored response; if the first rolled back, the second does the work.
-3. **Order status: `transitionOrder(tx, {orderId, from, to, hold?, cardLast4?})` in `state.ts`.** The only statement that changes `orders.status`. Allowed: `pending` to `paid`, `cancelled` or `expired`; `paid` to `partially_refunded` or `refunded`; `partially_refunded` to `refunded`. Anything else throws. It returns the updated row, or `null` when the order is no longer in `from` (`transitionOrderOrConflict` turns that into 409 `invalid_order_state`). A change from `pending` must pass `hold: 'live'` (pay, cancel: refused once `expires_at` has passed), `hold: 'lapsed'` (expiry) or `hold: 'any'` (an event cancellation, which cancels every pending order). Orders are created only by `insertOrder`, as `pending` or, when free, `paid`.
+3. **Order status: `transitionOrder(tx, {orderId, from, to, hold?, cardLast4?})` in `state.ts`.** The only statement that changes `orders.status`, with one sibling in the same file: `expireLapsedOrders`, the change from `pending` to `expired` for many lapsed orders at once (see "Holds and expiry"). Allowed: `pending` to `paid`, `cancelled` or `expired`; `paid` to `partially_refunded` or `refunded`; `partially_refunded` to `refunded`. Anything else throws. It returns the updated row, or `null` when the order is no longer in `from` (`transitionOrderOrConflict` turns that into 409 `invalid_order_state`). A change from `pending` must pass `hold: 'live'` (pay, cancel: refused once `expires_at` has passed), `hold: 'lapsed'` (expiry) or `hold: 'any'` (an event cancellation, which cancels every pending order). Orders are created only by `insertOrder`, as `pending` or, when free, `paid`.
 
 `src/shared/stock.ts` stays the only writer of `ticket_types.held` and `sold`.
 
@@ -946,7 +946,11 @@ The line in front of the row lock is what keeps a change to the event from starv
 - `serializeOrder` shows it as `expired`.
 - Pay and cancel go through `transitionOrder` with `hold: 'live'`, compared with the database clock under the row lock; a lapsed order is expired and released in that same request, and the answer is 409.
 - `releaseLapsedHolds` (below) expires the lapsed orders that hold the given ticket types and releases their stock, inside the caller's transaction.
-- The `order-expiry` loop expires what is left, each order in its own transaction.
+- The `order-expiry` loop expires what is left: the oldest lapsed orders, event by event, up to 500 in one short transaction (the event, the ticket types those orders hold in ascending id, then the orders).
+
+Lapsed orders are expired many at a time by `expireLockedOrders(tx, orderIds)` in `holds.ts`, for the sweeper and for a release at request time alike (updated 2026-12-05). It calls `expireLapsedOrders` in `state.ts`, one statement that moves every given order that is still pending and past its hold to `expired` and sets `released_at` on its promo redemption, exactly as `transitionOrder` does for one order, and returns the units those orders held per ticket type. Each ticket type then gets its units back in one `releaseStock`, which promotes as many people as units came back, first in line first, so the waitlist is served in the same order as when the orders are expired one by one. A transaction is a handful of statements whatever the number of orders in it. Measured on the build machine: a backlog of 100,000 lapsed orders clears in a few seconds (the figures are in H16 of `docs/decisions/orders.md`).
+
+Every read of lapsed holds is for one event and uses the index `orders_event_pending_expiry_idx` (pending orders by event and hold end, migration 0201): `findLapsedOrders` for a release, the probe in `settleLapsedHoldsOfEvent`, and the promo check in `checkRedeemable`. Its cost follows the lapsed holds of that event and never those of other events. Only the sweeper reads across events, and it takes the oldest 2,000 from `orders_pending_expiry_idx`. Do not write a read of lapsed orders that is not bound to an event.
 
 #### The lapsed-hold seam
 
@@ -962,7 +966,7 @@ releaseLapsedHolds(
 settleLapsedHoldsOfEvent(eventId: string): Promise<void>
 ```
 
-Two functions for every module that reads or reserves stock and must not count a lapsed, not yet swept hold as taken (D29). Both are the same code path as the sweeper: each lapsed order goes to `expired` through `transitionOrder`, its units go back through `releaseStock`, and the waitlist is served first, oldest order first. Do not write a second copy.
+Two functions for every module that reads or reserves stock and must not count a lapsed, not yet swept hold as taken (D29). Both are the same code path as the sweeper (`expireLockedOrders`): the lapsed orders go to `expired` in one statement, their units go back through `releaseStock`, one call per ticket type, and the waitlist is served first, first in line first. Do not write a second copy.
 
 `releaseLapsedHolds` is for code that is inside a transaction: checkout, the CSV import, the waitlist join, a quantity edit.
 
@@ -1089,7 +1093,7 @@ How an order uses a code:
 4. `placeOrder` gets the discount rule; the discount is computed by `priceOrder`, nowhere else. A waitlist promotion never passes a rule.
 5. `recordRedemption` writes the redemption row once the order exists.
 
-Releasing: `transitionOrder` (the one place an order's status changes) sets `released_at` in the same statement that moves an order from `pending` to `cancelled` or `expired`. That covers the buyer's cancel, an expiry at request time, the sweeper and an event cancellation. A refund is a change from `paid` and releases nothing.
+Releasing: `transitionOrder` sets `released_at` in the same statement that moves an order from `pending` to `cancelled` or `expired`, and so does `expireLapsedOrders`, its form for many lapsed orders at once (the sweeper and a release at request time). That covers the buyer's cancel, an expiry at request time, the sweeper and an event cancellation. A refund is a change from `paid` and releases nothing.
 
 The two guarantees and the lock that carries them:
 
