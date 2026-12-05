@@ -77,10 +77,13 @@ if (WHICH === 'P1') {
   const [owner] = await registerUsers(1);
   const buyers = await registerUsers(50, 16);
   const pool = [];
+  const perfOrg = await createOrg(owner.token);
   let adding = null;
   async function addEvent() {
     const labels = seatLabels(SEATS);
-    const s = await setupSeated(owner, labels);
+    // Every event in one org, as the spec's performance rule has it
+    // ("an org with 100 events"). The first version made an org per event.
+    const s = await setupSeated(owner, labels, { org: perfOrg });
     pool.push({ ...s, free: shuffle([...labels]) });
   }
   for (let k = 0; k < EVENTS; k += 10) {
@@ -140,6 +143,12 @@ if (WHICH === 'P1') {
 }
 
 const r = out.result;
-out.status = r.server_errors === 0 && (WHICH === 'P4' || r.p95 < LIMIT_MS) ? 'pass' : 'fail';
+// A run only counts when the measured requests did what the scenario is
+// about: every measured order answered 201 (P2, P4), every read 200. A run of
+// fast 4xx answers is not a pass.
+const wanted = WHICH === 'P2' || WHICH === 'P4' ? '201' : '200';
+const allAsExpected = r.requests > 0 && (r.responses[wanted] ?? 0) >= r.requests;
+out.status = r.server_errors === 0 && allAsExpected && (WHICH === 'P4' || r.p95 < LIMIT_MS) ? 'pass' : 'fail';
+if (!allAsExpected) out.note = `${out.note ? `${out.note}; ` : ''}not every measured request answered ${wanted}`;
 console.log(`RESULT ${JSON.stringify(out)}`);
 process.exit(out.status === 'pass' ? 0 : 1);

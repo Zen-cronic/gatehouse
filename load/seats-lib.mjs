@@ -24,9 +24,9 @@ export function pickSeats(labels, k) {
 
 export const rint = (lo, hi) => lo + Math.floor(Math.random() * (hi - lo + 1));
 
-/** A fresh org, a published event, and one seated ticket type (plus any extra types). */
-export async function setupSeated(owner, labels, { price_cents = 3000, max_per_order = 10, name = 'Stalls', extra = [] } = {}) {
-  const org = await createOrg(owner.token);
+/** A published event with one seated ticket type (plus any extra types), in `org` or in a fresh org. */
+export async function setupSeated(owner, labels, { price_cents = 3000, max_per_order = 10, name = 'Stalls', extra = [], org: inOrg = null } = {}) {
+  const org = inOrg ?? (await createOrg(owner.token));
   const event = await createEvent(owner.token, org.id);
   const body = { name, price_cents, seats: labels, max_per_order };
   const res = await api('POST', `/api/orgs/${org.id}/events/${event.id}/ticket-types`, { token: owner.token, body, timeoutMs: 60000 });

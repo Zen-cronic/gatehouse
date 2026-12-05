@@ -15,12 +15,14 @@ let passed = 0;
 let failed = 0;
 const notes = [];
 
-// What a FAIL line may show: method, path, status, error code and message, and
-// a short slice of the body. Never a token.
+// What a FAIL line may show: method, path, status, and the error code of an
+// error body. Never the body itself: a failed privacy check is exactly the
+// case where it holds a ticket code, a token or an email (changed after the
+// review of the seats landing, which showed a code surviving the old output).
 export function show(res) {
   if (!res) return 'no response';
-  const body = res.text ? res.text.slice(0, 300) : '';
-  return `${res.method} ${res.path} -> ${res.status} ${body}`;
+  const code = res.body?.error?.code;
+  return `${res.method} ${res.path} -> ${res.status}${typeof code === 'string' ? ` ${code}` : ''}`;
 }
 
 export function check(name, ok, detail = '') {

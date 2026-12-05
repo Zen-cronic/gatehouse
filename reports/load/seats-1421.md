@@ -48,3 +48,8 @@ The pass above was run by an independent agent. These reruns are the builder's o
 The figures, the machine's state at each run and the commands are in `docs/TEST-PLAN.md`, "Reserved seats", "Results". In short: C1, C2, C3, C4, C5, C7 and the new C8 (50 buyers on random pairs of 30 seats) pass 10 of 10 rounds; C6 holds every invariant in 30 of 30 rounds and misses the 2 s limit in 2 of them (2,103 ms and 2,505 ms); P1 p95 20 ms; P2 spread over 100 events p95 109 ms; P2 on two ticket types p95 1,123 ms (the known limit); P3 p95 25 ms; P4 alternated between main's build and the branch shows no difference beyond the spread between runs.
 
 A rerun at 14:37 to 14:46 was discarded. The P4 runs above leave 10,000 to 17,000 unpaid orders each; ten minutes later they lapse together, the sweeper needs many minutes to expire them (113,889 were waiting at 14:47), and until it has, every order creation reads that whole set first. Figures taken on a stack in that state say nothing about the code under test.
+
+## Updated 2026-12-05 16:02: after the review of the landing
+
+The review found that three of these scripts could pass without doing their work; all three were changed. A sell-out scenario (`seats-c3-sellout-50.mjs`, also C8) now fails unless every seat is sold. A performance run (`seats-perf.mjs`) fails unless every measured request got its expected status. P2 with `EVENTS=100` keeps its events in one org; it had made an org for each. Rerun after the changes and after three code fixes: P1 p95 16 ms; P2 in one org with 100 events p95 59 ms at 626 orders a second, all 201; C3 and C8 3 of 3 rounds; C7 as recorded in `docs/TEST-PLAN.md`.
+

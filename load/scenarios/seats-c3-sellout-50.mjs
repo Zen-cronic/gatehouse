@@ -55,6 +55,12 @@ await runRounds(ID, async () => {
   const inv = await checkSeats(owner, org, event, tt, labels);
   const repro = [...jo.problems, ...jp.problems, ...jr.problems, ...inv.problems];
   if (inv.counts.held !== 0) repro.push(`${inv.counts.held} seats still held although every winner paid`);
+  // A sell-out must sell: when the buyers can take every seat, each seat is
+  // sold (checkSeats has already refused a seat sold twice); in any case
+  // something is sold and every payment answered 200.
+  const sellout = BUYERS * Math.min(MIN, MAX) >= SEATS || SEATS <= 100;
+  if (sellout && inv.counts.sold !== SEATS) repro.push(`${inv.counts.sold} of ${SEATS} seats sold: the scenario is a sell-out`);
+  if (inv.counts.sold === 0 || pays.length === 0) repro.push('nothing was sold');
   if (repro.length) repro.push(`event ${event.id}, type ${tt.id} (${SEATS} seats); orders ${JSON.stringify(tally(orders))}; pays ${JSON.stringify(tally(pays))}`);
   const numbers = { orders: tally(orders), pays: tally(pays), sold: inv.counts.sold, available_left: inv.counts.available, worst_ms: Math.max(jo.worst, jp.worst) };
   return { ok: repro.length === 0, numbers, repro, note: `worst response ${worst} ms` };
