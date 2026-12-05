@@ -1,0 +1,6 @@
+# Outputs and saved state from acceptance runs; they can hold tokens.
+*.json
+*.log
+*.out
+*.done
+__pycache__/
