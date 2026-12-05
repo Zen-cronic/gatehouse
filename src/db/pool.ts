@@ -1,0 +1,84 @@
+import { Pool, types } from 'pg';
+import type { PoolClient, QueryResult, QueryResultRow } from 'pg';
+import { getConfig } from '../config';
+
+// bigint columns (sequence numbers, money sums, counts) arrive as JavaScript
+// numbers. Every value this app stores is far below 2^53.
+types.setTypeParser(types.builtins.INT8, (value) => Number(value));
+
+let pool: Pool | undefined;
+
+export function getPool(): Pool {
+  if (!pool) {
+    const { db } = getConfig();
+    pool = new Pool({
+      host: db.host,
+      port: db.port,
+      user: db.user,
+      database: db.database,
+      password: db.password,
+      max: db.poolMax,
+      idleTimeoutMillis: 30_000,
+      connectionTimeoutMillis: 10_000,
+      statement_timeout: 20_000,
+      idle_in_transaction_session_timeout: 30_000,
+      application_name: 'gatehouse-api',
+    });
+    // An idle client that loses its connection must not crash the process.
+    pool.on('error', () => undefined);
+  }
+  return pool;
+}
+
+export async function closePool(): Promise<void> {
+  if (pool) {
+    const closing = pool;
+    pool = undefined;
+    await closing.end();
+  }
+}
+
+interface Runner {
+  query<R extends QueryResultRow>(text: string, params?: unknown[]): Promise<QueryResult<R>>;
+}
+
+/**
+ * Something that can run SQL: the pool (`db`) or a transaction (`Tx`).
+ * Always pass values as parameters ($1, $2, ...), never by string building.
+ */
+export class Queryable {
+  constructor(private readonly runner: () => Runner) {}
+
+  query<R extends QueryResultRow = QueryResultRow>(text: string, params: unknown[] = []): Promise<QueryResult<R>> {
+    return this.runner().query<R>(text, params);
+  }
+
+  /** All rows. */
+  async rows<R extends QueryResultRow = QueryResultRow>(text: string, params: unknown[] = []): Promise<R[]> {
+    return (await this.query<R>(text, params)).rows;
+  }
+
+  /** The first row, or null. */
+  async maybeOne<R extends QueryResultRow = QueryResultRow>(text: string, params: unknown[] = []): Promise<R | null> {
+    return (await this.query<R>(text, params)).rows[0] ?? null;
+  }
+
+  /** The first row; throws when there is none (a programming error, answered as a 500). */
+  async one<R extends QueryResultRow = QueryResultRow>(text: string, params: unknown[] = []): Promise<R> {
+    const row = (await this.query<R>(text, params)).rows[0];
+    if (!row) throw new Error('Expected a row and got none');
+    return row;
+  }
+}
+
+/** A transaction handle. Functions that must run inside a transaction take a `Tx`, not a `Queryable`. */
+export class Tx extends Queryable {
+  readonly inTransaction = true as const;
+
+  constructor(client: PoolClient) {
+    super(() => client);
+  }
+}
+
+/** Runs each statement on any free pooled connection, outside a transaction. */
+export const db = new Queryable(() => getPool());
