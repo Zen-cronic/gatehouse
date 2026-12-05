@@ -429,7 +429,7 @@ setEventCancelHandler(async (tx: Tx, event: EventRow) => { ... });
 | `state.ts` | `transitionOrder`, `insertOrder` |
 | `locks.ts` | `lockEvent`, `lockTicketTypes`, `salesOpen`, `readOrderLines` |
 | `tickets.ts`, `ledger.ts` | `issueTickets`, `recordPayment` |
-| `read.ts` | `loadVisibleOrder` (scoped to the caller in SQL), `readOrderWithTickets` (one statement, one snapshot) and the three list queries |
+| `read.ts` | `loadVisibleOrder` (scoped to the caller in SQL: the buyer, or a member who may see the event), `readOrderWithTickets` (one statement, one snapshot, the same check again) and the three list queries; the org list is filtered by `coveredEventsSql` from `src/shared/access.ts` |
 
 The refunds module imports from `src/modules/orders` (the folder's `index.ts` re-exports everything below). This is the one allowed import between modules: these functions must exist once.
 

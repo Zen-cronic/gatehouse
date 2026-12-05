@@ -103,7 +103,7 @@ export function register(app: FastifyInstance): void {
     path: '/api/orders/:orderId',
     load: (ctx) => loadVisibleOrder(ctx.user, ctx.params.orderId as string),
     handler: async (ctx) => {
-      const { order, tickets } = await readOrderWithTickets(ctx.res.order, ctx.user);
+      const { order, tickets } = await readOrderWithTickets(ctx.res, ctx.user);
       return ok({ order: serializeOrder(order), tickets: tickets.map(serializeTicket) });
     },
   });
@@ -138,7 +138,7 @@ export function register(app: FastifyInstance): void {
     roles: ANY_MEMBER,
     paginated: true,
     handler: async (ctx) => {
-      const rows = await listOrdersOfOrg(ctx.org.id, ctx.page.after, ctx.page.limit);
+      const rows = await listOrdersOfOrg(ctx.access, ctx.page.after, ctx.page.limit);
       const now = new Date();
       return ok(ctx.paginate(rows, (row) => serializeOrder(row, now)));
     },
