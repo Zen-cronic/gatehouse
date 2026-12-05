@@ -23,6 +23,7 @@ src/http/multipart.ts     reads one uploaded file from a multipart body
 src/http/health.ts        GET /api/health
 src/shared/ids.ts         newId, isUuid, newSessionToken, hashSessionToken, newTicketCode, newWebhookSecret
 src/shared/time.ts        toIso, toIsoRequired, parseTimestamp
+src/shared/limits.ts      MAX_PRICE_CENTS, MAX_TICKET_QUANTITY, MAX_PER_ORDER
 src/shared/rows.ts        one TypeScript interface per table
 src/shared/serializers.ts row to JSON for every object in DECISIONS "Shapes"
 src/shared/stock.ts       seam: reserve, commit and release stock; waitlist promoter
@@ -92,7 +93,7 @@ Spec fields:
 | `query` | A `v.query({...})` schema for named query parameters. Result in `ctx.query`. |
 | `paginated: true` | Reads `limit` and `cursor` into `ctx.page`; `ctx.paginate(rows, serialize)` builds the response. |
 | `idempotencyKey: true` | Requires the header (1 to 255 printable ASCII). Result in `ctx.idempotencyKey`. |
-| `upload: { field: 'file', maxFileBytes }` | The route takes `multipart/form-data`. Result in `ctx.file` (`{ filename, declaredType, data }`). A bigger file is a 413. |
+| `upload: { field: 'file', maxFileBytes }` | The route takes `multipart/form-data`. Result in `ctx.file` (`{ filename, declaredType, data }`). A bigger file is a 413. A body that is not complete, well-formed multipart with a part named by `field` is a 400. |
 | `handler(ctx)` | Returns `ok(body)`, `created(body)`, `noContent()` or `raw(status, contentType, data, headers)`. |
 
 ### A complete example
@@ -203,7 +204,7 @@ For a PATCH field that can be cleared, use `v.optional(v.nullable(...))`: `undef
 
 Every listable table has a `seq` column (an identity, so creation order). A list reads `WHERE seq > ctx.page.after ORDER BY seq LIMIT ctx.page.limit + 1`, and `ctx.paginate(rows, serialize)` returns `{items, next_cursor}`. The rows must have a numeric `seq` property; when the order comes from a joined table, select that table's seq `AS seq`. To add fields beside the list (the ledger summary), spread it: `ok({ ...ctx.paginate(rows, serializeLedgerEntry), summary })`.
 
-`limit` follows D8 (default 50, above 100 treated as 100, anything else a 400). The cursor is the last seq plus an HMAC that binds it to the list: the method, the exact path with its ids, and the validated `query` object (the filters declared with `v.query`). A cursor from another list, from the same list with another filter value, or one the server did not issue, is a 400. A different `limit` is fine. Declare every filter of a list in `query`, and return a filter in one form (for example lower-cased) so equal filters bind equally.
+`limit` follows D8 (default 50, above 100 treated as 100, anything else a 400). The cursor is the last seq plus an HMAC that binds it to the list: `GET` (a HEAD request uses its GET's cursors), the exact path with its ids, and the validated `query` object (the filters declared with `v.query`). A cursor from another list, from the same list with another filter value, or one the server did not issue, is a 400. A different `limit` is fine. Declare every filter of a list in `query`, and return a filter in one form (for example lower-cased) so equal filters bind equally.
 
 ### Database access
 
@@ -213,7 +214,7 @@ withTransaction(async (tx) => { ... }, options?)    // BEGIN ... COMMIT; a throw
 isUniqueViolation(err, 'orgs_slug_key')             // to turn a unique index into a 409
 ```
 
-`withTransaction` runs the callback again from the start after a deadlock (40P01) or a serialization failure (40001), up to 6 tries. The callback must therefore only touch the database. `bigint` columns arrive as JavaScript numbers and timestamps as `Date`.
+`withTransaction` runs the callback again from the start after a deadlock (40P01) or a serialization failure (40001), up to 6 tries. The callback must therefore only touch the database. `bigint` columns arrive as JavaScript numbers and timestamps as `Date`. A `bigint` past 2^53 - 1 makes the query fail instead of being rounded (`src/db/int8.ts`). `SUM` over a `bigint` column returns `numeric`, which arrives as a string: write `SUM(amount_cents)::bigint` to get a checked number. Validate `price_cents`, `quantity` and `max_per_order` against `MAX_PRICE_CENTS`, `MAX_TICKET_QUANTITY` and `MAX_PER_ORDER` from `src/shared/limits.ts`; those caps keep every total exact.
 
 ### Logging
 
@@ -326,7 +327,7 @@ All in `migrations/0001_initial_schema.sql` (`0002` relaxes one format check). E
 Things to know:
 
 - `id` is a random UUID with a database default. `seq` is the hidden creation order. Never return `seq`.
-- Columns typed `timestamptz(0)` (`starts_at`, `ends_at`, `sales_start`, `sales_end`, `orders.expires_at`) store whole seconds, rounded on write, so the stored value is the value shown.
+- Columns typed `timestamptz(0)` (`starts_at`, `ends_at`, `orders.expires_at`) store whole seconds. `sales_start` and `sales_end` are `timestamptz(3)`: `v.timestamp()` keeps an input's fraction to the millisecond, so compare the parsed `Date` values as they are and store them as they are; the serializers cut to whole seconds.
 - A `refund` ledger entry needs a `refunds` row (`refund_id`); a `payment` entry must be above zero, so a free order writes none.
 - Deleting a webhook cascades to its deliveries and attempts.
 - Indexes for the list routes: `events (org_id, seq)`, `events (seq) WHERE status = 'published'`, `ticket_types (event_id, seq)`, `orders (user_id, seq)`, `orders (org_id, seq)`, `orders (expires_at) WHERE status = 'pending'`, `tickets (event_id, seq)`, `tickets (order_id, seq)`, `tickets (holder_email, seq)`, `ledger_entries (org_id, seq)`, `ledger_entries (org_id, type) INCLUDE (amount_cents)`, `waitlist_entries (ticket_type_id, seq)`, `webhooks (org_id, seq)`, `webhook_delivery_attempts (webhook_id, seq)`.
