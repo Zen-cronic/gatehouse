@@ -1,0 +1,136 @@
+# Harness
+
+How coding agents build this repo: where the harness files are, which agents and models do what, the rules they follow, and the commands that gate the work. This file was written before the first line of app code and is used during the build. The steering summary and the checkpoint history at the end are filled in as the day goes.
+
+## Where the harness lives
+
+| Path | What it is |
+|---|---|
+| `AGENTS.md`, `CLAUDE.md` | The always-loaded rules for every agent |
+| `.claude/agents/` | Agent definitions: `test-writer`, `reviewer`, `acceptance-judge` |
+| `.claude/skills/` | Task skills: `spec-to-tests`, `change-request`, `security-pass`, `load-pass`, `compose-check`, `docs-pass`, `attempts-log`, `commit-split`, `log-scrub` |
+| `harness/workflows/timed-spec-build.md` | The workflow for a one-day build to a written spec |
+| `harness/hooks/` | Ship gate, done check and compaction hooks (see "What enforced what") |
+| `harness/scripts/` | `compose-check.sh` (fresh-clone start), `check-clean.sh` (secret and private-word scan), `land.sh` (the landing gate, written during the event) |
+| `.agent-harness.json` | The check commands the hooks and scripts read |
+| `TIMELINE.md` | The lead's steering log and current status |
+| `DECISIONS.md`, `docs/decisions/` | Judgment calls where the spec is silent |
+| `docs/trace/` | Requirements mapped to tests |
+
+The harness was copied in from https://github.com/Zen-cronic/agent-harness with `install.sh vendor <repo> event`, before the first project file. Its version is in `harness/HARNESS_VERSION`.
+
+## How the work is organised
+
+- One lead session coordinates. It writes briefs, starts agents, rules on findings and keeps `TIMELINE.md` current. It writes no app code.
+- Workers are sub-agents. Each gets a written brief with the paths it owns, its limits and what it must report.
+- Test writers work from `SPEC.md` and `DECISIONS.md` only and never open the app code. Builders never edit tests.
+- Reviewers and the acceptance judge never see the conversation that produced the code.
+- A separate verifier reproduces every review finding (a curl or a failing test) before a builder is asked to fix it.
+- A mistake made twice becomes a rule in this file.
+
+## Agents and models
+
+| Agent | Model | Owns |
+|---|---|---|
+| Lead | Claude Fable 5.2 | `TIMELINE.md`, `HARNESS.md`, `DECISIONS.md`, `ATTEMPTS.md`, `SPEC.md`, `harness/scripts/land.sh`, briefs, rulings on findings |
+| Builder: foundation | Claude Fable 5.2 | Skeleton, Docker files, config, request pipeline, pagination, the full schema, auth, orgs, members, a stub for every module |
+| Builder: events | Claude Opus 5.5 | Events, ticket types, time zones, public routes |
+| Builder: orders | Claude Fable 5.2 | Orders, idempotency, payments, cancel, expiry, stock release and waitlist promotion, ledger writes |
+| Builder: refunds | Claude Fable 5.2 | Refunds, ledger route, waitlist routes, event-cancel effects |
+| Builder: door | Claude Opus 5.5 | Check-in, attendees, CSV import and export, cover images |
+| Builder: webhooks | Claude Opus 5.5 | Webhook routes, URL rules, delivery worker |
+| Test writers, one per spec area | Opus 5.5 where the builder is Fable; Fable 5.2 where the builder is Opus | `tests/`, `docs/trace/` |
+| Reviewer | Claude Fable 5.2, no conversation context | Reports only |
+| Second reviewer | Codex CLI with a GPT model, read-only sandbox | Reports only |
+| Verifier | Claude Opus 5.5 | Reproduces each finding |
+| Trace auditor | Codex CLI | Compares the spec with the tests |
+| Acceptance judge | Claude Fable 5.2 | Sees the spec and the running API only |
+| Load agent | Claude Opus 5.5 | `load/`, the seed script, `reports/` |
+| Docs agent | Claude Opus 5.5 | README, ARCHITECTURE, SECURITY |
+
+Why the models differ:
+
+- The strongest model builds where a bug costs most: the foundation, and the money and stock code.
+- A test writer never shares a model with the builder of the same module, so the two readings of the spec are independent.
+- Security-relevant code gets two independent reviews, one of them from a second model family.
+
+## Rules for every agent
+
+1. Read `SPEC.md`, `DECISIONS.md` and `AGENTS.md` before writing anything. `SPEC.md` is the scored contract. Section A of `DECISIONS.md` is binding: follow it even where you would have chosen otherwise, and say so in your report.
+2. Write only inside the paths your brief gives you. Read nothing outside this repo.
+3. Git: stage explicit paths only, never `git add -A` or `git add .`. If `.git/index.lock` exists, wait a few seconds and retry; never delete it. Never pull, rebase, stash, reset, amend or force-push unless your brief or `land.sh` does it for you.
+4. Commits are small and conventional: `type(scope): subject`, in plain language. End each message with one trailer line, `Co-Authored-By: Claude <model> <noreply@anthropic.com>`, and no session links.
+5. A new judgment call goes in your own decisions file (`docs/decisions/<module>.md` for builders, your trace file for test writers) and in your report.
+6. Three failed attempts at the same problem: stop, take the simplest version that passes, and report what you tried.
+7. Sample names in tests, seeds and docs are plain made-up full names and organisations, not the usual placeholders.
+8. No secrets, tokens, passwords or card numbers in code, tests, logs, commits or docs.
+9. Report what ran, what passed, what failed and what you skipped, with the commands. A partial result is called partial.
+
+## Rules for test writers
+
+Adopt `.claude/agents/test-writer.md` and follow `.claude/skills/spec-to-tests/SKILL.md`.
+
+- **Sources:** `SPEC.md` and `DECISIONS.md` only. Never open `src/`, `migrations/`, `Dockerfile`, `docker-compose.yml` or `package.json`.
+- **Framework:** `node:test` with the global `fetch`, `FormData` and `Blob`. No npm dependencies. Files end in `.test.mjs` and run with `node --test --test-force-exit --test-timeout=60000 "tests/**/*.test.mjs"`. Each file must also pass when run alone.
+- **Base URL:** from the environment variable `BASE_URL`, default `http://localhost:8080`.
+- **Isolation:** no file relies on a clean database or on another file. Each creates its own users, orgs and events with unique emails and slugs.
+- **Assertions:** the status, the exact error code, and the shapes the spec or `DECISIONS.md` define. Where both are silent, assert nothing and add an `ASSUMED` row to the trace file.
+- **Decision ids:** a test that pins a call from `DECISIONS.md` names it in its title, for example `D3: timestamps have no milliseconds`.
+- **Size:** one topic per file, about 300 lines at most. The landing gate tracks pass and fail per file.
+- **No sleeps,** except in the two gated kinds below. Close every server and handle you open.
+- **Tests that wait for a hold to expire** go in files named `*.expiry.test.mjs`. They skip unless `ORDER_HOLD_SECONDS` in the environment is between 1 and 5; the stack is then started with the same value.
+- **Tests that need a webhook delivered** go in files named `*.delivery.test.mjs`. They skip unless `WEBHOOK_TEST_HOST` is set. They start an HTTP server on the host (port 0, all interfaces) and register `http://${WEBHOOK_TEST_HOST}:<port>/...`. The stack then has `WEBHOOK_ALLOWED_HOSTS` set to that host. Read `WEBHOOK_RETRY_BASE_SECONDS` from the environment (default 2).
+- **Commits:** tests and your trace file only, in small commits, straight to `main` in the main checkout. After each commit run `git push origin main`; if it is rejected, carry on.
+- **Running:** you never start, stop or rebuild Docker. When `curl -s http://localhost:8080/api/health` answers and the routes you test exist, run your files to debug your tests. Where you believe the app is wrong, leave the test as the spec reads and report it. Until then, check that each file loads with `node --check`.
+
+Shared helpers live in `tests/helpers/`. Import them, do not copy them, and rely only on these exports:
+
+- `api.mjs`
+  - `BASE_URL`
+  - `api(method, path, { token, body, headers, form } = {})` returns `{ status, headers, body, text }`. It sends JSON when `body` is given and multipart when `form` is a `FormData`. The returned `body` is the parsed JSON, or `null`.
+  - `uniq(prefix)` returns a short unique lower-case string that is safe in emails and slugs.
+  - `expectError(res, status, code)` asserts the status and `body.error.code`.
+- `fixtures.mjs`
+  - `registerUser(overrides)` returns `{ user, token, email, password, name }`.
+  - `createOrg(token, overrides)` returns the org.
+  - `addMember(ownerToken, orgId, email, role)` returns the response.
+  - `createEvent(token, orgId, overrides)` returns a draft event. Defaults: zone `America/Toronto`, starting about 30 days ahead, 2 hours long.
+  - `createTicketType(token, orgId, eventId, overrides)` returns the ticket type. Defaults: `price_cents` 2500, `quantity` 10.
+  - `publishEvent(token, orgId, eventId)` returns the event.
+  - `setupPublishedEvent({ quantity, price_cents, max_per_order } = {})` returns `{ owner, org, event, ticketType }`.
+  - `createOrder(token, eventId, items, { key } = {})` returns the response. It sends a fresh `Idempotency-Key` unless `key` is given.
+  - `payOrder(token, orderId, card = '4242424242424242')` returns the response.
+  - `buyTickets(token, eventId, ticketTypeId, quantity = 1)` creates and pays an order and returns `{ order, tickets }`.
+  - `localTime(daysFromNow, hour = 10)` returns a wall-clock string `YYYY-MM-DDTHH:mm`. Negative days give the past.
+
+A helper that is not listed goes in your own `tests/helpers/<area>.mjs`.
+
+## Rules for builders
+
+- **Module boundaries:** the foundation creates every table and an empty, registered stub for every module. After that a builder edits only its own module folders, its own migration number range and `docs/decisions/<module>.md`.
+- **Migration ranges:** foundation 0001 to 0099, events 0100 to 0199, orders 0200 to 0299, refunds 0300 to 0399, door 0400 to 0499, webhooks 0500 to 0599.
+- **Tests:** never edit an existing test. Report a test you think misreads the spec. A regression test for a confirmed finding may be added as a new file under `tests/regression/`.
+- **Worktrees:** after the foundation, each builder works in its own git worktree on branch `build/<module>`, with its own Docker stack on its own port. The worktree's git-ignored `.env` sets the compose project name and the port.
+- **Landing:** the only way onto `main` is `harness/scripts/land.sh`, run from the worktree. It rebases on `main`, rebuilds the stack, runs every test file, refuses if a file that was green on `main` is now red, fast-forwards `main` and pushes.
+
+## Commands
+
+| What | Command |
+|---|---|
+| All tests | `node --test --test-force-exit --test-timeout=60000 "tests/**/*.test.mjs"` |
+| Land a branch | `harness/scripts/land.sh` |
+| Fresh-clone start | `harness/scripts/compose-check.sh --no-env` |
+| Secret and private-word scan | `harness/scripts/check-clean.sh --history` |
+| Second-model review | `codex exec -s read-only -C <checkout> -o <report file> "<brief>"` |
+
+## What enforced what
+
+The harness hooks in `harness/hooks/` fire only in a coding session started inside this repo, and the ship gate assumes a single stack on port 8080. Today's build was coordinated from a lead session with parallel builders, each with its own stack, so the hooks did not run. `harness/scripts/land.sh` took the ship gate's place: no change reached `main` without a rebuild and a full test run. The other checks (fresh-clone start, scans, load) were run as scripts at the end of each phase.
+
+## Steering summary
+
+To be written at the docs pass, from `TIMELINE.md`.
+
+## Checkpoint history
+
+To be filled from the landing log.
