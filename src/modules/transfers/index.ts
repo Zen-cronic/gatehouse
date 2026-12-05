@@ -35,7 +35,19 @@ import { lockEvent } from '../orders';
 /** At most this many transfers per ticket. */
 export const MAX_TRANSFERS = 3;
 
-const transferBody = v.object({ to_email: v.email() });
+/**
+ * A recipient address: the shared email rule (D4), and then the common
+ * internet form, so an address that cannot receive mail does not use up one
+ * of the three transfers. Local part: letters, digits and . ! # $ % & ' * +
+ * / = ? ^ _ ` { | } ~ -; domain: labels of letters, digits and inner hyphens.
+ */
+const RECIPIENT = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
+const recipientEmail = v.custom<string>((value, reject) => {
+  const email = v.email().parse(value, 'to_email');
+  if (!RECIPIENT.test(email)) reject('must be an email address that can receive mail');
+  return email;
+});
+const transferBody = v.object({ to_email: recipientEmail });
 
 /**
  * Stage 2: the ticket, if the caller holds it now. Emails are stored
@@ -58,19 +70,21 @@ interface Transferred {
 async function transferTicket(tx: Tx, user: AuthUser, ticketId: string, eventId: string, toEmail: string): Promise<Transferred> {
   const event = await lockEvent(tx, eventId);
   if (!event) throw notFound();
-  // The clock is read once the row is this transaction's, not when it began to wait.
-  const ticket = await tx.maybeOne<TicketRow & { now: Date }>(
-    'SELECT *, statement_timestamp() AS now FROM tickets WHERE id = $1 FOR UPDATE',
-    [ticketId],
-  );
   const holder = user.email.toLowerCase();
-  // Someone else moved it first: the caller no longer holds it.
-  if (!ticket || ticket.holder_email !== holder) throw notFound();
+  // Only the caller's own ticket is locked. Someone who moved it first made
+  // the caller no longer its holder: 404.
+  const ticket = await tx.maybeOne<TicketRow>(
+    'SELECT * FROM tickets WHERE id = $1 AND holder_email = $2 FOR UPDATE',
+    [ticketId, holder],
+  );
+  if (!ticket) throw notFound();
+  // The clock is read once the row is this transaction's, not when it began to wait.
+  const { now } = await tx.one<{ now: Date }>('SELECT clock_timestamp() AS now');
   if (toEmail === ticket.holder_email) throw validationError('to_email must be another person\'s email');
   // A ticket of a cancelled event is void (D23).
   if (ticket.status === 'void' || event.status === 'cancelled') throw conflict('ticket_void', 'The ticket is void');
   if (ticket.status === 'checked_in') throw conflict('ticket_checked_in', 'The ticket is checked in');
-  if (event.status !== 'published' || ticket.now.getTime() >= event.starts_at.getTime()) {
+  if (event.status !== 'published' || now.getTime() >= event.starts_at.getTime()) {
     throw conflict('transfer_closed', 'Transfers are closed for this event');
   }
   if (ticket.transfer_count >= MAX_TRANSFERS) {
@@ -78,7 +92,10 @@ async function transferTicket(tx: Tx, user: AuthUser, ticketId: string, eventId:
   }
   const updated = await tx.one<TicketRow>(
     `UPDATE tickets
-        SET holder_email = $2, code = $3, transfer_count = transfer_count + 1
+        SET holder_email = $2, code = $3, transfer_count = transfer_count + 1,
+            -- The recipient's own name when they have an account; never the
+            -- previous holder's name next to the new holder's email.
+            holder_name = COALESCE((SELECT u.name FROM users u WHERE u.email = $2), '')
       WHERE id = $1 AND status = 'valid'
      RETURNING *`,
     [ticket.id, toEmail, newTicketCode()],

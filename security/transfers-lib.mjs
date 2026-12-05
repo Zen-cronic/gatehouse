@@ -25,6 +25,8 @@ export function summary(name) {
   const count = (v) => results.filter((r) => r.verdict === v).length;
   console.log(`\n${name}: ${count('PASS')} pass, ${count('FAIL')} fail, ${count('INFO')} info`);
   for (const r of results.filter((x) => x.verdict === 'FAIL')) console.log(`  FAIL ${r.id} ${r.label} | ${r.evidence}`);
+  // A failed check fails the run, so an automated run sees the regression.
+  if (count('FAIL') > 0) process.exitCode = 1;
   return results;
 }
 

@@ -1,4 +1,5 @@
 import { db } from '../../db/pool';
+import type { Queryable } from '../../db/pool';
 import type { AuthUser } from '../../http/auth';
 import { notFound } from '../../http/errors';
 import { canSee, coveredEventsSql, loadAccess } from '../../shared/access';
@@ -114,8 +115,13 @@ export async function readOrderWithTickets(
 // scope column and ends with seq, so a page costs the same on a large org.
 
 /** A page of the caller's own orders, oldest first. */
-export async function listOrdersOfUser(userId: string, after: number, limit: number): Promise<OrderWithItemsRow[]> {
-  return db.rows<OrderWithItemsRow>(
+export async function listOrdersOfUser(
+  userId: string,
+  after: number,
+  limit: number,
+  q: Queryable = db,
+): Promise<OrderWithItemsRow[]> {
+  return q.rows<OrderWithItemsRow>(
     `${ORDER_SELECT} WHERE o.user_id = $1 AND o.seq > $2 ORDER BY o.seq LIMIT $3`,
     [userId, after, limit + 1],
   );
@@ -160,9 +166,22 @@ export function mayShowCode(
   return access !== null && canSee(access, eventTeamId);
 }
 
+/**
+ * The caller's access in an org as one snapshot: role and teams read in the
+ * same repeatable-read transaction, so a removal that lands in between can
+ * never pair an old role with an emptied team list. Null for a non-member.
+ */
+export async function accessSnapshot(q: Queryable, orgId: string, user: AuthUser): Promise<Access | null> {
+  const member = await q.maybeOne<{ role: Role }>('SELECT role FROM memberships WHERE org_id = $1 AND user_id = $2', [
+    orgId,
+    user.id,
+  ]);
+  return member ? loadAccess(q, orgId, user.id, member.role) : null;
+}
+
 /** The team of an event, or null. */
-export async function eventTeamId(eventId: string): Promise<string | null> {
-  const row = await db.maybeOne<{ team_id: string | null }>('SELECT team_id FROM events WHERE id = $1', [eventId]);
+export async function eventTeamId(eventId: string, q: Queryable = db): Promise<string | null> {
+  const row = await q.maybeOne<{ team_id: string | null }>('SELECT team_id FROM events WHERE id = $1', [eventId]);
   return row?.team_id ?? null;
 }
 
@@ -173,9 +192,10 @@ export async function eventTeamId(eventId: string): Promise<string | null> {
 export async function listTicketsOfBuyerOrders(
   orderIds: readonly string[],
   user: AuthUser,
+  q: Queryable = db,
 ): Promise<Array<TicketRow & { org_id: string; team_id: string | null; role: Role | null }>> {
   if (orderIds.length === 0) return [];
-  return db.rows<TicketRow & { org_id: string; team_id: string | null; role: Role | null }>(
+  return q.rows<TicketRow & { org_id: string; team_id: string | null; role: Role | null }>(
     `SELECT t.*, o.org_id, e.team_id, m.role
        FROM tickets t
        JOIN orders o ON o.id = t.order_id

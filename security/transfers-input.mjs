@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 // Ticket transfers, scenarios 4 and 5: odd to_email values and mass assignment.
 // Run: BASE_URL=http://localhost:8190 node security/transfers-input.mjs
 import {
@@ -239,7 +240,7 @@ await tryEmail('S4.type17', 'no local part', '@example.org', 'reject');
     if (r.status !== 200) pool.unshift(t);
   }
   record('S4.dom', null, 'odd domains', domainProbe.join(', '));
-  const reg = await api('POST', '/api/auth/register', { body: { email: `<b>${uniq('r')}</b>@example.org`, password: 'a-long-enough-password-1', name: 'Hortensia Belisario' } });
+  const reg = await api('POST', '/api/auth/register', { body: { email: `<b>${uniq('r')}</b>@example.org`, password: `pw-${randomBytes(12).toString('hex')}`, name: 'Hortensia Belisario' } });
   record('S4.reg', null, 'the same kind of address at registration (for comparison)', st(reg));
 }
 {

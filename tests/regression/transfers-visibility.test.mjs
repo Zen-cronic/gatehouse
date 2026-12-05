@@ -20,7 +20,7 @@ test('after a transfer only the new holder and the org see the code', async () =
 
   const before = await api('GET', `/api/tickets/${moved.id}`, { token: buyer.token });
   assert.equal(before.status, 200);
-  assert.equal(before.body.ticket.code, moved.code);
+  assert.ok(before.body.ticket.code === moved.code, 'the holder reads the code');
 
   // The org's owner is not the holder.
   expectError(await api('GET', `/api/tickets/${moved.id}`, { token: s.owner.token }), 404, 'not_found');
@@ -38,13 +38,13 @@ test('after a transfer only the new holder and the org see the code', async () =
   assert.equal(t.price_cents, moved.price_cents);
   assert.equal('code' in t, false, 'the previous holder is not shown the new code');
   const newCode = (await api('GET', `/api/tickets/${moved.id}`, { token: recipient.token })).body.ticket.code;
-  assert.notEqual(newCode, moved.code);
+  assert.ok(newCode !== moved.code, 'a new code was issued');
 
   // The buyer lost it; the recipient has it.
   expectError(await api('GET', `/api/tickets/${moved.id}`, { token: buyer.token }), 404, 'not_found');
   const mine = await api('GET', '/api/me/tickets', { token: recipient.token });
   assert.deepEqual(mine.body.items.map((x) => x.id), [moved.id]);
-  assert.equal(mine.body.items[0].code, newCode);
+  assert.ok(mine.body.items[0].code === newCode, 'the new holder sees the new code');
   const buyerList = await api('GET', '/api/me/tickets', { token: buyer.token });
   assert.deepEqual(buyerList.body.items.map((x) => x.id), [kept.id]);
 
@@ -53,12 +53,12 @@ test('after a transfer only the new holder and the org see the code', async () =
   const byId = new Map(asBuyer.body.tickets.map((x) => [x.id, x]));
   assert.equal(byId.get(moved.id).holder_email, recipient.email);
   assert.equal('code' in byId.get(moved.id), false);
-  assert.equal(byId.get(kept.id).code, kept.code);
+  assert.ok(byId.get(kept.id).code === kept.code, 'the buyer still sees the code of a ticket they hold');
 
   // Owner and staff see the new code.
   for (const token of [s.owner.token, staff.token]) {
     const view = await api('GET', `/api/orders/${order.id}`, { token });
-    assert.equal(view.body.tickets.find((x) => x.id === moved.id).code, newCode);
+    assert.ok(view.body.tickets.find((x) => x.id === moved.id).code === newCode, 'the org sees the new code');
   }
 
   // Attendees show the current holder.

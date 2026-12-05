@@ -205,7 +205,7 @@ errs.push(['old code check-in', await checkIn(owner.token, org.id, event.id, cod
 errs.push(['former holder read', await getTicket(holder1.token, ticket.id)]);
 for (const [label, r] of errs) {
   const echoes = [...allCodes].filter((c) => r.text.includes(c)).length;
-  record('S2.err', r.status >= 400 && r.status < 500 && (label === 'bad email' ? true : echoes === 0) && !hasTicketCodeKey(r.body),
+  record('S2.err', r.status >= 400 && r.status < 500 && echoes === 0 && !hasTicketCodeKey(r.body),
     `error body for "${label}" holds no ticket code`, `${st(r)}, message: ${JSON.stringify(String(r.body?.error?.message ?? '').slice(0, 90).replaceAll(liveCode, '<live code echoed>'))}`);
 }
 

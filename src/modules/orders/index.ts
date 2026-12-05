@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { db } from '../../db/pool';
+import { withTransaction } from '../../db/tx';
 import { forbidden, notFound } from '../../http/errors';
 import { ANY_MEMBER, ok, orgRoute, replay, userRoute } from '../../http/route';
 import { loadAccess } from '../../shared/access';
@@ -12,7 +13,7 @@ import { sweepExpiredOrders } from './holds';
 import { purgeOldIdempotencyKeys } from './idempotency';
 import { cancelOrder, payBody, payOrder } from './payment';
 import { promoteWaitlist, serveWaitlists } from './promoter';
-import { eventTeamId, listTicketsOfBuyerOrders, mayShowCode, listOrdersOfOrg, listOrdersOfUser, listTicketsOfHolder, loadVisibleOrder, readOrderWithTickets } from './read';
+import { accessSnapshot, eventTeamId, listTicketsOfBuyerOrders, mayShowCode, listOrdersOfOrg, listOrdersOfUser, listTicketsOfHolder, loadVisibleOrder, readOrderWithTickets } from './read';
 
 // What other modules may use from this one (see docs/ARCHITECTURE.md):
 // the pricing function, the idempotency helpers, the order status
@@ -108,9 +109,16 @@ export function register(app: FastifyInstance): void {
       const { order, tickets } = await readOrderWithTickets(ctx.res, ctx.user);
       // Addendum B: after a transfer only the new holder, and the org's owners
       // and the staff who may see the event, see the ticket's code. The buyer
-      // still sees the ticket and its holder_email.
-      const teamId = ctx.res.access ? await eventTeamId(order.event_id) : null;
-      const showCode = (ticket: (typeof tickets)[number]): boolean => mayShowCode(ticket, ctx.user, ctx.res.access, teamId);
+      // still sees the ticket and its holder_email. Who may see codes is read
+      // as one snapshot (role, teams, event team).
+      const view = await withTransaction(
+        async (tx) => {
+          const access = await accessSnapshot(tx, order.org_id, ctx.user);
+          return { access, teamId: access ? await eventTeamId(order.event_id, tx) : null };
+        },
+        { isolation: 'repeatable read' },
+      );
+      const showCode = (ticket: (typeof tickets)[number]): boolean => mayShowCode(ticket, ctx.user, view.access, view.teamId);
       return ok({
         order: serializeOrder(order),
         tickets: tickets.map((ticket) => (showCode(ticket) ? serializeTicket(ticket) : serializeTicketWithoutCode(ticket))),
@@ -124,27 +132,35 @@ export function register(app: FastifyInstance): void {
     path: '/api/me/orders',
     paginated: true,
     handler: async (ctx) => {
-      const rows = await listOrdersOfUser(ctx.user.id, ctx.page.after, ctx.page.limit);
-      const now = new Date();
-      // Addendum B: each order carries its tickets, under the same code rule
-      // as the order detail.
-      const tickets = await listTicketsOfBuyerOrders(
-        rows.slice(0, ctx.page.limit).map((row) => row.id),
-        ctx.user,
+      // The orders, their tickets and the caller's access in each org are
+      // read in one repeatable-read snapshot, so an order and its tickets
+      // always agree and a role is never paired with teams of another moment.
+      const { rows, byOrder } = await withTransaction(
+        async (tx) => {
+          const rows = await listOrdersOfUser(ctx.user.id, ctx.page.after, ctx.page.limit, tx);
+          const tickets = await listTicketsOfBuyerOrders(
+            rows.slice(0, ctx.page.limit).map((row) => row.id),
+            ctx.user,
+            tx,
+          );
+          const accessByOrg = new Map<string, Access>();
+          for (const ticket of tickets) {
+            if (ticket.role && !accessByOrg.has(ticket.org_id)) {
+              accessByOrg.set(ticket.org_id, await loadAccess(tx, ticket.org_id, ctx.user.id, ticket.role));
+            }
+          }
+          const byOrder = new Map<string, ReturnType<typeof serializeTicket>[]>();
+          for (const { org_id, team_id, role, ...ticket } of tickets) {
+            const show = mayShowCode(ticket, ctx.user, role ? (accessByOrg.get(org_id) ?? null) : null, team_id);
+            const list = byOrder.get(ticket.order_id as string) ?? [];
+            list.push(show ? serializeTicket(ticket) : (serializeTicketWithoutCode(ticket) as ReturnType<typeof serializeTicket>));
+            byOrder.set(ticket.order_id as string, list);
+          }
+          return { rows, byOrder };
+        },
+        { isolation: 'repeatable read' },
       );
-      const accessByOrg = new Map<string, Access>();
-      for (const ticket of tickets) {
-        if (ticket.role && !accessByOrg.has(ticket.org_id)) {
-          accessByOrg.set(ticket.org_id, await loadAccess(db, ticket.org_id, ctx.user.id, ticket.role));
-        }
-      }
-      const byOrder = new Map<string, ReturnType<typeof serializeTicket>[]>();
-      for (const { org_id, team_id, role, ...ticket } of tickets) {
-        const show = mayShowCode(ticket, ctx.user, role ? (accessByOrg.get(org_id) ?? null) : null, team_id);
-        const list = byOrder.get(ticket.order_id as string) ?? [];
-        list.push(show ? serializeTicket(ticket) : (serializeTicketWithoutCode(ticket) as ReturnType<typeof serializeTicket>));
-        byOrder.set(ticket.order_id as string, list);
-      }
+      const now = new Date();
       return ok(ctx.paginate(rows, (row) => ({ ...serializeOrder(row, now), tickets: byOrder.get(row.id) ?? [] })));
     },
   });

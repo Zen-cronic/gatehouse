@@ -32,9 +32,24 @@ Judgment calls made while building ticket transfers (`src/modules/transfers/`, A
 | Test T16 (test writer) | The transfer's answer carried the new code to the previous holder | Fixed: the answer has no `code` (now B13) |
 | Test T17 (test writer) | `GET /api/me/orders` items had no tickets | Fixed: items carry `tickets` under the code rule |
 | Security pass T1 (medium) | Staff whose teams do not cover the event, who bought and passed on a ticket, still saw the new code on their order reads | Reproduced, fixed with `tests/regression/transfers-team-staff-code.test.mjs`: the org's code view follows Addendum A (owners, and staff who may see the event) |
-| Security pass T2 (low) | `holder_name` stays the buyer's after a transfer | Kept: the spec's transfer changes `holder_email` and the code only, and its body has no name |
-| Security pass T3 (low) | `to_email` accepts odd but ASCII-valid forms (`<`, `>`, brackets) | Kept: it is the shared email rule (D4) used at registration too; responses are JSON and the CSV quotes cells |
+| Security pass T2 (low), review P1 | `holder_name` stays the buyer's after a transfer | Changed after the review: a transfer sets `holder_name` to the recipient's account name, or empty when they have none, so the door list shows the current holder (`tests/regression/transfers-recipient.test.mjs`) |
+| Security pass T3 (low), review P1 | `to_email` accepts forms that cannot receive mail (`<b>`, `/` in the domain, a leading hyphen, `[127.0.0.1]`), and such a transfer used up one of the three | Changed: on top of D4, `to_email` must be a common internet address (a local part of letters, digits and `.!#$%&'*+/=?^_\`{|}~-`, a domain of dotted labels); otherwise 400 and nothing changes. Registration keeps D4 |
 | Codex contract run | 90 of 91 checks and 40 of 40 race rounds pass; the one failure is that the stack refuses a loopback webhook receiver | Not a defect: the spec allows the refusal; the payload is covered by `tests/transfers/*.delivery.test.mjs` |
 | Load pass, correctness | 120 rounds over six race scenarios (transfer against check-in, refund, 2 and 10 transfers, a chain during cancellation, the limit), quiet and under background load: exactly one winner every round, no void or checked-in ticket with a working code | Pass |
 | Load pass P1 | Check-in p95 99 to 137 ms and `GET /api/me/tickets` 50 ms at 50 clients: under 500 ms, but not within 25% of earlier figures | Not shown to be a regression: the same run's control route was 38% to 120% slower than its own earlier figure, other stacks used most of the CPU, and transfers add no work to check-in (the new code checks in as fast as an old one). To settle with a back-to-back run on a quiet machine before the hand-in |
 | Load pass P2 | The attendee list's first page slows with event size (80,000 tickets: p95 about 980 ms at 50 clients) | Outside this module and not caused by it (the list reads `t.*` as before); sent to the door owner |
+
+## Post-landing review (Codex, 1b68b2e..042186f)
+
+| Severity | Finding | Ruling |
+|---|---|---|
+| P0 | A buyer removed from the org between the role read and the team read could get unrestricted code access on their order reads | Fixed: role, teams and the event's team are read in one repeatable-read snapshot (`accessSnapshot`). Not reproducible over HTTP on demand (the window is between two statements); covered by the snapshot itself |
+| P1 | `GET /api/me/orders` could show a pending order with issued tickets | Fixed: orders, tickets and access read in one repeatable-read transaction |
+| P1 | A page of 100 orders of 1,000 tickets each could exceed the JSON string limit | Kept, as a known limit: the spec asks for every ticket on the list; real pages are far smaller |
+| P1 | Previous holder's name on the door list | Fixed (see T2 above) |
+| P1 | Invalid recipient consumes a transfer | Fixed (see T3 above) |
+| P1 | `seat` missing from ticket objects | Belongs to the seats part, which adds `seat` to the shared serializers when it lands |
+| P2 | Start time read before the lock wait | Fixed: `clock_timestamp()` read after the ticket row is held |
+| P2 | Locking select not scoped to the holder | Fixed: the lock statement matches the caller's email; another holder's row is never read |
+| P2 | Test diagnostics could print codes | Fixed: code comparisons use `assert.ok` with plain messages |
+| P2 | Security probes exit 0 on a failed check; the error-echo check skipped one case; a password literal | Fixed in `security/transfers-*.mjs` |
