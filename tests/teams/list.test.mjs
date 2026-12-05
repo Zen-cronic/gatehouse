@@ -127,16 +127,16 @@ test('a non-member gets 404 on the team list; no token gets 401', async () => {
   expectError(await api('GET', teamsPath(org.id)), 401, 'unauthenticated');
 });
 
-test('A15: team members list {user: {id, email, name}, role}, oldest first', async () => {
+test('A15: team members list {user, role} with the org members list user, oldest first', async () => {
   const res = await listMembers(plain.token, teams[1].id);
   assertList(res);
   assert.equal(res.body.next_cursor, null, brief(res));
   assert.deepEqual(res.body.items.map((m) => m.user.id), people.map((p) => p.user.id), brief(res));
   assert.deepEqual(res.body.items.map((m) => m.role), ['lead', 'member', 'member'], brief(res));
-  res.body.items.forEach((m, i) => {
+  for (const [i, m] of res.body.items.entries()) {
     assert.deepEqual(Object.keys(m).sort(), ['role', 'user'], brief(res));
-    assertTeamUser(res, m.user, people[i]);
-  });
+    await assertTeamUser(res, m.user, people[i], org.id, owner.token);
+  }
 });
 
 test('team members page with limit and cursor', async () => {

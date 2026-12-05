@@ -75,16 +75,19 @@ export function assertTeam(res, team, { name, parent_team_id } = {}) {
   if (parent_team_id !== undefined) assert.equal(team.parent_team_id, parent_team_id, `team parent: ${b}`);
 }
 
-// A15: a team member's user is exactly {id, email, name}.
-export function assertTeamUser(res, user, person) {
+// A15: a team member's user has id, email and name, and equals the user object the
+// org members list returns for that user.
+export async function assertTeamUser(res, user, person, orgId, token) {
   const b = brief(res);
   assert.ok(user && typeof user === 'object', `user is an object: ${b}`);
-  assert.deepEqual(Object.keys(user).sort(), ['email', 'id', 'name'], `team member user keys: ${b}`);
-  if (person) {
-    assert.equal(user.id, person.user.id, `user id: ${b}`);
-    assert.equal(user.email, person.email, `user email: ${b}`);
-    assert.equal(user.name, person.name, `user name: ${b}`);
-  }
+  for (const key of ['id', 'email', 'name']) assert.ok(key in user, `team member user has ${key}: ${b}`);
+  assert.equal(user.id, person.user.id, `user id: ${b}`);
+  assert.equal(user.email, person.email, `user email: ${b}`);
+  assert.equal(user.name, person.name, `user name: ${b}`);
+  const members = await listAll(`/api/orgs/${orgId}/members`, token);
+  const inOrg = members.find((m) => m.user.id === person.user.id);
+  assert.ok(inOrg, `the user is in the org members list: ${b}`);
+  assert.deepEqual(user, inOrg.user, `team member user equals the org members list user: ${b}`);
 }
 
 export function assertList(res) {

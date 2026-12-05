@@ -58,7 +58,7 @@ test('owner adds staff in no team: 201 {team_id, user, role} (A15)', async () =>
   assert.deepEqual(Object.keys(res.body).sort(), ['role', 'team_id', 'user'], brief(res));
   assert.equal(res.body.team_id, S.id, brief(res));
   assert.equal(res.body.role, 'member', brief(res));
-  assertTeamUser(res, res.body.user, person);
+  await assertTeamUser(res, res.body.user, person, org.id, owner.token);
   assert.ok((await teamMemberIds(org.id, S.id, owner.token)).includes(person.user.id), brief(res));
 });
 
@@ -72,7 +72,7 @@ test('owner adds a lead to any team, a root included', async () => {
 test('rule 2: an owner can also join a team', async () => {
   const res = await addToTeam(owner.token, org.id, G.id, owner.user.id, 'lead');
   assert.equal(res.status, 201, brief(res));
-  assertTeamUser(res, res.body.user, owner);
+  await assertTeamUser(res, res.body.user, owner, org.id, owner.token);
 });
 
 test('a user may belong to several teams with one role in each', async () => {
@@ -118,7 +118,7 @@ test('A17: a lead adds a user who is already in a team of their subtree', async 
   const person = await staffIn(G);
   const res = await addToTeam(leadL.token, org.id, L.id, person.user.id, 'member');
   assert.equal(res.status, 201, brief(res));
-  assertTeamUser(res, res.body.user, person);
+  await assertTeamUser(res, res.body.user, person, org.id, owner.token);
 });
 
 test('A17: a lead adds a subtree user to a descendant team', async () => {
