@@ -89,6 +89,8 @@ export function register(app: FastifyInstance): void {
     authorize: (ctx) => {
       if (!ctx.res.isBuyer) throw forbidden();
     },
+    // Nothing or {} only: a malformed body must not cancel an order.
+    emptyBody: true,
     handler: async (ctx) => {
       const cancelled = await cancelOrder(ctx.res.order);
       return ok({ order: serializeOrder(cancelled) });
