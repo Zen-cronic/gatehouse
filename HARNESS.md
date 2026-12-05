@@ -13,7 +13,7 @@ How coding agents build this repo: where the harness files are, which agents and
 | `harness/workflows/review-after-change.md` | The rule that every significant change is reviewed by a model that did not write it, and what happens to a finding (written during the event) |
 | `harness/review-focus.md` | This project's risk list, given to every reviewer |
 | `harness/hooks/` | Ship gate, done check and compaction hooks (see "What enforced what") |
-| `harness/scripts/` | `compose-check.sh` (fresh-clone start), `check-clean.sh` (secret and private-word scan), `land.sh` (the landing gate), `new-worktree.sh` (a builder's worktree and stack) and `review.sh` (the second-model review), all three written during the event |
+| `harness/scripts/` | `compose-check.sh` (fresh-clone start), `check-clean.sh` (secret and private-word scan), `land.sh` (the landing gate), `new-worktree.sh` (a builder's worktree and stack), `review.sh` (the second-model review) and `check-doc-links.mjs` (the doc pointer check), the last four written during the event |
 | `.agent-harness.json` | The check commands the hooks and scripts read |
 | `TIMELINE.md` | The lead's steering log and current status |
 | `DECISIONS.md`, `docs/decisions/` | Judgment calls where the spec is silent |
@@ -145,6 +145,7 @@ A helper that is not listed goes in your own `tests/helpers/<area>.mjs`.
 | Land a branch (landings queue on one lock; app code committed straight to `main` runs under the same lock with `--hold`) | `harness/scripts/land.sh`, or `harness/scripts/land.sh --hold <command...>` from the main checkout |
 | Fresh-clone start | `harness/scripts/compose-check.sh --no-env` |
 | Secret and private-word scan | `harness/scripts/check-clean.sh --history` |
+| Doc pointers: paths, headings, ids, scripts and commits named in every Markdown file exist | `node harness/scripts/check-doc-links.mjs` |
 | Create a builder worktree | `harness/scripts/new-worktree.sh <name> <port>` |
 | Second-model review of a range | `harness/scripts/review.sh <base> [<head>]` |
 | Second-model review of the whole tree | `harness/scripts/review.sh --full` |
