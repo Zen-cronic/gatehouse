@@ -9,6 +9,7 @@ import { register as registerDoor } from './modules/door';
 import { register as registerEvents } from './modules/events';
 import { register as registerOrders } from './modules/orders';
 import { register as registerOrgs } from './modules/orgs';
+import { register as registerPromo } from './modules/promo';
 import { register as registerRefunds } from './modules/refunds';
 import { register as registerTeams } from './modules/teams';
 import { register as registerTransfers } from './modules/transfers';
@@ -34,6 +35,7 @@ function registerModules(app: FastifyInstance): void {
   registerWebhooks(app);
   registerTeams(app);
   registerTransfers(app);
+  registerPromo(app);
 }
 
 async function main(): Promise<void> {
