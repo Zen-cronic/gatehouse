@@ -2,6 +2,460 @@
 
 Gatehouse is one Node 24 process (TypeScript, Fastify 5) in front of PostgreSQL 17. It is a modular monolith: one folder per area of the spec, a shared request pipeline, and a few shared seams that the modules call instead of each other. This file is the handoff for module builders. Read it before writing a route.
 
+## The system in diagrams
+
+Nine diagrams, each drawn from the code it names. The sections below them give the detail.
+
+### 1. Containers and start-up
+
+```mermaid
+flowchart TB
+  client["Client"]
+  init["init: one-shot, writes random secrets"]
+  db[("db: postgres:17-alpine")]
+  migrate["migrate: one-shot, node dist/setup-database.js"]
+  api["api: node dist/server.js"]
+  vs[/"volume secrets: db_password"/]
+  vr[/"volume runtime-db-secret: runtime_db_password"/]
+  va[/"volume app-secret: app_key"/]
+  vd[/"volume db-data"/]
+  init -->|writes| vs
+  init -->|writes| vr
+  init -->|writes| va
+  vs -->|read only| db
+  vs -->|read only| migrate
+  vr -->|read only| migrate
+  vr -->|read only| api
+  va -->|read only| api
+  db --- vd
+  init -.->|"completed, then db starts"| db
+  db -.->|"healthy by pg_isready, then migrate starts"| migrate
+  migrate -.->|"completed, then api starts"| api
+  migrate -->|"as owner gatehouse: migrations, creates the API role"| db
+  api -->|"as gatehouse_app: rows only"| db
+  client -->|"published port 8080, health GET /api/health"| api
+```
+
+`docker compose up` runs four services in a fixed order: `init` writes three secrets into three volumes, `db` starts, the one-shot `migrate` applies `migrations/` as the schema owner and creates the API's role, and only then does `api` start. Each service mounts only the secret volumes it needs, so the API never sees the owner's password. Only the API publishes a port (8080, `GATEHOUSE_PORT` to change it), and its health check calls `/api/health`, which answers only once the migrations are applied and the routes are registered. See `docker-compose.yml`, `Dockerfile`, `src/setup-database.ts` and `src/server.ts`.
+
+### 2. Inside the API process
+
+```mermaid
+flowchart TB
+  client["Client"]
+  subgraph http["src/http"]
+    app["app.ts: Fastify, error mapper"]
+    pipeline["route.ts: the pipeline"]
+  end
+  subgraph modules["src/modules"]
+    auth
+    orgs
+    events
+    orders
+    refunds
+    door
+    webhooks
+    teams
+  end
+  subgraph shared["src/shared seams"]
+    stock["stock.ts"]
+    outbox["webhook-events.ts"]
+    access["access.ts"]
+    loops["loops.ts"]
+    limits["limits.ts"]
+    ser["serializers.ts"]
+  end
+  subgraph bg["background loops"]
+    sweeper["order-expiry, every 200 ms"]
+    catchup["waitlist-catch-up, every 1 s"]
+    worker["webhook-delivery, LISTEN and a 1 s poll"]
+    cleanup["auth-cleanup and idempotency-key-purge, every 60 s"]
+  end
+  pool[("src/db/pool.ts: one pg pool")]
+  client --> app --> pipeline
+  pipeline -->|loadAccess| access
+  pipeline --> modules
+  modules --> shared
+  refunds -->|"lock helpers, transitionOrder, releaseLapsedHolds"| orders
+  events -->|"queueOnEvent, releaseLapsedHolds"| orders
+  door -->|releaseLapsedHolds| orders
+  refunds -->|setEventCancelHandler| events
+  stock -.->|"promoter set by orders"| orders
+  loops --> bg
+  pipeline --> pool
+  modules --> pool
+  shared --> pool
+  bg --> pool
+```
+
+One Node process. Every route goes through the pipeline in `src/http/route.ts`, and modules talk to each other through the seams in `src/shared/` rather than directly. The four real imports between modules are drawn: `refunds`, `events` and `door` use the lock and hold helpers that `src/modules/orders/index.ts` exports, and `refunds` gives `events` the work an event cancellation does (`src/modules/events/cancellation.ts`). Loops are registered with `registerLoop` by `orders` (three), `auth` and `webhooks` (`src/modules/webhooks/worker.ts`), and `src/server.ts` starts them after the server listens.
+
+### 3. The request pipeline
+
+```mermaid
+flowchart TB
+  req(["Request: headers in, body not read yet"])
+  s1{"Stage 1: bearer token in sessions? userRoute and orgRoute"}
+  s2a{"Stage 2: every path id well formed?"}
+  s2b{"orgRoute: org exists and caller is a member?"}
+  acc["orgRoute: loadAccess puts team access in ctx.access"]
+  s2c{"load: every resource the path names exists and is visible?"}
+  s3a{"Stage 3: orgRoute, caller's role in roles?"}
+  s3b{"authorize passes?"}
+  held{"Did the caller send a body?"}
+  again["Run stages 1 to 3 again with what is true now"]
+  s4{"Stage 4: body or upload, Idempotency-Key, query, limit and cursor valid?"}
+  h["Stage 5: handler, lookups, 409 state checks, 402 last"]
+  done(["Response"])
+  em["Error mapper in app.ts: AppError to its status, stock CHECK to 409, else 500"]
+  req --> s1
+  s1 -->|"yes, or publicRoute"| s2a
+  s1 -->|401| em
+  s2a -->|404| em
+  s2a -->|"yes, orgRoute"| s2b
+  s2a -->|"yes, other routes"| s2c
+  s2b -->|404| em
+  s2b -->|yes| acc --> s2c
+  s2c -->|404| em
+  s2c -->|yes| s3a
+  s3a -->|403| em
+  s3a -->|yes| s3b
+  s3b -->|403| em
+  s3b -->|yes| held
+  held -->|yes| again
+  held -->|no| s4
+  again -->|"401, 404 or 403"| em
+  again -->|passes| s4
+  s4 -->|"400 or 413"| em
+  s4 -->|yes| h
+  h -->|"400, 409 or 402"| em
+  h --> done
+  em --> done
+```
+
+There are three route kinds: `publicRoute` (no token read), `userRoute` (any signed-in user) and `orgRoute` (a path with `:orgId`; the app refuses to start if such a path uses another kind). Stages 1 to 3 run in Fastify's `onRequest` hook, before the body is read, so a caller who should get 401, 404 or 403 never gets a 400 or 409. When the request has a body, stages 1 to 3 run again once it has arrived, so a logout or a role change made in the meantime counts. See `src/http/route.ts` (`runGate`) and `toErrorResponse` in `src/http/app.ts`.
+
+### 4. Buying a ticket
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant P as Pipeline
+  participant O as Orders module
+  participant DB as PostgreSQL
+  C->>P: POST /api/events/:eventId/orders with an Idempotency-Key
+  P->>O: createOrder, after the token, event and body checks
+  O->>DB: BEGIN, claim the idempotency key
+  alt same key and same body seen before
+    DB-->>O: the stored response
+    O-->>C: the stored response, exactly as first sent
+  else a new key
+    O->>DB: lockEvent, a place in the event's queue (advisory lock, shared), then the event row FOR SHARE
+    O->>DB: lock the ticket types in ascending id, FOR UPDATE
+    O->>O: max_per_order (400), key reused for another body (409), sales window by the clock after the locks (409)
+    O->>DB: release lapsed holds, serve the waitlist first
+    O->>DB: reserveStock into held, or 409 sold_out
+    O->>DB: insert the order (pending, expires_at) and its order_items
+    O->>DB: store the response under the key, COMMIT
+    O-->>C: 201 with the pending order
+  end
+  C->>P: POST /api/orders/:orderId/pay with card_number
+  P->>O: payOrder, only the buyer (else 403)
+  O->>O: invalid card (400), order not pending (409)
+  alt declined card
+    O-->>C: 402, the order stays pending and keeps its hold
+  else approved card
+    O->>DB: BEGIN, lockEvent, lock the ticket types, lock the order row
+    O->>DB: transitionOrder pending to paid, only while the hold is live (else expire it and 409)
+    O->>DB: commitHeldStock, held becomes sold
+    O->>DB: issueTickets
+    O->>DB: recordPayment, one payment row in ledger_entries
+    O->>DB: enqueueWebhookEvent order.paid, in the same transaction
+    O->>DB: COMMIT
+    O-->>C: 200 with the paid order and its tickets
+  end
+```
+
+Both steps take their locks in one fixed order (idempotency key, event queue and row, ticket types by ascending id, order row), so two transactions never wait on each other. A free order skips the hold: `placeOrder` reserves into `sold`, issues the tickets and queues `order.paid` at once, with no ledger entry. Payment, tickets, the ledger entry and the webhook event commit together or not at all, so a parallel second pay gets 409 and nothing is charged twice. See `src/modules/orders/checkout.ts`, `place.ts`, `payment.ts`, `locks.ts` and `ledger.ts`.
+
+### 5. Order states
+
+```mermaid
+stateDiagram-v2
+  [*] --> pending : checkout or waitlist promotion, total above 0
+  [*] --> paid : free order, paid at once
+  pending --> paid : pay with an approved card while the hold is live
+  pending --> cancelled : buyer cancels while the hold is live, or the event is cancelled
+  pending --> expired : hold lapsed, found by the sweeper, a request or an event cancellation
+  paid --> partially_refunded : refund of some tickets
+  paid --> refunded : refund of every live ticket, or the event is cancelled
+  partially_refunded --> refunded : refund of the rest, or the event is cancelled
+  cancelled --> [*]
+  expired --> [*]
+  refunded --> [*]
+```
+
+`ORDER_TRANSITIONS` in `src/modules/orders/state.ts` is the whole table, and `transitionOrder` is the only statement that changes `orders.status`; any other change throws. An order is created only by `insertOrder`, as `pending` or, when free, `paid`. A change out of `pending` must say whether the hold has to be live (pay, cancel), lapsed (expiry) or either (event cancellation), and the database clock decides. Event cancellation is in `src/modules/refunds/event-cancel.ts`, refunds in `src/modules/refunds/refund.ts`.
+
+### 6. Stock and the waitlist
+
+```mermaid
+flowchart LR
+  avail["available: quantity minus held minus sold"]
+  held["held: pending orders"]
+  sold["sold: live tickets, comps included"]
+  inc["quantity increase"]
+  wait{"Someone waiting, event published and not started?"}
+  first["First in line gets a one-ticket order"]
+  catchupLoop["waitlist-catch-up loop, every 1 s"]
+  avail -->|"checkout, total above 0"| held
+  avail -->|"free order or CSV import"| sold
+  held -->|pay| sold
+  held -->|"cancel, or expiry by a request or the sweeper"| wait
+  sold -->|"refund voids tickets"| wait
+  inc --> wait
+  catchupLoop -.-> wait
+  wait -->|yes| first
+  wait -->|no| avail
+  first -->|"price above 0, pending with a hold"| held
+  first -->|"free, paid at once"| sold
+  held -->|"event cancelled, no promotion"| avail
+  sold -->|"event cancelled, no promotion"| avail
+```
+
+Stock is two counters on each `ticket_types` row, and the CHECK `ticket_types_stock_check` refuses an oversell. Every unit given back goes through `releaseStock` in `src/shared/stock.ts`, which calls the waitlist promoter in the same transaction, so a released unit goes to the first person waiting before anyone can buy it; checkout also serves the waitlist before it reserves. Event cancellation is the one release that skips promotion: it clears the waitlist instead. The promoter and the catch-up loop are in `src/modules/orders/promoter.ts`, and the expiry paths in `src/modules/orders/holds.ts`.
+
+### 7. Webhooks
+
+```mermaid
+sequenceDiagram
+  participant A as Module action
+  participant DB as PostgreSQL
+  participant W as Delivery worker
+  participant R as Receiver
+  A->>DB: BEGIN, the action's own writes
+  A->>DB: enqueueWebhookEvent, one webhook_events row and one webhook_deliveries row per subscribed webhook
+  A->>DB: pg_notify, then COMMIT (the event commits or rolls back with the action)
+  DB-->>W: the notification wakes the worker (also a 1 s poll and a retry timer)
+  W->>DB: claim due rows FOR UPDATE SKIP LOCKED, count the attempt, set a lease, write an attempt row
+  W->>W: same org, secret decrypts, address allowed after DNS lookup
+  W->>R: POST with X-Gatehouse-Timestamp and X-Gatehouse-Signature (HMAC SHA-256), 5 s limit
+  R-->>W: a status code, or a timeout or network error
+  W->>DB: record the outcome on the attempt row and the delivery, only under its own lease
+  alt 2xx
+    Note over W,DB: delivered
+  else failed, fewer than 5 attempts
+    Note over W,DB: retry after WEBHOOK_RETRY_BASE_SECONDS times 2 to the power of (attempt minus 1)
+  else fifth failure
+    Note over W,DB: failed for good
+  end
+  Note over W,DB: After a restart, nothing is lost. A claimed attempt already counts, its next try is due at lease end plus backoff, and an unfinished attempt is recorded as lost.
+```
+
+The event is written in the action's own transaction (the outbox in `src/shared/webhook-events.ts`), so an action that rolls back sends nothing and a committed one is never lost. Who receives it is decided once, at that moment: an `org` webhook gets every event of its org, a `lead` webhook only events of teams its creator leads. The worker holds no transaction or row lock during the HTTP call, caps attempts in flight per webhook, and no delivery gets more than five attempts. See `src/modules/webhooks/worker.ts`, `sender.ts` (signature) and `address-rules.ts` (which addresses may be called).
+
+### 8. Teams and access
+
+```mermaid
+flowchart TB
+  req(["orgRoute request from a member"])
+  pipe["Pipeline: loadAccess into ctx.access, again after a held-back body"]
+  owner{"Role is owner?"}
+  inTeam{"Staff in at least one team?"}
+  ownerAll["Owner: sees and manages everything"]
+  open["Staff in no team: sees every event, leads nothing"]
+  cov["Covered: events with no team, or a team in the subtree of one of the caller's teams"]
+  led["Led: events of a team in the subtree of a team the caller leads"]
+  write["Every write: lockAccess first, reads the role and teams again under a lock"]
+  covers["Needs covers, else 404: events, the org's orders, door routes, seeing an order to refund"]
+  leads["Needs leads, else 403: refunds, ledger, webhooks, team members, sub-teams, moving an event between teams"]
+  req --> pipe --> owner
+  owner -->|yes| ownerAll
+  owner -->|"no, staff"| inTeam
+  inTeam -->|no| open
+  inTeam -->|yes| cov
+  cov -->|"if lead somewhere"| led
+  cov -.-> covers
+  led -.-> leads
+  ownerAll -.-> covers
+  ownerAll -.-> leads
+  pipe -.-> write
+```
+
+`src/shared/access.ts` and `src/shared/access-rules.ts` are the only places team rules live; modules ask `canSee`, `coveredEventsSql`, `leads`, `mayHandleMoney` and `isLeadAnywhere`. The pipeline loads the caller's access once per gate pass (`src/http/route.ts`), and each write transaction calls `lockAccess` first: it share-locks the team tree and the caller's membership row, so a removal, a role change or a team move waits for the write to finish. Seeing is answered with 404 and leading with 403, so a caller cannot learn that an event outside their teams exists. Team routes and tree locks are in `src/modules/teams/`.
+
+### 9. The data model
+
+```mermaid
+erDiagram
+  users ||--o{ sessions : "signs in with"
+  users ||--o{ memberships : "joins"
+  orgs ||--o{ memberships : "has"
+  orgs ||--o{ teams : "has"
+  teams |o--o{ teams : "parent of"
+  teams ||--o{ team_memberships : "has"
+  memberships ||--o{ team_memberships : "placed in teams by"
+  orgs ||--o{ events : "runs"
+  teams |o--o{ events : "owns"
+  events ||--o| event_covers : "has"
+  events ||--o{ ticket_types : "sells"
+  users ||--o{ orders : "places"
+  events ||--o{ orders : "for"
+  orders ||--|{ order_items : "has"
+  ticket_types ||--o{ order_items : "ordered in"
+  orders |o--o{ tickets : "issues"
+  ticket_types ||--o{ tickets : "of"
+  orders ||--o{ refunds : "refunded by"
+  refunds |o--o{ tickets : "voids"
+  orders ||--o{ ledger_entries : "paid in"
+  refunds ||--o| ledger_entries : "recorded as"
+  ticket_types ||--o{ waitlist_entries : "waited for in"
+  users ||--o{ waitlist_entries : "waits in"
+  orgs ||--o{ webhooks : "has"
+  users |o--o{ webhooks : "created"
+  orgs ||--o{ webhook_events : "outbox of"
+  webhook_events ||--o{ webhook_deliveries : "queued as"
+  webhooks ||--o{ webhook_deliveries : "receives"
+  webhook_deliveries ||--o{ webhook_delivery_attempts : "tried in"
+  users ||--o{ idempotency_keys : "owns"
+
+  users {
+    uuid id PK
+    text email
+    text name
+    text password_hash
+  }
+  sessions {
+    uuid id PK
+    bytea token_hash
+    uuid user_id FK
+    timestamptz expires_at
+  }
+  login_attempts {
+    bigint id PK
+    text email
+    timestamptz attempted_at
+  }
+  orgs {
+    uuid id PK
+    text name
+    text slug
+  }
+  memberships {
+    uuid org_id PK, FK
+    uuid user_id PK, FK
+    text role "owner or staff"
+  }
+  teams {
+    uuid id PK
+    uuid org_id FK
+    uuid parent_team_id FK
+    text name
+  }
+  team_memberships {
+    uuid team_id PK, FK
+    uuid user_id PK, FK
+    uuid org_id FK
+    text role "lead or member"
+  }
+  events {
+    uuid id PK
+    uuid org_id FK
+    uuid team_id FK "null for no team"
+    text status
+    timestamptz starts_at
+  }
+  event_covers {
+    uuid event_id PK, FK
+    text content_type
+    bytea bytes
+  }
+  ticket_types {
+    uuid id PK
+    uuid event_id FK
+    integer quantity
+    integer held
+    integer sold
+  }
+  orders {
+    uuid id PK
+    uuid user_id FK
+    uuid event_id FK
+    text status
+    bigint total_cents
+    timestamptz expires_at
+  }
+  order_items {
+    uuid order_id PK, FK
+    uuid ticket_type_id PK, FK
+    integer quantity
+    integer unit_price_cents
+  }
+  tickets {
+    uuid id PK
+    uuid order_id FK "null for an import"
+    uuid ticket_type_id FK
+    text code
+    text status
+    uuid refund_id FK
+  }
+  refunds {
+    uuid id PK
+    uuid order_id FK
+    bigint amount_cents
+    text reason
+  }
+  ledger_entries {
+    uuid id PK
+    uuid order_id FK
+    uuid refund_id FK
+    text type "payment or refund"
+    bigint amount_cents
+  }
+  waitlist_entries {
+    uuid id PK
+    uuid ticket_type_id FK
+    uuid user_id FK
+    bigint seq "place in line"
+  }
+  webhooks {
+    uuid id PK
+    uuid org_id FK
+    text url
+    text scope "org or lead"
+    uuid created_by FK
+  }
+  webhook_events {
+    uuid id PK
+    uuid org_id FK
+    text type
+    jsonb payload
+  }
+  webhook_deliveries {
+    uuid id PK
+    uuid event_id FK
+    uuid webhook_id FK
+    text status
+    integer attempts
+    timestamptz next_attempt_at
+  }
+  webhook_delivery_attempts {
+    uuid id PK
+    uuid delivery_id FK
+    integer attempt
+    integer status_code
+  }
+  idempotency_keys {
+    uuid user_id PK, FK
+    text operation PK
+    text key PK
+    text fingerprint
+    jsonb response_body
+  }
+```
+
+Every table here is created in `migrations/0001_initial_schema.sql`, except `teams` and `team_memberships` and the `team_id`, `created_by` and `scope` columns, which `migrations/0600_teams.sql` adds. A team and a team membership point at their org together with their own id, so a row can never reach a team of another org. `ledger_entries` is append-only by trigger, holds at most one `payment` per order and one entry per refund, and the API's role may only read and insert it. `login_attempts` stands alone: failed logins by email, for the login limit.
+
 ## Layout
 
 ```
@@ -35,7 +489,7 @@ src/shared/safe-error.ts  describeError: what may be logged about an error
 src/modules/<name>/index.ts   exports register(app); one folder per module
 ```
 
-Modules: `auth`, `orgs` (orgs and members), `events` (events, ticket types, public routes), `orders` (orders, payments, idempotency, expiry), `refunds` (refunds, ledger route, waitlist routes), `door` (check-in, attendees, CSV, covers), `webhooks` (routes and the delivery worker).
+Modules: `auth`, `orgs` (orgs and members), `events` (events, ticket types, public routes), `orders` (orders, payments, idempotency, expiry), `refunds` (refunds, ledger route, waitlist routes), `door` (check-in, attendees, CSV, covers), `webhooks` (routes and the delivery worker), `teams` (teams and team members; the access rules are in `src/shared/access.ts`).
 
 Rules for a module:
 

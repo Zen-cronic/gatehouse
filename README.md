@@ -95,6 +95,27 @@ The addendum's scenarios (P11 to P14, C14 to C20, S13 to S18 in `docs/TEST-PLAN.
 
 A modular monolith: one folder per area of the spec under `src/modules/`, one request pipeline in `src/http/`, and a few shared seams in `src/shared/` that modules call instead of each other. Detail, with the rules for module builders, is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
+```mermaid
+flowchart LR
+  client["Client"]
+  subgraph apiBox["api container, port 8080"]
+    pipeline["Request pipeline: 401, 404, 403, 400, then the handler"]
+    mods["Modules: auth, orgs, events, orders, refunds, door, webhooks, teams"]
+    loops["Background loops: hold sweeper, waitlist catch-up, webhook worker, cleanup"]
+  end
+  subgraph dbBox["db container"]
+    pg[("PostgreSQL 17")]
+  end
+  setup["init and migrate: one-shot start-up"]
+  receiver["Webhook receiver, outside"]
+  client --> pipeline --> mods --> pg
+  loops --> pg
+  loops -->|"signed POST"| receiver
+  setup -->|"secrets, migrations, the API role"| pg
+```
+
+Nine more diagrams (start-up, the API process, the pipeline, buying a ticket, order states, stock and the waitlist, webhooks, team access and the data model) are in [The system in diagrams](docs/ARCHITECTURE.md#the-system-in-diagrams).
+
 | Topic | Where to read it | Code |
 |---|---|---|
 | Request pipeline and its fixed check order (401, 404, 403, 400, then the handler) | [The request pipeline](docs/ARCHITECTURE.md#the-request-pipeline) | `src/http/route.ts` |
