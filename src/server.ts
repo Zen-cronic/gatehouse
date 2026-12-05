@@ -12,6 +12,7 @@ import { register as registerOrgs } from './modules/orgs';
 import { register as registerRefunds } from './modules/refunds';
 import { register as registerWebhooks } from './modules/webhooks';
 import { startLoops, stopLoops } from './shared/loops';
+import { FaultBudget } from './shared/process-faults';
 import { describeError } from './shared/safe-error';
 
 // Start order: read config, wait for the database and for the migrations
@@ -56,9 +57,15 @@ async function main(): Promise<void> {
   };
   process.on('SIGTERM', () => shutdown('SIGTERM'));
   process.on('SIGINT', () => shutdown('SIGINT'));
-  process.on('unhandledRejection', (reason) => {
-    app.log.error({ error: describeError(reason) }, 'unhandled promise rejection');
-  });
+  // An error that escapes every handler is logged and the process carries
+  // on; only a storm of them ends it (see process-faults.ts).
+  const faults = new FaultBudget();
+  const escaped = (kind: string) => (reason: unknown): void => {
+    app.log.error({ error: describeError(reason) }, kind);
+    if (faults.record()) shutdown('too many escaped errors');
+  };
+  process.on('unhandledRejection', escaped('unhandled promise rejection'));
+  process.on('uncaughtException', escaped('uncaught exception'));
 
   await waitForDatabase();
   await assertRuntimeRole();
