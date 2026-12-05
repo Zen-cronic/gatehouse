@@ -1,7 +1,7 @@
 import { db } from '../../db/pool';
 import { withTransaction } from '../../db/tx';
 import { conflict, notFound } from '../../http/errors';
-import { lockEvent, lockTicketTypes, releaseLapsedHolds } from '../orders';
+import { lockEvent, lockEventTicketTypes, lockTicketTypes, releaseLapsedHolds } from '../orders';
 
 // The waitlist routes: join, leave and read your position. Promotion itself
 // lives in the orders module (the promoter the stock seam calls whenever
@@ -30,14 +30,12 @@ export async function loadWaitlistTarget(eventId: string, ticketTypeId: string):
   return { eventId, ticketTypeId };
 }
 
-/** Thrown inside the transaction to start again with more ticket types locked. */
-class NeedsMoreLocks extends Error {
-  constructor(readonly ticketTypeIds: string[]) {
-    super('More ticket types must be locked');
+/** Thrown inside the transaction to start again with every ticket type of the event locked. */
+class NeedsEveryLock extends Error {
+  constructor() {
+    super('Every ticket type of the event must be locked');
   }
 }
-
-const LOCK_ROUNDS = 3;
 
 /**
  * Joins the waitlist of a ticket type. In order (D34):
@@ -52,24 +50,26 @@ const LOCK_ROUNDS = 3;
  * Returns the caller's position, counted in the same transaction.
  */
 export async function joinWaitlist(userId: string, eventId: string, ticketTypeId: string): Promise<number> {
-  let extraLocks: string[] = [];
-  for (let round = 1; ; round += 1) {
+  // The first try locks this ticket type only. If a lapsed order holds it
+  // together with a ticket type that is not locked, the transaction starts
+  // again with every ticket type of the event locked; an order holds ticket
+  // types of one event only, so then no lapsed hold is out of reach.
+  let lockAll = false;
+  for (;;) {
     try {
       return await withTransaction(async (tx): Promise<number> => {
         const event = await lockEvent(tx, eventId);
         if (!event || event.status !== 'published') throw notFound();
-        const locked = await lockTicketTypes(tx, [ticketTypeId, ...extraLocks], eventId);
+        const locked = lockAll ? await lockEventTicketTypes(tx, eventId) : await lockTicketTypes(tx, [ticketTypeId], eventId);
         if (!locked.some((row) => row.id === ticketTypeId)) throw notFound();
         if (event.now.getTime() >= event.starts_at.getTime()) {
           throw conflict('sales_closed', 'The event has started');
         }
 
         // A lapsed order that also holds a ticket type not locked here is
-        // left alone and reported; start again with that type locked too.
+        // left alone and reported; start again with every type locked.
         const lapsed = await releaseLapsedHolds(tx, locked.map((row) => row.id), { locked: true });
-        if (lapsed.unlockedTicketTypeIds.length > 0 && round < LOCK_ROUNDS) {
-          throw new NeedsMoreLocks(lapsed.unlockedTicketTypeIds);
-        }
+        if (lapsed.unlockedTicketTypeIds.length > 0) throw new NeedsEveryLock();
 
         // Read after the release: the row is locked, so this is the stock now.
         const stock = await tx.one<{ remaining: number }>(
@@ -93,8 +93,8 @@ export async function joinWaitlist(userId: string, eventId: string, ticketTypeId
         return place.position;
       });
     } catch (err) {
-      if (!(err instanceof NeedsMoreLocks)) throw err;
-      extraLocks = [...new Set([...extraLocks, ...err.ticketTypeIds])];
+      if (!(err instanceof NeedsEveryLock) || lockAll) throw err;
+      lockAll = true;
     }
   }
 }
