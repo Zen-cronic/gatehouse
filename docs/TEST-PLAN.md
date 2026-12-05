@@ -151,6 +151,24 @@ Security:
 | FT-S4 | A team lead's ledger: fees and tax of events the lead does not lead, of other teams and of other orgs | `summary.fees_cents` and `summary.tax_cents` cover exactly the entries the lead may list |
 | FT-S5 | Refunds: a refund never pays back more than was paid for a ticket, never pays a ticket back twice, and never returns the fee; a cancellation returns each amount once | `refunded_cents` per ticket is `price_paid + tax` (refund) or `price_paid + fee + tax` (cancellation); the ledger never goes negative |
 
+### Ticket transfers
+
+Run against the transfers stack by a security agent on another model, a load agent, and the Codex CLI writing contract and concurrency tests from the spec text alone.
+
+| Id | Kind | Scenario | Pass |
+|---|---|---|---|
+| TC1 | Correctness under load | Transfer at the same moment as a check-in with the old code, 10 rounds | Exactly one wins each round: checked in and the transfer gets 409 `ticket_checked_in`, or transferred and the check-in gets 404 |
+| TC2 | Correctness under load | Transfer at the same moment as a refund, 10 rounds | Void and the transfer gets 409 `ticket_void`, or transferred and then refunded; the void ticket's code admits nobody |
+| TC3 | Correctness under load | 2 and 10 transfers of one ticket at once, 10 rounds | One 200, the rest 404 |
+| TC4 | Correctness under load | A chain of three transfers while the event is cancelled, 10 rounds | Afterwards every ticket is void and no code, old or new, admits |
+| TP1 | Performance | Ticket read, the tickets list by holder email and check-in, 50 clients | p95 under 500 ms and within 25% of today's numbers |
+| TS1 | Security | Both ticket routes as the buyer after a transfer, the former holder, an org owner and staff who are not the holder, a member of another team, another org's owner, a stranger | 404 for each |
+| TS2 | Security | Every response to anyone but the holder and the org's owners and staff: order reads, lists, webhook payloads, error messages, logs | No ticket code |
+| TS3 | Security | Check-in with the old code right after a transfer | 404 |
+| TS4 | Security | `to_email` in odd forms: the holder's own in another case, very long, non-ASCII, CR and LF, arrays, numbers, null | 400, nothing changes |
+| TS5 | Security | Mass assignment of `holder_email`, `code`, `transfer_count`, `status` in the transfer body | 400, nothing changes |
+| TS6 | Security | Many transfers at once at the third and fourth step | `transfer_count` never passes 3 |
+
 ## Hand-in criteria
 
 - P1 to P8 pass on the seeded org; P9 and P10 pass or are listed in the README's known limitations with numbers.
