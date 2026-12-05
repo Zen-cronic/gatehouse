@@ -1,13 +1,14 @@
 import type { FastifyInstance } from 'fastify';
-import { Readable } from 'node:stream';
 import { db } from '../../db/pool';
+import { forbidden, notFound, validationError } from '../../http/errors';
 import { withTransaction } from '../../db/tx';
 import { ANY_MEMBER, ok, orgRoute, raw } from '../../http/route';
 import { v } from '../../http/validate';
-import type { TicketRow } from '../../shared/rows';
+import type { Role, TicketRow } from '../../shared/rows';
 import { serializeAttendee } from '../../shared/serializers';
 import { toIso } from '../../shared/time';
 import { csvLine } from './csv';
+import { ExportStream, takeExportSlot } from './export-stream';
 import { loadOrgEvent } from './load';
 
 // The attendee list (D35) and the CSV export (D37). Both read the event's
@@ -59,12 +60,27 @@ function exportPage(rows: ExportRow[]): string {
  * stops reading holds only its own response in memory, never a database
  * connection; no single string has to hold the whole file.
  */
-async function readExport(eventId: string): Promise<Buffer[]> {
+async function readExport(
+  caller: { orgId: string; userId: string },
+  eventId: string,
+  signal: AbortSignal,
+): Promise<Buffer[]> {
   return withTransaction(
     async (tx) => {
+      // The first statement fixes the snapshot, so the caller's right to
+      // export and the rows exported are read at the same instant: a member
+      // removed before it gets 404 and sees nothing added after the removal.
+      const member = await tx.maybeOne<{ role: Role }>(
+        'SELECT role FROM memberships WHERE org_id = $1 AND user_id = $2',
+        [caller.orgId, caller.userId],
+      );
+      if (!member) throw notFound();
+      if (!ANY_MEMBER.includes(member.role)) throw forbidden();
       const pages: Buffer[] = [Buffer.from(csvLine(EXPORT_COLUMNS), 'utf8')];
       let after = 0;
       for (;;) {
+        // A client that has gone away gets no more pages read for it.
+        if (signal.aborted) throw validationError('The client closed the request');
         const rows = await tx.rows<ExportRow>(EXPORT_PAGE_SQL, [eventId, after, EXPORT_PAGE]);
         if (rows.length > 0) pages.push(Buffer.from(exportPage(rows), 'utf8'));
         const last = rows[rows.length - 1];
@@ -122,9 +138,18 @@ export function registerAttendeeRoutes(app: FastifyInstance): void {
     roles: ANY_MEMBER,
     load: loadOrgEvent,
     handler: async (ctx) => {
-      // Read in full from one snapshot first, then sent page by page.
-      const pages = await readExport(ctx.res.event.id);
-      const stream = Readable.from(pages);
+      // At most EXPORT_SLOTS exports at once, EXPORT_SLOTS_PER_ORG per org (429 beyond); each is read in
+      // full from one snapshot first, then sent in slices and dropped if its
+      // client stops reading (G19).
+      const release = takeExportSlot(ctx.org.id);
+      let pages: Buffer[];
+      try {
+        pages = await readExport({ orgId: ctx.org.id, userId: ctx.user.id }, ctx.res.event.id, ctx.signal);
+      } catch (err) {
+        release();
+        throw err;
+      }
+      const stream = new ExportStream(pages, release);
       return raw(200, 'text/csv; charset=utf-8', stream, {
         'Content-Disposition': 'attachment; filename="attendees.csv"',
       });
