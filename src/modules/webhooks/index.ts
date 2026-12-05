@@ -1,6 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { db } from '../../db/pool';
-import { notFound, validationError } from '../../http/errors';
+import type { Tx } from '../../db/pool';
+import { withTransaction } from '../../db/tx';
+import { forbidden, notFound, validationError } from '../../http/errors';
 import { created, noContent, ok, orgRoute, OWNER_ONLY } from '../../http/route';
 import { v } from '../../http/validate';
 import { newId, newWebhookSecret } from '../../shared/ids';
@@ -9,7 +11,7 @@ import type { DeliveryAttemptRow, WebhookEventType, WebhookRow } from '../../sha
 import { serializeDeliveryAttempt, serializeWebhook } from '../../shared/serializers';
 import { checkUrlForRegistration, MAX_URL_LENGTH, UrlRejected } from './address-rules';
 import { sealSecret } from './secret-box';
-import { startDeliveryWorker } from './worker';
+import { CLAIM_SECONDS, startDeliveryWorker } from './worker';
 
 // The webhooks module: registration routes (owners only) and the delivery
 // worker. Address rules are in address-rules.ts, the pinned and signed HTTP
@@ -21,11 +23,25 @@ const WEBHOOK_COLUMNS = 'id, seq, org_id, url, events, created_at';
 
 async function loadWebhook(orgId: string, webhookId: string): Promise<WebhookListRow> {
   const row = await db.maybeOne<WebhookListRow>(
-    `SELECT ${WEBHOOK_COLUMNS} FROM webhooks WHERE id = $1 AND org_id = $2`,
+    `SELECT ${WEBHOOK_COLUMNS} FROM webhooks WHERE id = $1 AND org_id = $2 AND deleted_at IS NULL`,
     [webhookId, orgId],
   );
   if (!row) throw notFound();
   return row;
+}
+
+/**
+ * Inside the transaction that writes: the caller is still an owner. FOR SHARE
+ * waits for a removal or demotion in flight (those lock the membership row
+ * FOR UPDATE), so the two are ordered. Removed: 404; demoted: 403.
+ */
+async function requireOwner(tx: Tx, orgId: string, userId: string): Promise<void> {
+  const member = await tx.maybeOne<{ role: string }>(
+    'SELECT role FROM memberships WHERE org_id = $1 AND user_id = $2 FOR SHARE',
+    [orgId, userId],
+  );
+  if (!member) throw notFound();
+  if (member.role !== 'owner') throw forbidden();
 }
 
 /** Known event types, duplicates collapsed in first-seen order (D39). */
@@ -62,12 +78,17 @@ export function register(app: FastifyInstance): void {
       }
       const id = newId();
       const secret = newWebhookSecret();
-      const row = await db.one<WebhookListRow>(
-        `INSERT INTO webhooks (id, org_id, url, events, secret)
-         VALUES ($1, $2, $3, $4, $5)
-         RETURNING ${WEBHOOK_COLUMNS}`,
-        [id, ctx.org.id, ctx.body.url, ctx.body.events, sealSecret(id, secret)],
-      );
+      const row = await withTransaction(async (tx) => {
+        // The URL check above can take seconds (DNS). The caller must still be
+        // an owner when the webhook is written.
+        await requireOwner(tx, ctx.org.id, ctx.user.id);
+        return tx.one<WebhookListRow>(
+          `INSERT INTO webhooks (id, org_id, url, events, secret)
+           VALUES ($1, $2, $3, $4, $5)
+           RETURNING ${WEBHOOK_COLUMNS}`,
+          [id, ctx.org.id, ctx.body.url, ctx.body.events, sealSecret(id, secret)],
+        );
+      });
       // The only response that carries the secret.
       return created({ webhook: serializeWebhook(row), secret });
     },
@@ -81,7 +102,9 @@ export function register(app: FastifyInstance): void {
     paginated: true,
     handler: async (ctx) => {
       const rows = await db.rows<WebhookListRow>(
-        `SELECT ${WEBHOOK_COLUMNS} FROM webhooks WHERE org_id = $1 AND seq > $2 ORDER BY seq LIMIT $3`,
+        `SELECT ${WEBHOOK_COLUMNS} FROM webhooks
+          WHERE org_id = $1 AND deleted_at IS NULL AND seq > $2
+          ORDER BY seq LIMIT $3`,
         [ctx.org.id, ctx.page.after, ctx.page.limit + 1],
       );
       return ok(ctx.paginate(rows, serializeWebhook));
@@ -95,9 +118,19 @@ export function register(app: FastifyInstance): void {
     roles: OWNER_ONLY,
     load: async (ctx) => ({ webhook: await loadWebhook(ctx.org.id, ctx.params.webhookId as string) }),
     handler: async (ctx) => {
-      // Deliveries and attempts go with it (ON DELETE CASCADE), so nothing pending is sent (D42).
-      const result = await db.query('DELETE FROM webhooks WHERE id = $1 AND org_id = $2', [ctx.res.webhook.id, ctx.org.id]);
-      if ((result.rowCount ?? 0) === 0) throw notFound();
+      // A mark, not a row delete: an action enqueueing an event at this moment
+      // must not fail its foreign key check. Only this webhook's own rows are
+      // touched. Its pending deliveries go now (D42); one inserted by a
+      // transaction still in flight is dropped by the worker.
+      await withTransaction(async (tx) => {
+        await requireOwner(tx, ctx.org.id, ctx.user.id);
+        const result = await tx.query(
+          `UPDATE webhooks SET deleted_at = now(), secret = '' WHERE id = $1 AND org_id = $2 AND deleted_at IS NULL`,
+          [ctx.res.webhook.id, ctx.org.id],
+        );
+        if ((result.rowCount ?? 0) === 0) throw notFound();
+        await tx.query('DELETE FROM webhook_deliveries WHERE webhook_id = $1', [ctx.res.webhook.id]);
+      });
       return noContent();
     },
   });
@@ -114,9 +147,10 @@ export function register(app: FastifyInstance): void {
         `SELECT id, seq, delivery_id, webhook_id, event_id, event_type, attempt, status_code, error, created_at
            FROM webhook_delivery_attempts
           WHERE webhook_id = $1 AND seq > $2
+            AND (error IS DISTINCT FROM 'sending' OR created_at < now() - make_interval(secs => $4))
           ORDER BY seq
           LIMIT $3`,
-        [ctx.res.webhook.id, ctx.page.after, ctx.page.limit + 1],
+        [ctx.res.webhook.id, ctx.page.after, ctx.page.limit + 1, CLAIM_SECONDS],
       );
       return ok(ctx.paginate(rows, serializeDeliveryAttempt));
     },
