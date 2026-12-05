@@ -106,9 +106,16 @@ function csvForm(text) {
 }
 
 function pngForm() {
+  // A structurally complete 1x1 PNG: signature, IHDR, IEND (CRCs are not checked).
   const png = Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    Buffer.alloc(64, 1),
+    Buffer.from([0, 0, 0, 13]),
+    Buffer.from('IHDR', 'latin1'),
+    Buffer.from([0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0]),
+    Buffer.alloc(4),
+    Buffer.from([0, 0, 0, 0]),
+    Buffer.from('IEND', 'latin1'),
+    Buffer.alloc(4),
   ]);
   const form = new FormData();
   form.append('file', new Blob([png], { type: 'image/png' }), 'cover.png');
@@ -724,6 +731,55 @@ for (const [name, query] of [
     if (wild.status === 200 && wild.body.items.length === 0) pass('S4', 'GET attendees?q=% matches no name literally containing %');
     else fail('S4', `GET attendees?q=%: ${describe(wild)}, ${wild.body?.items?.length} items (a wildcard match leaks the list)`);
   }
+}
+
+// S2: refunds that name the other tenant's ticket, from each side.
+const refundRoute = routes.find((r) => r.t === '/api/orgs/{orgId}/orders/{orderId}/refunds');
+if ((await isBuilt(refundRoute)) && B.paidOrder && B.ticket && A.ticket) {
+  await check(
+    'S2',
+    "POST /api/orgs/{B}/orders/{paidB}/refunds as ownerB naming A's ticket",
+    'POST',
+    `/api/orgs/${ids.orgB}/orders/${B.paidOrder.id}/refunds`,
+    { token: ownerB.token, headers: { 'idempotency-key': uniq('matrix') }, body: { ticket_ids: [ids.ticketA] } },
+    400,
+    { code: 'validation_error' },
+  );
+  await check(
+    'S2',
+    "POST /api/orgs/{A}/orders/{paidB}/refunds as ownerA (B's order through A's org)",
+    'POST',
+    `/api/orgs/${ids.orgA}/orders/${B.paidOrder.id}/refunds`,
+    { token: ownerA.token, headers: { 'idempotency-key': uniq('matrix') }, body: { ticket_ids: [B.ticket.id] } },
+    404,
+    { code: 'not_found' },
+  );
+}
+
+// S2: cancelling A's event changes A only. Last, because it voids A's tickets.
+const cancelRoute = routes.find((r) => r.t === '/api/orgs/{orgId}/events/{eventId}/cancel');
+if (await isBuilt(cancelRoute)) {
+  const before = JSON.parse(baseline);
+  const res = await api('POST', cancelRoute.p, { token: ownerA.token });
+  const after = JSON.parse(await snapshot());
+  const changedOutsideA = [];
+  for (const who of ['B', 'outsider']) {
+    for (const path of Object.keys(before[who])) if (before[who][path] !== after[who][path]) changedOutsideA.push(`${who} ${path}`);
+  }
+  if (res.status === 200 && changedOutsideA.length === 0) pass('S2', "POST cancel of A's event as ownerA -> 200; nothing of B or the outsider changed");
+  else fail('S2', `cancel of A's event: ${describe(res)}; changed outside A: ${changedOutsideA.join(', ') || 'none'}`);
+  const buyerTickets = await api('GET', '/api/me/tickets?limit=100', { token: buyer.token });
+  const bTickets = (buyerTickets.body?.items ?? []).filter((t) => t.event_id === ids.eventB);
+  const aLive = (buyerTickets.body?.items ?? []).filter((t) => t.event_id === ids.eventA && t.status !== 'void');
+  if (bTickets.length > 0 && bTickets.every((t) => t.status === 'valid') && aLive.length === 0) {
+    pass('S2', `after the cancel, A's tickets are void and B's ${bTickets.length} tickets are still valid`);
+  } else {
+    fail('S2', `after the cancel: ${aLive.length} of A's tickets not void; B's tickets ${bTickets.map((t) => t.status).join(',')}`);
+  }
+  const bLedger = await api('GET', `/api/orgs/${ids.orgB}/ledger`, { token: ownerB.token });
+  if (bLedger.status === 200 && bLedger.body.summary.refunded_cents === 0) pass('S2', "B's ledger shows no refund after A's cancel");
+  else fail('S2', `B's ledger after A's cancel: ${describe(bLedger)} ${JSON.stringify(bLedger.body?.summary)}`);
+  baseline = JSON.stringify(after);
 }
 
 console.log(

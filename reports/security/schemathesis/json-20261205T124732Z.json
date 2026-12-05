@@ -1,0 +1,715 @@
+{
+  "schemathesis_version": "4.35.0",
+  "command": "st --config-file security/schemathesis.toml run docs/openapi.yaml --url http://localhost:8187 --max-time 300 --workers 4 --seed 20261207",
+  "seed": 20261207,
+  "started_at": "2026-12-05T17:47:32.610769+00:00",
+  "running_time": 300.0219234169999,
+  "stop_reason": "max_time",
+  "complete": true,
+  "exit_code": 1,
+  "operations": {
+    "total": 44,
+    "selected": 43,
+    "tested": 43,
+    "errored": 0,
+    "skipped": 0,
+    "skip_reasons": []
+  },
+  "phases": {
+    "examples": {
+      "status": "success",
+      "skip_reason": null
+    },
+    "coverage": {
+      "status": "success",
+      "skip_reason": null
+    },
+    "fuzzing": {
+      "status": "success",
+      "skip_reason": null
+    },
+    "stateful": {
+      "status": "failure",
+      "skip_reason": null
+    }
+  },
+  "test_cases": {
+    "generated": 46095,
+    "with_failures": 2,
+    "unique_failures": 2,
+    "without_checks": 0,
+    "errored": 0
+  },
+  "failures": [
+    {
+      "type": "EnsureResourceAvailability",
+      "code": "ST302",
+      "title": "Created resource not found",
+      "severity": "medium",
+      "count": 2,
+      "operations": [
+        "Stateful tests"
+      ]
+    }
+  ],
+  "errors": [],
+  "baseline": null,
+  "filtered": 0,
+  "warnings": {
+    "missing_auth": [
+      "POST /api/auth/login"
+    ],
+    "base_url_mismatch": [],
+    "missing_test_data": [
+      "DELETE /api/events/{eventId}/ticket-types/{ttId}/waitlist",
+      "DELETE /api/orgs/{orgId}/members/{userId}",
+      "GET /api/events/{eventId}/cover",
+      "GET /api/events/{eventId}/ticket-types/{ttId}/waitlist/me",
+      "POST /api/events/{eventId}/ticket-types/{ttId}/waitlist",
+      "POST /api/orders/{orderId}/pay",
+      "POST /api/orgs/{orgId}/events/{eventId}/attendees/import",
+      "POST /api/orgs/{orgId}/events/{eventId}/cancel",
+      "POST /api/orgs/{orgId}/events/{eventId}/check-in",
+      "POST /api/orgs/{orgId}/orders/{orderId}/refunds",
+      "PUT /api/orgs/{orgId}/events/{eventId}/cover"
+    ],
+    "validation_mismatch": [
+      "POST /api/auth/login",
+      "POST /api/events/{eventId}/orders",
+      "POST /api/orgs/{orgId}/events/{eventId}/attendees/import",
+      "PUT /api/orgs/{orgId}/events/{eventId}/cover"
+    ],
+    "missing_deserializer": [],
+    "unused_openapi_auth": [],
+    "unsupported_regex": [],
+    "method_not_allowed": [],
+    "constants_extraction": [],
+    "unmatched_filter": [],
+    "unresolvable_reference": [],
+    "unsupported_field": [],
+    "low_valid_rate": [],
+    "rate_limited": [],
+    "not_served": [],
+    "dictionary_mismatch": []
+  },
+  "valid_rates": {
+    "POST /api/orgs/{orgId}/events": {
+      "examples": {
+        "accepted": 0,
+        "unreachable": 1,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 11,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 8,
+        "unreachable": 44,
+        "conflicts": 0,
+        "rejected": 81
+      }
+    },
+    "POST /api/orders/{orderId}/pay": {
+      "examples": {
+        "accepted": 0,
+        "unreachable": 1,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 2,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 0,
+        "unreachable": 1407,
+        "conflicts": 0,
+        "rejected": 0
+      }
+    },
+    "PATCH /api/orgs/{orgId}/events/{eventId}": {
+      "examples": {
+        "accepted": 0,
+        "unreachable": 1,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 19,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 42,
+        "unreachable": 40,
+        "conflicts": 0,
+        "rejected": 41
+      }
+    },
+    "GET /api/events": {
+      "coverage": {
+        "accepted": 2,
+        "unreachable": 0,
+        "conflicts": 0,
+        "rejected": 7
+      },
+      "fuzzing": {
+        "accepted": 76,
+        "unreachable": 0,
+        "conflicts": 0,
+        "rejected": 67
+      }
+    },
+    "POST /api/orgs": {
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 0,
+        "conflicts": 4,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 33,
+        "unreachable": 0,
+        "conflicts": 83,
+        "rejected": 1
+      }
+    },
+    "GET /api/health": {
+      "coverage": {
+        "accepted": 1,
+        "unreachable": 0,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 7,
+        "unreachable": 0,
+        "conflicts": 0,
+        "rejected": 0
+      }
+    },
+    "GET /api/me": {
+      "coverage": {
+        "accepted": 1,
+        "unreachable": 0,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 24,
+        "unreachable": 0,
+        "conflicts": 0,
+        "rejected": 0
+      }
+    },
+    "GET /api/me/orders": {
+      "coverage": {
+        "accepted": 1,
+        "unreachable": 0,
+        "conflicts": 0,
+        "rejected": 5
+      },
+      "fuzzing": {
+        "accepted": 85,
+        "unreachable": 0,
+        "conflicts": 0,
+        "rejected": 77
+      }
+    },
+    "GET /api/me/tickets": {
+      "coverage": {
+        "accepted": 1,
+        "unreachable": 0,
+        "conflicts": 0,
+        "rejected": 5
+      },
+      "fuzzing": {
+        "accepted": 54,
+        "unreachable": 0,
+        "conflicts": 0,
+        "rejected": 57
+      }
+    },
+    "GET /api/orgs": {
+      "coverage": {
+        "accepted": 1,
+        "unreachable": 0,
+        "conflicts": 0,
+        "rejected": 5
+      },
+      "fuzzing": {
+        "accepted": 69,
+        "unreachable": 0,
+        "conflicts": 0,
+        "rejected": 51
+      }
+    },
+    "POST /api/auth/register": {
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 0,
+        "conflicts": 9,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 18,
+        "unreachable": 0,
+        "conflicts": 72,
+        "rejected": 6
+      }
+    },
+    "GET /api/orgs/{orgId}": {
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 1,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 98,
+        "unreachable": 45,
+        "conflicts": 0,
+        "rejected": 0
+      }
+    },
+    "GET /api/orgs/{orgId}/events": {
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 6,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 69,
+        "unreachable": 36,
+        "conflicts": 0,
+        "rejected": 42
+      }
+    },
+    "POST /api/orgs/{orgId}/members": {
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 4,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 37,
+        "unreachable": 71,
+        "conflicts": 19,
+        "rejected": 0
+      }
+    },
+    "POST /api/orgs/{orgId}/webhooks": {
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 10,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 76,
+        "unreachable": 52,
+        "conflicts": 0,
+        "rejected": 0
+      }
+    },
+    "GET /api/orgs/{orgId}/ledger": {
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 6,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 59,
+        "unreachable": 44,
+        "conflicts": 0,
+        "rejected": 39
+      }
+    },
+    "GET /api/orgs/{orgId}/members": {
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 6,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 50,
+        "unreachable": 44,
+        "conflicts": 0,
+        "rejected": 40
+      }
+    },
+    "GET /api/orgs/{orgId}/webhooks": {
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 6,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 54,
+        "unreachable": 52,
+        "conflicts": 0,
+        "rejected": 42
+      }
+    },
+    "GET /api/orgs/{orgId}/orders": {
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 6,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 77,
+        "unreachable": 57,
+        "conflicts": 0,
+        "rejected": 59
+      }
+    },
+    "DELETE /api/orgs/{orgId}/webhooks/{webhookId}": {
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 1,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 99,
+        "unreachable": 41,
+        "conflicts": 0,
+        "rejected": 0
+      }
+    },
+    "PATCH /api/orgs/{orgId}/members/{userId}": {
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 2,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 76,
+        "unreachable": 38,
+        "conflicts": 11,
+        "rejected": 0
+      }
+    },
+    "GET /api/orgs/{orgId}/webhooks/{webhookId}/deliveries": {
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 6,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 68,
+        "unreachable": 41,
+        "conflicts": 0,
+        "rejected": 34
+      }
+    },
+    "DELETE /api/orgs/{orgId}/members/{userId}": {
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 1,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 0,
+        "unreachable": 1485,
+        "conflicts": 0,
+        "rejected": 0
+      }
+    },
+    "POST /api/orders/{orderId}/cancel": {
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 1,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 1,
+        "unreachable": 225,
+        "conflicts": 51,
+        "rejected": 0
+      }
+    },
+    "POST /api/events/{eventId}/ticket-types/{ttId}/waitlist": {
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 1,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 0,
+        "unreachable": 1437,
+        "conflicts": 0,
+        "rejected": 0
+      }
+    },
+    "POST /api/orgs/{orgId}/events/{eventId}/cancel": {
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 1,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 0,
+        "unreachable": 1476,
+        "conflicts": 0,
+        "rejected": 0
+      }
+    },
+    "POST /api/orgs/{orgId}/events/{eventId}/attendees/import": {
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 2,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 0,
+        "unreachable": 360,
+        "conflicts": 0,
+        "rejected": 1059
+      }
+    },
+    "POST /api/orgs/{orgId}/events/{eventId}/publish": {
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 1,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 62,
+        "unreachable": 79,
+        "conflicts": 16,
+        "rejected": 0
+      }
+    },
+    "POST /api/orgs/{orgId}/events/{eventId}/check-in": {
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 4,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 0,
+        "unreachable": 1373,
+        "conflicts": 0,
+        "rejected": 18
+      }
+    },
+    "POST /api/events/{eventId}/orders": {
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 0,
+        "conflicts": 0,
+        "rejected": 10
+      },
+      "fuzzing": {
+        "accepted": 0,
+        "unreachable": 77,
+        "conflicts": 0,
+        "rejected": 177
+      }
+    },
+    "PUT /api/orgs/{orgId}/events/{eventId}/cover": {
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 2,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 0,
+        "unreachable": 366,
+        "conflicts": 0,
+        "rejected": 1048
+      }
+    },
+    "GET /api/events/{eventId}": {
+      "coverage": {
+        "accepted": 1,
+        "unreachable": 0,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 153,
+        "unreachable": 42,
+        "conflicts": 0,
+        "rejected": 0
+      }
+    },
+    "GET /api/events/{eventId}/cover": {
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 1,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 0,
+        "unreachable": 1737,
+        "conflicts": 0,
+        "rejected": 0
+      }
+    },
+    "POST /api/orgs/{orgId}/orders/{orderId}/refunds": {
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 6,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 0,
+        "unreachable": 1439,
+        "conflicts": 0,
+        "rejected": 0
+      }
+    },
+    "GET /api/events/{eventId}/ticket-types/{ttId}/waitlist/me": {
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 1,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 0,
+        "unreachable": 1507,
+        "conflicts": 0,
+        "rejected": 0
+      }
+    },
+    "GET /api/orders/{orderId}": {
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 1,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 67,
+        "unreachable": 199,
+        "conflicts": 0,
+        "rejected": 0
+      }
+    },
+    "GET /api/orgs/{orgId}/events/{eventId}": {
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 1,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 83,
+        "unreachable": 66,
+        "conflicts": 0,
+        "rejected": 0
+      }
+    },
+    "POST /api/orgs/{orgId}/events/{eventId}/ticket-types": {
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 21,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 73,
+        "unreachable": 43,
+        "conflicts": 0,
+        "rejected": 16
+      }
+    },
+    "GET /api/orgs/{orgId}/events/{eventId}/attendees.csv": {
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 1,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 64,
+        "unreachable": 86,
+        "conflicts": 0,
+        "rejected": 0
+      }
+    },
+    "DELETE /api/events/{eventId}/ticket-types/{ttId}/waitlist": {
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 1,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 0,
+        "unreachable": 1502,
+        "conflicts": 0,
+        "rejected": 0
+      }
+    },
+    "GET /api/orgs/{orgId}/events/{eventId}/attendees": {
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 9,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 61,
+        "unreachable": 66,
+        "conflicts": 0,
+        "rejected": 51
+      }
+    },
+    "PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId}": {
+      "coverage": {
+        "accepted": 0,
+        "unreachable": 26,
+        "conflicts": 0,
+        "rejected": 0
+      },
+      "fuzzing": {
+        "accepted": 59,
+        "unreachable": 40,
+        "conflicts": 0,
+        "rejected": 12
+      }
+    },
+    "POST /api/auth/login": {
+      "fuzzing": {
+        "accepted": 0,
+        "unreachable": 0,
+        "conflicts": 0,
+        "rejected": 25
+      }
+    }
+  },
+  "auth": {
+    "reauth_count": 0,
+    "reauth_broke": false
+  }
+}

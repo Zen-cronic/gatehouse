@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites errors="0" failures="1" skipped="0" tests="44" time="626.027119">
+  <testsuite name="schemathesis" hostname="Kaungs-MacBook-Pro.local" errors="0" failures="1" skipped="0" tests="44" time="626.027119">
+    <testcase name="POST /api/auth/register" time="5.637492" />
+    <testcase name="POST /api/orgs" time="3.329638" />
+    <testcase name="GET /api/events" time="2.613687" />
+    <testcase name="GET /api/health" time="0.067495" />
+    <testcase name="GET /api/me" time="1.887409" />
+    <testcase name="GET /api/me/orders" time="2.876718" />
+    <testcase name="POST /api/auth/login" time="31.335757" />
+    <testcase name="GET /api/orgs" time="1.725407" />
+    <testcase name="GET /api/me/tickets" time="2.063703" />
+    <testcase name="GET /api/orgs/{orgId}" time="1.161679" />
+    <testcase name="POST /api/orgs/{orgId}/members" time="5.378606" />
+    <testcase name="POST /api/orgs/{orgId}/webhooks" time="6.819177" />
+    <testcase name="GET /api/orgs/{orgId}/events" time="4.877513" />
+    <testcase name="GET /api/orgs/{orgId}/ledger" time="4.970747" />
+    <testcase name="GET /api/orgs/{orgId}/members" time="3.988814" />
+    <testcase name="GET /api/orgs/{orgId}/orders" time="4.234379" />
+    <testcase name="GET /api/orgs/{orgId}/webhooks" time="4.249396" />
+    <testcase name="POST /api/orgs/{orgId}/events" time="4.980977" />
+    <testcase name="DELETE /api/orgs/{orgId}/webhooks/{webhookId}" time="4.061849" />
+    <testcase name="GET /api/orgs/{orgId}/webhooks/{webhookId}/deliveries" time="3.458387" />
+    <testcase name="PATCH /api/orgs/{orgId}/members/{userId}" time="4.149580" />
+    <testcase name="DELETE /api/orgs/{orgId}/members/{userId}" time="9.357451" />
+    <testcase name="POST /api/events/{eventId}/orders" time="7.711585" />
+    <testcase name="POST /api/events/{eventId}/ticket-types/{ttId}/waitlist" time="33.900064" />
+    <testcase name="POST /api/orders/{orderId}/cancel" time="7.749922" />
+    <testcase name="POST /api/orgs/{orgId}/events/{eventId}/attendees/import" time="36.812364" />
+    <testcase name="POST /api/orgs/{orgId}/events/{eventId}/publish" time="6.335629" />
+    <testcase name="POST /api/orgs/{orgId}/events/{eventId}/ticket-types" time="6.992887" />
+    <testcase name="POST /api/orgs/{orgId}/orders/{orderId}/refunds" time="36.565394" />
+    <testcase name="PUT /api/orgs/{orgId}/events/{eventId}/cover" time="37.660633" />
+    <testcase name="GET /api/events/{eventId}" time="5.029084" />
+    <testcase name="GET /api/events/{eventId}/cover" time="32.289786" />
+    <testcase name="GET /api/events/{eventId}/ticket-types/{ttId}/waitlist/me" time="19.415510" />
+    <testcase name="GET /api/orders/{orderId}" time="6.136716" />
+    <testcase name="GET /api/orgs/{orgId}/events/{eventId}" time="3.267286" />
+    <testcase name="GET /api/orgs/{orgId}/events/{eventId}/attendees" time="6.252174" />
+    <testcase name="GET /api/orgs/{orgId}/events/{eventId}/attendees.csv" time="4.072196" />
+    <testcase name="POST /api/orgs/{orgId}/events/{eventId}/cancel" time="35.093294" />
+    <testcase name="PATCH /api/orgs/{orgId}/events/{eventId}/ticket-types/{ttId}" time="5.814879" />
+    <testcase name="DELETE /api/events/{eventId}/ticket-types/{ttId}/waitlist" time="16.844272" />
+    <testcase name="POST /api/orgs/{orgId}/events/{eventId}/check-in" time="37.776697" />
+    <testcase name="POST /api/orders/{orderId}/pay" time="34.169848" />
+    <testcase name="PATCH /api/orgs/{orgId}/events/{eventId}" time="5.788594" />
+    <testcase name="Stateful tests" time="127.122444">
+      <failure type="failure" message="ST302">1. Test Case ID: nA0Nav
+
+- ST302 Created resource not found
+
+    The API returned `404 Not Found` for a resource that was just created.
+
+    Created with      : `POST /api/orgs/{orgId}/members`
+    Not available with: `DELETE /api/orgs/{orgId}/members/{userId}`
+
+[404] Not Found:
+
+    `{"error":{"code":"not_found","message":"Not found"}}`
+
+Identity: tenantB (reproduce with --auth-wfc-user tenantB)
+
+Reproduce with:
+
+    curl -X POST -H 'Authorization: [Filtered]' -H 'Content-Type: application/json' -d '{"email": "generated-address-redacted", "role": "staff"}' http://localhost:8187/api/orgs/4fc7faae-96e2-4946-a44f-2984ecfc7a91/members
+    curl -X DELETE -H 'Authorization: [Filtered]' http://localhost:8187/api/orgs/4fc7faae-96e2-4946-a44f-2984ecfc7a91/members/0304d39f-7ced-4094-ba54-a1a849add2b5</failure>
+      <failure type="failure" message="ST302">1. Test Case ID: KAjrNc
+
+- ST302 Created resource not found
+
+    The API returned `404 Not Found` for a resource that was just created.
+
+    Created with      : `POST /api/orgs/{orgId}/events`
+    Not available with: `POST /api/orgs/{orgId}/events/{eventId}/cancel`
+
+[404] Not Found:
+
+    `{"error":{"code":"not_found","message":"Not found"}}`
+
+Identity: tenantB (reproduce with --auth-wfc-user tenantB)
+
+Reproduce with:
+
+    curl -X POST -H 'Authorization: [Filtered]' -H 'Content-Type: application/json' -d '{"timezone": "America/Toronto", "starts_at_local": "2027-01-04T19:00", "ends_at_local": "2027-01-04T22:00", "title": "\udb83\udfd0\ud800\udf71", "description": "\u00d7\u00f4\u0090\u00d5\u0085\uda40\udcc5\u0091\udac6\ude63\ud8b9\udfd5"}' http://localhost:8187/api/orgs/f5a2e797-7ade-4639-ac36-01acf8bb8217/events
+    curl -X POST -H 'Authorization: [Filtered]' http://localhost:8187/api/orgs/f5a2e797-7ade-4639-ac36-01acf8bb8217/events/4d335d6f-8e77-439d-952d-b9430bd69969/cancel</failure>
+    </testcase>
+  </testsuite>
+</testsuites>
